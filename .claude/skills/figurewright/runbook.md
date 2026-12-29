@@ -35,7 +35,7 @@ Each sheet in one go, so that its views agree; give the first sheet as the refer
 VRM's LookAt: a player says where to look, the file says how the eyes get there. Drawn eyes are not balls, so here the iris slides over the white (`lookLeft`, `lookRight`, `lookUp`, `lookDown` as expressions), and no bone turns.
 
 - In `E_`: `"lookLeft": dict(gx=11)`, `"lookRight": dict(gx=-11)`, `"lookUp": dict(gy=-8, brow=3)`, `"lookDown": dict(gy=9, lid=.14)`: how far the iris goes; at the side it should touch the corner. With all four there, `assemble.py` writes the LookAt part.
-- `lids()` in `tool/kit.py` lays skin over the iris above and below the opening, so that lids hide it whatever expression is added. Cut the iris by the opening only where the eye closes. From the face outwards: white, iris, glint, lids, lash, brow and blush, each at least .4 mm above the last.
+- `eye()` in `tool/eyes.py` makes white, iris, glint and lids from the opening's two edges and the iris's place; only the lashes are drawn in the character's `head.py`. Its `lids()` lays skin over the iris above and below the opening, so that lids hide it whatever expression is added. Cut the iris by the opening only where the eye closes. From the face outwards: white, iris, glint, lids, lash, brow and blush, each at least .4 mm above the last.
 - Expressions add up. Let a look move the iris and as little else as possible: a lid that two of them move goes wrong when they meet.
 - `parts.json`: `"shut"` names the expressions with closed eyes (gaze and blinking fade out in them), `"gaze": [40, 30, 30]` the degrees to the side, up and down at which the iris has gone all the way.
 - Blinking is VRM's too: `blink`, and `blinkLeft`, `blinkRight` for winks (`lidL`, `lidR`). When to blink is the player's business.
@@ -79,13 +79,25 @@ Generalise these when the second character needs them, before building on them:
 |---|---|
 | `base.py`, `blouse.py`, `lock.py` | height 1.58 m and .000824 m a pixel, written in each |
 | `tool/fit.py`, `seen()` | clothed surface measured only at her shoulders, z 1.15 to 1.30, half width .115; must cover every place hair or a braid touches |
-| `tool/assemble.py` | `legs` and `skirt` weights know no trousers |
-| `tool/build.sh`, `drape.py` | cloth is `blouse` and `skirt` only |
+| the first woman's `drape.py` | her own copy of what is now `tool/wear.py`; new characters use the tool |
 | `face_depth.py`, `limits.json` | the rows and windows are read off her head sheet |
 
 The dummy shows this first: short arms or a large head can make hands miss or collide, which changes the proportions or calls for new motion files.
 
-## Cloth settings (`drape.py`)
+## Clothes (`tool/wear.py`)
+
+One script for each layer in the character's folder: `upper.py`, `lower.py`, `shoes.py`, `outer.py` for armour or a coat. Start each from the numbers of the body beneath.
+
+1. **Cut**: `loft` (trunk), `sleeve`, `leg` take rows of sizes. Copy the body's rows and add the room the drawing shows, never under 8 mm for a shirt. Pieces overlap; `drape` fuses them, opens them at `planes` and `hole`, and drops them on the body.
+2. **Pin** what holds the garment (waist, neck, cuffs), and also a hem shorter than about 10 cm: falling only crumples it, or it catches on the garment below.
+3. **Tuck** one garment into another by size: trousers narrow above the boot's top and run on inside it. Do not drop cloth on cloth.
+4. **Stiff things** (armour, belts, boots) are solids from rows of sizes and do not fall. Straps follow rays shot from inside at whatever lies outermost. Shine and shade are flat patches 1 mm above, in materials named `_gloss`, `_inner`, `line_`.
+5. `parts.json`: `"after": [["upper", "lower"], ["outer"]]` are the waves in which parts that rest on others are built; `"wear"` (cloth) moves like the skin beneath, `"stiff"` like the trunk without the arms. `"trunk": "even"` spreads a bend over the whole belly: needed for a stout body or armour, where a short bend shows as a line and lets the shirt through.
+6. Look at bend, twist, swing, arms up and sit before anything else: what comes through there is wrong in size or weights.
+
+Keys of a size curve must rise; a falling height list gives giant shapes.
+
+## Cloth settings of the first woman (`drape.py`)
 
 - Bending 12 for the skirt, 40 for the blouse, chosen by eye; softer gave pleats and crumples.
 - Arms 45 degrees down while falling.
@@ -101,7 +113,7 @@ The dummy shows this first: short arms or a large head can make hands miss or co
 - `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
 - `expressions`: expression name to shape name. Names VRM does not know become the character's own, so one character can have several smiles.
-- Expressions: `assemble.py` sets each one's override to `none`. With any other value, blinking and speech stop while `relaxed` or `happy` shows.
+- Expressions: an override other than `none` weakens blinking, gaze or speech while that expression shows. `assemble.py` sets it only for closed eyes (`shut`), never for the mouth.
 
 Hair of characters made by others, for reference: 3 to 7 joints, 4 to 7 cm a bone, stiffness .4 to .85, drag .4, gravity about 0.
 

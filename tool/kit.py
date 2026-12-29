@@ -59,11 +59,6 @@ def between(surface, xs, top, bottom, lift, material, rows=8, clip=None):
     if clip: v = np.clip(v, clip[0](xs), np.maximum(clip[0](xs), clip[1](xs)))
     return Piece(surface.on(np.broadcast_to(xs, v.shape), v, np.reshape(lift, (-1, 1, 1)) if np.ndim(lift) else lift), quads(rows, len(xs)), material)
 
-def lids(surface, xs, up, low, lift, material="skin_lid", deep=(15, 23)):
-    """Skin above and below an eye's opening, lying over the iris (raised by lift at the opening, sinking into the face further out): the iris can move freely and is hidden as by real lids, whatever the eye does."""
-    h = np.r_[-.3, np.linspace(.8, 1, 5) * lift]
-    return between(surface, xs, lambda x: up(x) - deep[0], up, h, material, 6) + between(surface, xs, low, lambda x: low(x) + deep[1], h[::-1], material, 6)
-
 def disc(surface, cx, cy, rx, ry, lift, material, clip, limit=None, n=25):
     """An ellipse on the surface, cut by the opening it is seen through and, if given, by limit = (upper, lower)."""
     xs = cx + rx * np.sin(np.linspace(-np.pi/2, np.pi/2, n)); h = ry * np.sqrt(np.maximum(1 - ((xs - cx) / rx) ** 2, 0)); up, low = cy - h, cy + h

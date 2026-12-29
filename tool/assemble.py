@@ -141,15 +141,18 @@ def neck_weight(p):
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature")); bpy.context.collection.objects.link(arm)
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="EDIT")
 # --- the body: one field over space, so that every layer at a place moves alike. Each step passes from one bone to the next over a stretch round the joint.
+def trunk_weight(p):   # "trunk": "even" in parts.json spreads the bend over the whole belly: for a stout body, and under anything stiff
+    step = lambda joint, half: smooth((p.z - bones[joint][1].z + half) / (2 * half))
+    if S.get("trunk") == "even": low, high = bones["spine"][1].z - .08 * U, bones["chest"][1].z + .08 * U; t = smooth((p.z - low) / (high - low)); return {"hips": (1 - t) ** 2, "spine": 2 * t * (1 - t), "chest": t * t}
+    chest, spine = step("chest", .05 * U), step("spine", .04 * U); return {"chest": chest, "spine": (1 - chest) * spine, "hips": (1 - chest) * (1 - spine)}
 def body_weight(p):
     side = "left" if p.x > 0 else "right"; B = lambda n: bones[n][1]; at = lambda n: B(side + n); x, z = abs(p.x), p.z; step = lambda v, joint, half: smooth((v - joint + half) / (2 * half))
     w = {}
     def give(b, s):
         if s > 0: w[b] = w.get(b, 0) + s
-    arm_ = step(x, abs(at("UpperArm").x), .035 * U) * smooth((z - at("UpperArm").z + .11 * U) / (.05 * U)); low, hand = step(x, abs(at("LowerArm").x), .035 * U), step(x, abs(at("Hand").x), .012 * U)
+    arm_ = step(x, abs(at("UpperArm").x), .035 * U) * max(smooth((z - at("UpperArm").z + .11 * U) / (.05 * U)), smooth((x - abs(at("UpperArm").x) - .03 * U) / (.04 * U))); low, hand = step(x, abs(at("LowerArm").x), .035 * U), step(x, abs(at("Hand").x), .012 * U)
     give(side + "UpperArm", arm_ * (1 - low)); give(side + "LowerArm", arm_ * low * (1 - hand)); give(side + "Hand", arm_ * low * hand); rest = 1 - arm_
-    chest, spine = step(z, B("chest").z, .05 * U), step(z, B("spine").z, .04 * U)
-    give("chest", rest * chest); give("spine", rest * (1 - chest) * spine); give("hips", rest * (1 - chest) * (1 - spine))
+    for b, s in trunk_weight(p).items(): give(b, rest * s)
     return w
 def leg_weight(p):
     side = "left" if p.x > 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
@@ -173,7 +176,7 @@ def digit_weight(names):
 def by_name(name):
     for pattern, names in S.get("digits", {}).items():
         if re.search(pattern, name): return digit_weight(names)
-    for pattern, f in ((S.get("whole"), whole_weight), (S.get("skirt", {}).get("parts"), skirt_chain_weight if hung else skirt_weight), (S.get("legs"), leg_weight), (S.get("body"), body_weight)):
+    for pattern, f in ((S.get("whole"), whole_weight), (S.get("wear"), whole_weight), (S.get("stiff"), trunk_weight), (S.get("skirt", {}).get("parts"), skirt_chain_weight if hung else skirt_weight), (S.get("legs"), leg_weight), (S.get("body"), body_weight)):
         if pattern and re.search(pattern, name): return f
 for k, (p, v) in bones.items():
     b = arm.data.edit_bones.new(k); b.head = v; b.tail = v + Vector((0, 0, 0.03))   # all bones share the world's axes

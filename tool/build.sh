@@ -6,8 +6,11 @@ command -v "${BLENDER:-blender}" > /dev/null || { echo "Blender is not on PATH: 
 P=${*:-$(python3 -I -c "import json;print(*[p[4:-4] for p in json.load(open('parts.json'))['source']])")}
 one(){ local o=${2:-$1} s="$1.py"; [ -f "$s" ] || s="$T/$1.py"; rm -f "out/$o.glb"; $B --python-expr "import sys; sys.path[:0] = ['$PWD', '$T']" --python "$s" -- "$PWD/out/$o.glb" > "out/$1.log" 2>&1; [ -s "out/$o.glb" ] || { grep -A12 -E "Traceback|Error" "out/$1.log"; echo "FAILED $1"; }; }
 drop(){ rm -f "out/$1.glb"; $B --python drape.py -- "$1" "$PWD/out/$1.glb" > "out/$1-drape.log" 2>&1; grep -hE "INSIDE|DRAPE" "out/$1-drape.log"; [ -s "out/$1.glb" ] || { grep -A12 -E "Traceback|Error" "out/$1-drape.log"; echo "FAILED $1"; }; }
-for p in $P; do case $p in skirt|hair) ;; blouse) one blouse blouse-cut & ;; *) one "$p" & ;; esac; done; wait
+L=$(python3 -I -c "import json;print(*[' '.join(w) for w in json.load(open('parts.json')).get('after', [])], sep='\n')")   # "after" in parts.json: parts that rest on others, one wave after another
+for p in $P; do case " $(echo $L) " in *" $p "*) continue ;; esac; case $p in skirt|hair) ;; blouse) one blouse blouse-cut & ;; *) one "$p" & ;; esac; done; wait
 for p in $P; do case $p in skirt|blouse) drop "$p" & ;; esac; done; wait
+while read -r W; do for p in $W; do case " $P " in *" $p "*) one "$p" & ;; esac; done; wait; done <<< "$L"
+for p in $L; do case " $P " in *" $p "*) grep -hE "^(INSIDE|DRAPE)" "out/$p.log" ;; esac; done
 case " $P " in *" hair "*) one hair ;; esac
 for p in $P; do [ -s "out/$p.glb" ] || exit 1; done
 rm -f "out/$N.vrm"; $B --python "$T/assemble.py" -- "$PWD/parts.json" "$PWD/out/$N.vrm" > out/assemble.log 2>&1; grep -A12 -E "Traceback|Error|REPORT|LACKING|^FIT |^COVERED" out/assemble.log; [ -s "out/$N.vrm" ]
