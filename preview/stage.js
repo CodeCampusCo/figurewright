@@ -41,14 +41,14 @@ export class Stage {
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
-    this.groups = [...new Set(this.meshes.map(o => this.group(o)))].sort(); await this.show();
+    await this.show();
   }
-  /// What can be hidden together: a material's first word, or the flat drawing on top.
-  group(mesh) { const n = mesh.userData.name; return this.flatNames.test(n) && !/^(skin|hair)/.test(n) ? "drawn lines" : n.split("_")[0]; }
+  /// What is worn and shown together, by material: parts.json names the layers, and the first that fits counts.
+  layer(material) { return Object.keys(this.spec.layers).find(k => new RegExp(this.spec.layers[k][1]).test(material)); }
   async show() {
-    const {vrm} = this; if (this.spec.covered?.under && [...this.hidden].some(g => g in this.spec.covered.under)) { await (this.under ??= this.#underneath()); if (vrm !== this.vrm) return; }
+    const {vrm} = this; if (Object.keys(this.spec.covered?.under ?? {}).some(k => this.hidden.has(k))) { await (this.under ??= this.#underneath()); if (vrm !== this.vrm) return; }
     this.clayMaterial ??= new THREE.MeshStandardMaterial({color: 0xcdbfb0, roughness: 0.85, side: THREE.DoubleSide});
-    for (const o of this.meshes) { o.visible = (o.userData.under ? this.hidden.has(o.userData.under) && !this.hidden.has("skin") : !this.hidden.has(this.group(o))) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay ? this.clayMaterial : o.userData.own; }
+    for (const o of this.meshes) { o.visible = !this.hidden.has(this.layer(o.userData.name)) && (!o.userData.under || this.hidden.has(o.userData.under)) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay ? this.clayMaterial : o.userData.own; }
     this.flat.visible = !this.clay; this.form.visible = this.clay;
     if (this.skeleton && !this.helpers) this.#helpers(); for (const h of this.helpers ?? []) h.visible = this.skeleton;
   }
@@ -57,9 +57,9 @@ export class Stage {
     const {vrm, name, build} = this, g = await new GLTFLoader().loadAsync(`../characters/${name}/out/${name}-under.glb?${build}`), bones = new Map(), skin = this.meshes.find(o => o.userData.name === "skin")?.material, found = [];
     vrm.scene.traverse(o => { if (!o.isMesh) bones.set(o.name, o); }); g.scene.traverse(o => { if (o.isSkinnedMesh) found.push(o); });
     for (const o of found) {
-      let n = o; while (!n.name.startsWith("Under_")) n = n.parent; const material = [skin].flat()[0].clone(), base = o.material; material.name = base.name;
+      let n = o; while (!/^Under_[a-z]+$/.test(n.name)) n = n.parent; const material = [skin].flat()[0].clone(), base = o.material; material.name = base.name;
       if (base.name !== "skin") { material.color.copy(base.color); material.shadeColorFactor.copy(base.color).multiplyScalar(0.75); material.map = material.shadeMultiplyTexture = null; }
-      const m = new THREE.SkinnedMesh(o.geometry, material); m.frustumCulled = false; m.userData = {own: material, name: base.name, under: n.name.slice(6).replace(/_\d+$/, "")}; vrm.scene.add(m); m.bind(new THREE.Skeleton(o.skeleton.bones.map(b => bones.get(b.name)), o.skeleton.boneInverses), o.bindMatrix); this.meshes.push(m);
+      const m = new THREE.SkinnedMesh(o.geometry, material); m.frustumCulled = false; m.userData = {own: material, name: base.name, under: n.name.slice(6)}; vrm.scene.add(m); m.bind(new THREE.Skeleton(o.skeleton.bones.map(b => bones.get(b.name)), o.skeleton.boneInverses), o.bindMatrix); this.meshes.push(m);
     }
   }
   #helpers() {
@@ -134,7 +134,7 @@ export class Stage {
   }
   async spot(mesh, vertex, rest) {
     const G = mesh.geometry.attributes, w = {}; for (let k = 0; k < 4; k++) { const v = G.skinWeight.getComponent(vertex, k); if (v) { const n = mesh.skeleton.bones[G.skinIndex.getComponent(vertex, k)]; w[this.#bone(n)] = (w[this.#bone(n)] ?? 0) + v; } }
-    const bones = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 2), material = mesh.userData.name; return {mesh, vertex, rest, material, bones, near: this.#near(mesh.skeleton.bones[G.skinIndex.getComponent(vertex, [0, 1, 2, 3].reduce((a, k) => G.skinWeight.getComponent(vertex, k) > G.skinWeight.getComponent(vertex, a) ? k : a, 0))]), ...await this.#piece(rest, material)};
+    const bones = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 2), material = mesh.userData.name; return {mesh, vertex, rest, material, bones, layer: this.spec.layers[this.layer(material)][0], near: this.#near(mesh.skeleton.bones[G.skinIndex.getComponent(vertex, [0, 1, 2, 3].reduce((a, k) => G.skinWeight.getComponent(vertex, k) > G.skinWeight.getComponent(vertex, a) ? k : a, 0))]), ...await this.#piece(rest, material)};
   }
   #bone(node) { this.boneNames ??= new Map(); if (!this.boneNames.has(node)) this.boneNames.set(node, Object.keys(this.vrm.humanoid.humanBones).find(b => this.vrm.humanoid.getRawBoneNode(b) === node) ?? node.name); return this.boneNames.get(node); }
   /// The body part a bone belongs to: a lock's or a skirt's bones belong to what they hang from.

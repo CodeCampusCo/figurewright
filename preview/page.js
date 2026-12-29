@@ -25,7 +25,7 @@ const side = yaw => { const a = ((Math.round(yaw) % 360) + 540) % 360 - 180, n =
 /// What the agent gets. Places are in the T-pose, in metres: x to the character's left, y up, z forward.
 function reference() {
   const lines = [`Figurewright: ${stage.name}, build ${stage.build}`, `Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`];
-  stage.marks.forEach((m, i) => lines.push(`${i + 1}. ${m.piece ?? m.material} (part ${m.part ?? "?"}, material ${m.material}) at x ${m.rest.x.toFixed(3)}, y ${m.rest.y.toFixed(3)}, z ${m.rest.z.toFixed(3)}; near the ${m.near}, bones ${m.bones.map(([b, w]) => `${b} ${Math.round(w * 100)}%`).join(", ")}`, ...(notes.get(m)?.trim() ? [`   Change: ${notes.get(m).trim()}`] : [])));
+  stage.marks.forEach((m, i) => lines.push(`${i + 1}. ${m.layer} (part ${m.part ?? "?"}, piece ${m.piece ?? "?"}, material ${m.material}) at x ${m.rest.x.toFixed(3)}, y ${m.rest.y.toFixed(3)}, z ${m.rest.z.toFixed(3)}; near the ${m.near}, bones ${m.bones.map(([b, w]) => `${b} ${Math.round(w * 100)}%`).join(", ")}`, ...(notes.get(m)?.trim() ? [`   Change: ${notes.get(m).trim()}`] : [])));
   return [...lines, `Open: ${address()}`].join("\n");
 }
 let kept = 0; const keep = () => { clearTimeout(kept); kept = setTimeout(() => { if (!bare && stage.motion) history.replaceState(null, "", address()); if ($("text").offsetParent) $("text").textContent = reference(); }, 150); };
@@ -34,7 +34,7 @@ function list() {
   $("empty").hidden = stage.marks.length > 0; $("pins").replaceChildren(...stage.marks.map((_, i) => make("b", {textContent: i + 1})));
   $("marks").replaceChildren(...stage.marks.map((m, i) => { const note = make("textarea", {rows: 1, placeholder: "What should change?", value: notes.get(m) ?? "", oninput: () => { notes.set(m, note.value); keep(); }}); note.setAttribute("aria-label", `Note for spot ${i + 1}`);
     const drop = make("button", {textContent: "×", onclick: () => { stage.marks.splice(stage.marks.indexOf(m), 1); list(); }}); drop.setAttribute("aria-label", `Remove spot ${i + 1}`);
-    return make("li", {}, make("b", {className: "n", textContent: i + 1}), make("div", {}, make("strong", {textContent: m.piece ?? m.material}), make("small", {textContent: `near the ${m.near}`})), drop, note); })); keep();
+    return make("li", {}, make("b", {className: "n", textContent: i + 1}), make("div", {}, make("strong", {textContent: m.layer}), make("small", {textContent: `near the ${m.near}`})), drop, note); })); keep();
 }
 const pressed = {}, motionButtons = [];
 const playing = on => { stage.paused = !on; $("toggle").classList.toggle("paused", !on); $("toggle").setAttribute("aria-label", on ? "Pause" : "Play"); keep(); };
@@ -49,7 +49,7 @@ pressed.surface = segments("surface", [["Colour", false], ["Clay", true]], () =>
 async function open(name, {motion = "stand", at = null, spots = []} = {}) {
   say("Loading…"); try { await stage.load(name); } catch (e) { say(e.message); return; } say("");
   const names = stage.faces; $("face").replaceChildren(make("option", {value: "", textContent: "As in the motion"}), ...names.map(n => make("option", {value: n, textContent: n}))); if (!names.includes(stage.face)) stage.face = null; $("face").value = stage.face ?? "";
-  $("groups").replaceChildren(...stage.groups.map(g => { const b = make("button", {textContent: g, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
+  $("groups").replaceChildren(...Object.entries(stage.spec.layers).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
   await play(stage.motions.some(m => m.id === motion) ? motion : "stand", {fresh: true}); if (at != null) arrive(at); else playing(!stage.paused);
   for (const s of spots) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (m) stage.marks.push(m); } list();
 }

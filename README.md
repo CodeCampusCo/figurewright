@@ -29,7 +29,7 @@ Pick a motion, turn the character, and click where something should change. **Co
 Figurewright: woman, build 7eee2bf1
 Motion: run at 0.35 of 0.92 s
 Seen from: 40° towards its left side, whole body
-1. Skirt (part skirt, material skirt) at x -0.008, y 0.548, z 0.076; near the right upper leg, bones skirt27_1 67%, skirt27_2 23%
+1. Lower wear (part skirt, piece Skirt, material skirt) at x -0.008, y 0.548, z 0.076; near the right upper leg, bones skirt27_1 67%, skirt27_2 23%
    Change: hem too sharp
 Open: http://127.0.0.1:8797/preview/?character=woman&motion=run&t=0.35&yaw=40&spots=...
 ```
