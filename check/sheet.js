@@ -1,5 +1,6 @@
-// Many views of one character on one sheet, in the preview's own stage. sheet({cols, size, shots: [[motion, time, view, yaw, pitch, expression], ...]}, look)
-window.sheet = async ({cols, size: [w, h], shots}, {clay = false, hide = [], zoom = 1} = {}) => {
+// Many views of one character on one sheet, in the preview's own stage. sheet({cols, size, shots: [[motion, time, view, yaw, pitch, expression], ...]}, look); faces: [yaw, ...] in place of shots shows every expression the character has
+window.sheet = async ({cols, size: [w, h], shots, faces}, {clay = false, hide = [], zoom = 1} = {}) => {
+  shots ??= stage.faces.flatMap(n => faces.map(yaw => ["stand", 0.5, "face", yaw, 4, n]));
   const c = Object.assign(document.createElement("canvas"), {width: cols * w, height: Math.ceil(shots.length / cols) * h}), g = c.getContext("2d"); let was = null;
   stage.size = () => [w, h]; stage.clay = clay; stage.hidden = new Set(hide); stage.show();
   for (const [i, [motion, t, frame, yaw, pitch = 4, face = null]] of shots.entries()) {

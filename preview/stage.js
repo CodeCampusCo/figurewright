@@ -107,6 +107,14 @@ export class Stage {
   }
   draw() { this.aim(); this.renderer.render(this.scene, this.camera); }
 
+  /// A small picture of the face for each expression (null: none), in the pose the character stands in now.
+  portraits(names, px) {
+    const {size, clay, hidden, view, face, vrm: {expressionManager: em}} = this; Object.assign(this, {size: () => [px, px], clay: false, hidden: new Set(), view: {frame: "face", yaw: 0, pitch: 4, zoom: 1.45, pan: [0, (this.head - this.tall) * 0.14]}}); this.show();
+    const set = n => { for (const k of Object.keys(em.expressionMap)) em.setValue(k, k === n ? 1 : 0); em.update(); };
+    const made = names.map(n => { set(n); this.draw(); const c = Object.assign(document.createElement("canvas"), {width: px, height: px}); c.getContext("2d").drawImage(this.renderer.domElement, 0, 0, px, px); return c; });
+    set(null); Object.assign(this, {size, clay, hidden, view, face}); this.show(); return made;
+  }
+
   /// The spot under a point of the picture (0 to 1 from the left and the top), or null.
   async pick(x, y) {
     this.aim(); const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);

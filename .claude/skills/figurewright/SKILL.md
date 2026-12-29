@@ -68,6 +68,8 @@ Each step gives the next one something real to rest on.
 
 **Style lives in the numbers**
 - Proportions, line width, number and thickness of locks, fold depth, cloth stiffness belong to the character. Scale every length in the runbook to the part it is used on: a chibi's braid is not a tall woman's lock.
+- How somebody smiles is theirs too: teeth or none, both rows or the upper, even or lopsided, eyes open or shut. Read it from the drawings or ask, show three or four on the face, and let the person choose.
+- A smile is the whole face: corners pull out and up, the middle of the upper lip stays nearly straight, the teeth stay with the skull while the lips move over them, cheeks rise, lower lids push up.
 - A missing feature (mouth, legs, fingers) is a part left out, not a special case.
 
 ## Checking

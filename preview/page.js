@@ -29,7 +29,7 @@ const side = yaw => { const a = ((Math.round(yaw) % 360) + 540) % 360 - 180, n =
 /// What the agent gets. Places are in the T-pose, in metres: x to the character's left, y up, z forward.
 function reference() {
   const lines = [`Figurewright: ${current}${stage.name ? `, build ${stage.build}` : ""}`]; if (ask) lines.push(`Step ${ask.step}, ${ask.steps[ask.step - 1]} (ask ${ask.ask}): ${untouched() ? "looks right" : "changes"}`);
-  if (stage.name && !drawn || stage.marks.length) lines.push(`Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`);
+  if (stage.motion && (!drawn || stage.marks.length)) lines.push(`Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.face ? [`Expression: ${stage.face}`] : []));
   stage.marks.forEach((m, i) => lines.push(`${i + 1}. ${m.layer} (part ${m.part ?? "?"}, piece ${m.piece ?? "?"}, material ${m.material}) at x ${m.rest.x.toFixed(3)}, y ${m.rest.y.toFixed(3)}, z ${m.rest.z.toFixed(3)}; near the ${m.near}, bones ${m.bones.map(([b, w]) => `${b} ${Math.round(w * 100)}%`).join(", ")}`, ...(notes.get(m)?.trim() ? [`   Change: ${notes.get(m).trim()}`] : [])));
   return [...lines, ...drawing.lines(notes), `Open: ${address()}`].join("\n");
 }
@@ -60,17 +60,23 @@ pressed.frame = segments("views", Object.entries(NAMES).map(([k, n]) => [n, k]),
 pressed.yaw = segments("views", Object.entries(TURNS), () => ((Math.round(view.yaw) % 360) + 360) % 360, y => Object.assign(view, {yaw: y, pitch: 4}));
 pressed.surface = segments("surface", [["Colour", false], ["Clay", true]], () => stage.clay, v => { stage.clay = v; stage.show(); }); segments("speed", [["1×", 1], ["½×", 0.5], ["¼×", 0.25]], () => stage.speed, v => { stage.speed = v; });
 
+/// Each expression is a button with the character's own face making it.
+const SAID = {aa: "Ah", ih: "Ih", ou: "Oo", ee: "Eh", oh: "Oh"};
+function showFaces(names) {
+  const press = () => { [...$("faces").children].forEach((b, i) => b.setAttribute("aria-pressed", stage.face === names[i])); }, pictures = stage.portraits(names, 108);
+  $("faces").replaceChildren(...names.map((n, i) => { const label = n ? SAID[n] ?? n[0].toUpperCase() + n.slice(1) : "Auto"; return make("button", {title: n ? label : "As in the motion", onclick: () => { stage.face = n; if (stage.paused) stage.arrive(stage.time); press(); keep(); }}, pictures[i], make("span", {textContent: label})); })); press();
+}
 async function open(name, {motion = "stand", at = null, spots = []} = {}) {
   if (name !== current) { current = name; drawing.load(name, await found(`../characters/${name}/sheet.json`)); ask = await readAsk(); showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
   say("Loading…"); try { await stage.load(name); } catch (e) { if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length ? "Nothing is built yet." : e.message); await showDrawing(true); return; } say("");
-  const names = stage.faces; $("expression").hidden = !names.length; $("face").replaceChildren(make("option", {value: "", textContent: "As in the motion"}), ...names.map(n => make("option", {value: n, textContent: n}))); if (!names.includes(stage.face)) stage.face = null; $("face").value = stage.face ?? "";
+  const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
   $("groups").replaceChildren(...Object.entries(stage.spec.layers).filter(([g]) => stage.meshes.some(o => stage.layer(o.userData.name) === g)).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
   await play(stage.motions.some(m => m.id === motion) ? motion : "stand", {fresh: true}); if (at != null) arrive(at); else playing(!stage.paused);
   for (const s of spots) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (m) stage.marks.push(m); } list();
 }
 const who = await (await fetch("../characters/index.json", {cache: "no-store"})).json(); $("character").append(...who.map(n => make("option", {value: n, textContent: n[0].toUpperCase() + n.slice(1)})));
 const first = who.includes(q.get("character")) ? q.get("character") : who[0]; $("character").value = first; $("character").onchange = e => open(e.target.value, {motion: stage.motion?.id});
-$("face").onchange = e => { stage.face = e.target.value || null; if (stage.paused) stage.arrive(stage.time); keep(); }; $("skeleton").checked = stage.skeleton; $("skeleton").onchange = e => { stage.skeleton = e.target.checked; stage.show(); keep(); };
+$("skeleton").checked = stage.skeleton; $("skeleton").onchange = e => { stage.skeleton = e.target.checked; stage.show(); keep(); };
 $("toggle").onclick = () => playing(stage.paused); $("back").onclick = backward; $("next").onclick = forward; $("time").oninput = e => seek(+e.target.value); $("time").onchange = e => arrive(+e.target.value); document.querySelector("details").ontoggle = keep;
 $("copy").onclick = async () => { const text = reference(); let ok = true; try { await navigator.clipboard.writeText(text); } catch { ok = false; document.querySelector("details").open = true; $("text").textContent = text; getSelection().selectAllChildren($("text")); } $("copy").textContent = ok ? "Copied" : "Press ⌘C or Ctrl+C to copy"; setTimeout(() => { $("copy").textContent = copyLabel(); }, 1800); };
 addEventListener("keydown", e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range" || e.metaKey || e.ctrlKey) return; const act = {" ": () => playing(stage.paused), ArrowLeft: backward, ArrowRight: forward}[e.key]; if (act && !(e.key === " " && e.target.tagName === "BUTTON")) { e.preventDefault(); act(); } });

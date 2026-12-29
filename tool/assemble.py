@@ -192,6 +192,7 @@ for o in meshes:
             if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([v.index], w, "REPLACE")
 
 # --- fewer meshes: the face with its shapes, the hair, the clothes. Only the shapes that an expression uses are kept.
+PRESET = "happy angry sad relaxed surprised aa ih ou ee oh blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight neutral".split()   # the names VRM knows; any other is the character's own
 shapes = S.get("expressions", {}); used = set(shapes.values())
 def join(name, group):
     bpy.ops.object.select_all(action="DESELECT")
@@ -242,7 +243,7 @@ springs = [{"name": c, **({"center": node[S["skirt"]["centre"]]} if c.startswith
 g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_vrm", "VRMC_springBone", "VRMC_materials_mtoon"})
 g.setdefault("extensions", {}).update({
     "VRMC_vrm": {"specVersion": "1.0", "meta": {"name": S["name"], "authors": S["authors"], "licenseUrl": "https://vrm.dev/licenses/1.0/", "avatarPermission": "everyone"},
-                 "humanoid": {"humanBones": {b: {"node": node[b]} for b in humanoid}}, "expressions": {"preset": expressions}},
+                 "humanoid": {"humanBones": {b: {"node": node[b]} for b in humanoid}}, "expressions": {"preset": {e: x for e, x in expressions.items() if e in PRESET}, **({"custom": own} if (own := {e: x for e, x in expressions.items() if e not in PRESET}) else {})}},
     "VRMC_springBone": {"specVersion": "1.0", "colliders": colliders, "colliderGroups": [{"name": "body", "colliders": list(range(plain))}, {"name": "clothed", "colliders": [0, 1] + list(range(plain, worn_))}, {"name": "legs", "colliders": list(range(worn_, len(colliders)))}], "springs": springs}})
 j = json.dumps(g, ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
 size = 12 + 8 + len(j) + 8 + len(rest)

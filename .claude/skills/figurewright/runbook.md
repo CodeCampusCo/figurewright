@@ -26,7 +26,8 @@ Rebuild order: a changed body means clothes, then hair; a changed blouse or coll
 |---|---|---|
 | Face depth | fits front, side and three-quarter together; writes the curves | `face_depth.py` |
 | Head | `Shell`: rows of half width, front, back, widest depth, squareness | `base.py`, `head.py` |
-| Eyes, mouth, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
+| Mouth | `mouth()`: lips, both rows of teeth, tongue and dimples from about 15 numbers | `tool/mouth.py` |
+| Eyes, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
 | Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
 | Shirt | tubes as the cut, then dropped | `blouse.py`, `drape.py` |
 | Skirt | cone as the cut, then dropped | `drape.py` |
@@ -66,6 +67,7 @@ The dummy shows this first: short arms or a large head can make hands miss or co
 - `layers`: what the preview shows and hides together, by material name; the first that fits counts. Keep the names general (Upper wear, Lower wear), so that they hold for trousers and armour too.
 - `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
+- `expressions`: expression name to shape name. Names VRM does not know become the character's own, so one character can have several smiles.
 - Expressions: `assemble.py` sets each one's override to `none`. With any other value, blinking and speech stop while `relaxed` or `happy` shows.
 
 Hair of characters made by others, for reference: 3 to 7 joints, 4 to 7 cm a bone, stiffness .4 to .85, drag .4, gravity about 0.
