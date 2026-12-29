@@ -155,6 +155,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Like the drawings? | `check/like.sh <character>`, against `limits.json`; expressions: `check/drawn.sh <character>` |
 | How does it look? | `check/sheet.sh <character> round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
 | Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh <character> [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
+| Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
 | Is it like the drawing, dressed? | `bash check/beside.sh <character>` |
