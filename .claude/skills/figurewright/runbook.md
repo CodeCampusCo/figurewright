@@ -6,7 +6,7 @@ Values here were settled on one character: 1.58 m, natural proportions, shoulder
 
 ## A new character
 
-1. `python3 tool/new.py <name> <height> drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
+1. `python3 tool/new.py <name> <man|woman> <height> drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
 2. Fill `sheet.json`. Each view has its `image`, the `box` round the figure and `points`, all in pixels of the image from the top left. The points, by the names in `tool/sheet.py`:
    - `FRONT` (all needed) and `SIDE` (each one marked adds depth or a check): `top` of the hair, `chin` (guess it under a beard), `neck` where it leaves the shoulders, `shoulder`, `elbow`, `wrist`, `fingertips`, `waist` at the narrowest place or just over the hip bones, `hip` the joint, a little above the crotch and halfway out to the side, `knee`, `ankle`, `floor` under the soles, `middle`. Joints go in the middle of the limb, on the character's left (the picture's right in the front view); under clothes, guess from the bends and the lengths.
    - `FRONT_EDGE` and `SIDE_EDGE` give thickness, and without them the dummy has a slim grown-up's. Mark where the body would end, not loose cloth: armour and thick boots sit outside it. `head edge` is the skull with hair, without ears. The side view says which way it `faces`. More views (`back`, `head front`) may be added without points, so that the person can mark spots on them.
@@ -27,6 +27,7 @@ Rebuild order: a changed body means clothes, then hair; a changed blouse or coll
 | Face depth | fits front, side and three-quarter together; writes the curves | `face_depth.py` |
 | Head | `Shell`: rows of half width, front, back, widest depth, squareness | `base.py`, `head.py` |
 | Mouth | `mouth()`: lips, both rows of teeth, tongue and dimples from about 15 numbers | `tool/mouth.py` |
+| Expressions | `REST, E_ = faces(folder, mouth=27, eye=33)` in `base.py`, the set named by `faces` in `sheet.json`; then change single ones. `parts.json`: `"expressions": "all"` keeps the other set for trying, `"own"` drops it, for the finished model | `tool/faces.py` |
 | Eyes, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
 | Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
 | Shirt | tubes as the cut, then dropped | `blouse.py`, `drape.py` |

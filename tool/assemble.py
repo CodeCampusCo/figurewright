@@ -193,7 +193,9 @@ for o in meshes:
 
 # --- fewer meshes: the face with its shapes, the hair, the clothes. Only the shapes that an expression uses are kept.
 PRESET = "happy angry sad relaxed surprised aa ih ou ee oh blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight neutral".split()   # the names VRM knows; any other is the character's own
-shapes = S.get("expressions", {}); used = set(shapes.values())
+shapes = S.get("expressions", {})
+if isinstance(shapes, str): shapes = {k.name: k.name for o in meshes if o.data.shape_keys for k in o.data.shape_keys.key_blocks[1:] if shapes == "all" or "/" not in k.name}   # "all" the face has, or its "own": without the set of the other sex
+used = set(shapes.values())
 def join(name, group):
     bpy.ops.object.select_all(action="DESELECT")
     for o in group:

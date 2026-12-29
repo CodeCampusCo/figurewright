@@ -2,13 +2,13 @@
 import numpy as np
 from kit import Piece, between, stroke
 
-def mouth(face, y0, half, corner, open=0, flat=2.2, deep=2.3, sharp=.65, rise=.25, round=0, skew=0, teeth=0, bite=0, tongue=1, dimple=0, line=1.6, u=1.0):
+def mouth(face, y0, half, corner, open=0, flat=2.2, deep=2.3, sharp=.65, rise=.25, round=0, skew=0, teeth=0, bite=0, tongue=1, dimple=0, tick=1, line=1.6, u=1.0):
     """Lengths are in the face's own units; y0: height of the closed lips' middle.
     half: half the width; corner: how far the corners are pulled up (+) or down (-); open: how far the lips part.
     flat: 2 bends the upper lip evenly, more keeps its middle straight and lifts only the ends; deep: 2 a round lower lip, more a square one; sharp: 1 pointed corners, .5 rounded ones; rise: share of the opening the upper lip takes.
     round: 1 an O; skew: -1..1, one side smiles more (+ the picture's right).
     teeth: height of the upper row, which belongs to the skull: it bends less than the lip and leaves the corners dark; bite: height of the lower row, closed against it; tongue: 0 none.
-    dimple: 0..1, a short line behind each corner; line: half width of the lips' line; u: size of a lift off the skin."""
+    dimple: 0..1, a short line behind each corner; tick: 0..1, the small upturned stroke that ends each corner; line: half width of the lips' line; u: size of a lift off the skin."""
     n = lambda x: np.asarray(x, float) / half; on = min(open / (6 * line), 1); yc = y0 - open * rise; ell = lambda t: np.sqrt(np.maximum(1 - t * t, 0)); lift = lambda t: corner * (1 + skew * t)
     up = lambda x: yc - (1 - round) * lift(n(x)) * np.abs(n(x)) ** flat - round * open * (.5 * ell(n(x)) - .25)
     low = lambda x: up(x) + open * (1 + .6 * skew * n(x)) * ((1 - round) * np.maximum(1 - np.abs(n(x)) ** deep, 0) ** sharp + round * ell(n(x)))
@@ -22,6 +22,6 @@ def mouth(face, y0, half, corner, open=0, flat=2.2, deep=2.3, sharp=.65, rise=.2
     q = np.linspace(-1, 1, 41); p += stroke(face, [(t * half, float(up(t * half)), line * (1 - .75 * abs(t) ** 12)) for t in q], 2.4 * u, "mouth_line", 60) + stroke(face, [(t * half, float(low(t * half)), line * on * (1 - .8 * t ** 12)) for t in q], 2.3 * u, "mouth_line", 60)
     for k in (-1, 1):   # the corner, and the line the cheek makes behind it
         e = float(up(k * half)); g = (1 - round) * (1 + skew * k); s = line * dimple * max(g, 0)
-        p += stroke(face, [(k * (half - 2 * line), e - 2.2 * line, .2 * line), (k * half, e, .85 * line * (1 - round)), (k * (half + line), e + 1.8 * line, .2 * line)], 2.5 * u, "mouth_line", 8)
+        p += stroke(face, [(k * (half - 2 * line), e - 2.2 * line, .2 * line * tick), (k * half, e, .85 * line * (1 - round) * tick), (k * (half + line), e + 1.8 * line, .2 * line * tick)], 2.5 * u, "mouth_line", 8)
         p += stroke(face, [(k * (half + 2.4 * line), e - 7 * line, 0), (k * (half + 5.2 * line), e - 2.5 * line, .6 * s), (k * (half + 5.6 * line), e + 2 * line, .6 * s), (k * (half + 3.6 * line), e + 6 * line, 0)], 1.6 * u, "mouth_line", 14)
     return p

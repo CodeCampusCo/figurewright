@@ -18,7 +18,7 @@ async function clipOf(motion, vrm) {
 
 export class Stage {
   view = {yaw: 0, pitch: 4, zoom: 1, frame: "body", pan: [0, 0]};
-  speed = 1; paused = false; face = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
+  speed = 1; paused = false; face = null; faceSet = ""; clay = false; skeleton = false; hidden = new Set(); marks = [];
   static async create(canvas, size) { const s = new Stage(); await s.#start(canvas, size); return s; }
   async #start(canvas, size) {
     this.size = size;   // () => [width, height]
@@ -81,8 +81,16 @@ export class Stage {
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
   }
-  #face() { const em = this.vrm.expressionManager; if (!em) return; for (const n of Object.keys(em.expressionMap)) if (this.face) em.setValue(n, n === this.face ? 1 : 0); else if (n !== "relaxed" && n !== "happy") em.setValue(n, 0); }
-  get faces() { return Object.keys(this.vrm.expressionManager?.expressionMap ?? {}).filter(n => n !== "neutral"); }
+  #face() { const em = this.vrm.expressionManager; if (em) this.#weigh(this.face ? {[this.face]: 1} : {relaxed: em.getValue("relaxed") ?? 0, happy: em.getValue("happy") ?? 0}); }
+  /// Sets expressions by plain name, from the character's own set or from the other one ("man/happy"), which has a resting mouth of its own.
+  #weigh(weights) {
+    const em = this.vrm.expressionManager, has = em.expressionMap, set = this.faceSet && `${this.faceSet}/`; let left = 1; for (const n of Object.keys(has)) em.setValue(n, 0);
+    for (const [n, v] of Object.entries(weights)) if (set && has[set + n]) { em.setValue(set + n, v); left -= v; } else em.setValue(n, v);
+    if (set) em.setValue(`${set}rest`, Math.max(0, left));
+  }
+  get otherSet() { return Object.keys(this.vrm.expressionManager?.expressionMap ?? {}).find(n => n.includes("/"))?.split("/")[0] ?? ""; }
+  get faces() { const all = Object.keys(this.vrm.expressionManager?.expressionMap ?? {}), own = all.filter(n => n !== "neutral" && !n.includes("/")), last = ["sad", "surprised", "angry", "blink", "aa", "ih", "ou", "ee", "oh"], rank = n => n === "relaxed" ? -2 : n === "happy" ? -1 : last.indexOf(n) + 1;   // smiles first
+    return (this.faceSet ? [...all.filter(n => n.includes("/") && !n.endsWith("/rest")).map(n => n.split("/")[1]), ...own.filter(n => n === "blink")] : own).sort((a, b) => rank(a) - rank(b)); }
   /// Shows one moment, with hair and cloth hanging as they would after holding it.
   seek(t) {
     this.player.offset = null; this.player.oldFace = null; this.player.time = Math.max(0, Math.min(t, this.clip.duration - 1e-4)); this.ended = 0; this.player.step(0); this.#face();
@@ -110,7 +118,7 @@ export class Stage {
   /// A small picture of the face for each expression (null: none), in the pose the character stands in now.
   portraits(names, px) {
     const {size, clay, hidden, view, face, vrm: {expressionManager: em}} = this; Object.assign(this, {size: () => [px, px], clay: false, hidden: new Set(), view: {frame: "face", yaw: 0, pitch: 4, zoom: 1.45, pan: [0, (this.head - this.tall) * 0.14]}}); this.show();
-    const set = n => { for (const k of Object.keys(em.expressionMap)) em.setValue(k, k === n ? 1 : 0); em.update(); };
+    const set = n => { this.#weigh(n ? {[n]: 1} : {}); em.update(); };
     const made = names.map(n => { set(n); this.draw(); const c = Object.assign(document.createElement("canvas"), {width: px, height: px}); c.getContext("2d").drawImage(this.renderer.domElement, 0, 0, px, px); return c; });
     set(null); Object.assign(this, {size, clay, hidden, view, face}); this.show(); return made;
   }

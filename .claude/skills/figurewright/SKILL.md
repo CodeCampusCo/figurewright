@@ -15,7 +15,7 @@ You lead; the person follows on the preview page and pastes back what it copies.
 
 | Step | You | The person |
 |---|---|---|
-| 1 Drawings | Ask for the drawings, sent to you directly, a name and a height. Look at each picture. Run `tool/new.py`, which makes the folder and moves the files in. | sends pictures, answers |
+| 1 Drawings | Ask for the drawings, sent to you directly, a name and a height. Look at each picture, and tell from it whether to start with a man's or a woman's expressions; ask only when it cannot be told. Run `tool/new.py`, which makes the folder and moves the files in. | sends pictures, answers |
 | 2 Landmarks | Fill `sheet.json`, run `tool/sheet.py`, ask with `--show drawing` | drags the points that are off (blue: joints and heights, green: where the body ends) |
 | 3 Dummy | `tool/build.sh <name>` makes a plain figure from the landmarks | judges proportions in motion |
 | 4 Body and head | Sculpt the body, then the bald head and face | judges form, then likeness |
@@ -68,6 +68,7 @@ Each step gives the next one something real to rest on.
 
 **Style lives in the numbers**
 - Proportions, line width, number and thickness of locks, fold depth, cloth stiffness belong to the character. Scale every length in the runbook to the part it is used on: a chibi's braid is not a tall woman's lock.
+- Expressions start from a set for a man or a woman (`tool/faces.py`): a man's smile lifts the corners and opens wide; a woman's keeps the corners level and out, the upper lip nearly straight, with the lower lip and the eyes smiling. The person can try the other set in the preview under Look (a boyish woman, a gentle man): when their answer asks for it, change `faces` in `sheet.json` and rebuild. The set is a start, not a limit: change what the character or the person asks for, or take a single smile from the other set.
 - How somebody smiles is theirs too: teeth or none, both rows or the upper, even or lopsided, eyes open or shut. Read it from the drawings or ask, show three or four on the face, and let the person choose.
 - A smile is the whole face: corners pull out and up, the middle of the upper lip stays nearly straight, the teeth stay with the skull while the lips move over them, cheeks rise, lower lids push up.
 - A missing feature (mouth, legs, fingers) is a part left out, not a special case.

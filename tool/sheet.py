@@ -1,5 +1,5 @@
 """Turns landmarks on the drawings into measures. python3 tool/sheet.py <character> prints them and says where the views disagree.
-characters/<character>/sheet.json: {"height": metres, "views": {"front": {"image": file in sheets/, "box": [x0, y0, x1, y1], "points": {name: [x, y]}}, "side": {..., "faces": "left" or "right"}, ...}}
+characters/<character>/sheet.json: {"faces": "man" or "woman" (whose expressions, see faces.py), "height": metres, "views": {"front": {"image": file in sheets/, "box": [x0, y0, x1, y1], "points": {name: [x, y]}}, "side": {..., "faces": "left" or "right"}, ...}}
 Points are pixels of the image from its top left. In the front view limbs are marked on the character's left, the picture's right."""
 import json, math, os, sys
 
