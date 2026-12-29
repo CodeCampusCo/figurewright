@@ -137,7 +137,7 @@ class Model:
         if getattr(make, "art", None) is not None and make.art.f: self.add(name + "_Art", make.art)
         base = make({}) if callable(make) else make; p = self.world(base.p); mesh = bpy.data.meshes.new(name); faces = base.f
         if not closed:   # face away from the head's axis
-            q = np.array([p[list(f)] for f in faces]); n = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]); o = q.mean(1) * [1, 1, 0]; o[:, 2] = 1e-4
+            q = np.array([p[[*f[:3], f[-1]]] for f in faces]); n = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]); o = q.mean(1) * [1, 1, 0]; o[:, 2] = 1e-4
             votes = (n * o).sum(1); votes = np.full(len(votes), votes.sum()) if sheet else votes; faces = [f if s >= 0 else f[::-1] for f, s in zip(faces, votes)]
         mesh.from_pydata(p.tolist(), [], faces); names = list(dict.fromkeys(base.m)); [mesh.materials.append(self.materials[k]) for k in names]
         mesh.polygons.foreach_set("material_index", [names.index(k) for k in base.m]); mesh.polygons.foreach_set("use_smooth", [True] * len(faces))
