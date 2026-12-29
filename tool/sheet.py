@@ -1,5 +1,6 @@
 """Turns landmarks on the drawings into measures. python3 tool/sheet.py <character> prints them and says where the views disagree.
 characters/<character>/sheet.json: {"height": metres, "views": {"front": {"image": file in sheets/, "box": [x0, y0, x1, y1], "points": {name: [x, y]}}, "side": {..., "faces": "left" or "right"}, ...}}
+"worn", optional: {an edge's name: metres of clothing drawn over it}, taken off so that the clothes find room later.
 Points are pixels of the image from its top left. In the front view limbs are marked on the character's left, the picture's right."""
 import json, math, os, sys
 
@@ -38,6 +39,8 @@ def measure(folder):
     if side and "middle" in side["points"]:   # places from front to back, the back positive
         for n in SIDE_EDGE:
             if n in side["points"]: size[n] = (side["points"][n][0] - side["points"]["middle"][0]) * scale(side, H) * (1 if side["faces"] == "left" else -1)
+    for n, thick in S.get("worn", {}).items():   # the drawing shows the clothes' outline: the body lies this far inside it
+        if n in size: size[n] -= math.copysign(min(thick, abs(size[n]) * .6), size[n])
     return {"height": H, "size": size, "at": out}
 
 def bones(m):

@@ -72,3 +72,19 @@ def drape(model, name, pieces, material, body, planes, pinned, hole=None, should
         if (Vector(v) - q).dot(n) < .002: now[i] = q + n * .002
     put(o, now); inside(t, now, name + " arms out"); print("DRAPE", name, len(now), "points, fell mm", round(1000 * np.linalg.norm(now - rest, axis=1).max()))
     bpy.data.objects.remove(body); apply(o, "SOLIDIFY", thickness=wall, offset=1); o.data.materials.clear(); o.data.materials.append(model.materials[material]); o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); return o
+def creases(model, W, name, on, lines, material, lift=.0014):
+    """Folds as the drawing has them: tapered strokes laid on the finished garment `on`. lines: (view, width, points); the points are what the drawing shows from that view, metres: front, back (x, height), left, right (forward, height), top (x, forward)."""
+    t = tree(on); ray = {"front": lambda u, v: ((u, -2, v), (0, 1, 0)), "back": lambda u, v: ((u, 2, v), (0, -1, 0)), "left": lambda u, v: ((2, -u, v), (-1, 0, 0)), "right": lambda u, v: ((-2, -u, v), (1, 0, 0)), "top": lambda u, v: ((u, -v, 3), (0, 0, -1))}
+    for i, (view, width, pts) in enumerate(lines):
+        hit = [t.ray_cast(*map(Vector, ray[view](*p))) for p in (path(pts, 24) if len(pts) > 2 else np.linspace(*pts, 24))]; hit = [h for h in hit if h[0]]
+        if len(hit) < 8: print("CREASE off the cloth:", name, i); continue
+        p, n = (np.array([h[k][:] for h in hit]) for k in (0, 1)); d = np.gradient(p, axis=0); s = np.cross(n, d); s /= np.linalg.norm(s, axis=1, keepdims=True); w = width / 2 * np.sin(np.linspace(.12, np.pi - .04, len(p)))[:, None] ** .8
+        q = np.stack([p + s * w * a + n * h for a, h in ((1, lift * .6), (.6, lift), (-.6, lift), (-1, lift * .6), (0, -.0004))], 1).reshape(-1, 3)
+        model.add(f"{name}_{i}", Piece(W(q[:, 0], -q[:, 1], q[:, 2]), caps(len(p), 5), material), closed=True)
+def soften(o, material, rows, cols):
+    """Makes the patch `o`, a grid of rows by cols points, fade from its middle to nothing at its rim: one picture instead of many steps. material: its own, used nowhere else."""
+    n = 64; y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1; a = np.clip(1 - np.hypot(x, y), 0, 1); a = a * a * (3 - 2 * a); c = np.array(material["light"]); px = np.dstack([np.broadcast_to(c, (n, n, 3)), a * .8]).astype(np.float32)
+    nodes, links = material.node_tree.nodes, material.node_tree.links; tex = nodes.get("fade")
+    if not tex:
+        im = bpy.data.images.new(material.name, n, n, alpha=True); im.pixels.foreach_set(px.ravel()); im.pack(); tex = nodes.new("ShaderNodeTexImage"); tex.name = "fade"; tex.image = im; b = nodes["Principled BSDF"]; links.new(tex.outputs["Color"], b.inputs["Base Color"]); links.new(tex.outputs["Alpha"], b.inputs["Alpha"])
+    uv = o.data.uv_layers.new(name="UVMap"); [setattr(uv.data[l.index], "uv", (l.vertex_index % cols / (cols - 1), l.vertex_index // cols / (rows - 1))) for l in o.data.loops]
