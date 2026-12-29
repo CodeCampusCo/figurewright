@@ -92,8 +92,10 @@ One script for each layer in the character's folder: `upper.py`, `lower.py`, `sh
 2. **Pin** what holds the garment (waist, neck, cuffs), and also a hem shorter than about 10 cm: falling only crumples it, or it catches on the garment below.
 3. **Tuck** one garment into another by size: trousers narrow above the boot's top and run on inside it. Do not drop cloth on cloth.
 4. **Stiff things** (armour, belts, boots) are solids from rows of sizes and do not fall. Straps follow rays shot from inside at whatever lies outermost. Shine and shade are flat patches 1 mm above, in materials named `_gloss`, `_inner`, `line_`.
-5. `parts.json`: `"after": [["upper", "lower"], ["outer"]]` are the waves in which parts that rest on others are built; `"wear"` (cloth) moves like the skin beneath, `"stiff"` like the trunk without the arms. `"trunk": "even"` spreads a bend over the whole belly: needed for a stout body or armour, where a short bend shows as a line and lets the shirt through.
-6. Look at bend, twist, swing, arms up and sit before anything else: what comes through there is wrong in size or weights.
+5. `parts.json`: `"after": [["upper", "lower"], ["outer"]]` are the waves in which parts that rest on others are built; `"wear"` (cloth and boots) moves like the skin nearest to it, `"stiff"` like the trunk without the arms. `"trunk": "even"` spreads a bend over the whole belly: needed for a stout body or armour, where a short bend shows as a line and lets the shirt through.
+6. `bash check/through.sh <character>` finds skin that shows where clothes cover it at rest, in every motion and from 16 sides, and pictures the worst in red. Skin seen inside a cuff or a collar is as it should be; anything else is a fault. Then look at bend, twist, swing, arms up and sit yourself: the check does not see one garment coming through another.
+7. A dark slit in front of a raised arm is the shirt's fold turned inside out, not a tight shirt. Widen the passage from trunk to arm: `"armpit": [half width sideways, how far below the joint it starts, over what height]` in `parts.json`, as lengths on a figure whose head joint is 1.335 m high (default .035, .11, .05; .12, .22, .2 for a stout body with short arms). Letting the cloth out does not help.
+8. A waistband must reach well above the hem that hides it, or a bend shows the body between them.
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
 
@@ -129,6 +131,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh woman [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/woman/out/woman.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
+| Does skin show through the clothes in any motion? | `bash check/through.sh <character>` |
 | Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb` |
 
 Add a moment worth looking at to `check/sheets.json`.

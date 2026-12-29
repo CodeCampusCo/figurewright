@@ -1,6 +1,8 @@
 """Parts of a character -> VRM 1.0. blender -b --factory-startup --python assemble.py -- parts.json out.vrm"""
 import bpy, json, math, os, re, struct, sys, tempfile
+import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import fit, sheet
 
 spec_path, out = sys.argv[sys.argv.index("--") + 1:]
@@ -147,10 +149,10 @@ def trunk_weight(p):   # "trunk": "even" in parts.json spreads the bend over the
     chest, spine = step("chest", .05 * U), step("spine", .04 * U); return {"chest": chest, "spine": (1 - chest) * spine, "hips": (1 - chest) * (1 - spine)}
 def body_weight(p):
     side = "left" if p.x > 0 else "right"; B = lambda n: bones[n][1]; at = lambda n: B(side + n); x, z = abs(p.x), p.z; step = lambda v, joint, half: smooth((v - joint + half) / (2 * half))
-    w = {}
+    w = {}; half, below, rise = S.get("armpit", (.035, .11, .05))   # over what width the trunk passes into the arm, sideways and upwards: wide enough, or a raised arm turns the fold in front of it inside out
     def give(b, s):
         if s > 0: w[b] = w.get(b, 0) + s
-    arm_ = step(x, abs(at("UpperArm").x), .035 * U) * max(smooth((z - at("UpperArm").z + .11 * U) / (.05 * U)), smooth((x - abs(at("UpperArm").x) - .03 * U) / (.04 * U))); low, hand = step(x, abs(at("LowerArm").x), .035 * U), step(x, abs(at("Hand").x), .012 * U)
+    arm_ = step(x, abs(at("UpperArm").x), half * U) * max(smooth((z - at("UpperArm").z + below * U) / (rise * U)), smooth((x - abs(at("UpperArm").x) - .03 * U) / (.04 * U))); low, hand = step(x, abs(at("LowerArm").x), .035 * U), step(x, abs(at("Hand").x), .012 * U)
     give(side + "UpperArm", arm_ * (1 - low)); give(side + "LowerArm", arm_ * low * (1 - hand)); give(side + "Hand", arm_ * low * hand); rest = 1 - arm_
     for b, s in trunk_weight(p).items(): give(b, rest * s)
     return w
@@ -162,6 +164,14 @@ def whole_weight(p):   # trunk, arms and legs in one skin: the hips pass into th
     for q, k in ((Vector((abs(p.x), p.y, p.z)), l), (Vector((-abs(p.x) - 1e-6, p.y, p.z)), 1 - l)):
         for b, v in leg_weight(q).items(): w[b] = w.get(b, 0) + v * k * s
     return w
+def worn_weight(o, body):   # cloth goes with the skin nearest to it, evened out where that jumps from trunk to arm
+    skin = BVHTree.FromPolygons([v.co[:] for v in body.data.vertices], [p.vertices[:] for p in body.data.polygons]); names = list(bones); W = np.zeros((len(o.data.vertices), len(names))); E = np.array([e.vertices[:] for e in o.data.edges])
+    for v in o.data.vertices:
+        for b, w in whole_weight(skin.find_nearest(v.co)[0]).items(): W[v.index, names.index(b)] = w
+    many = np.bincount(E.ravel(), minlength=len(W))[:, None]
+    for _ in range(4):
+        near = np.zeros_like(W); np.add.at(near, E[:, 0], W[E[:, 1]]); np.add.at(near, E[:, 1], W[E[:, 0]]); W = W / 2 + near / many / 2
+    return lambda i: {b: w for b, w in zip(names, W[i].tolist()) if w > 0}
 def skirt_weight(p):   # passes from hips to thighs exactly as the skin beneath it does
     give = smooth((bones["leftUpperLeg"][1].z + .04 * U - p.z) / (.17 * U)); left = smooth(p.x / (.12 * U) + .5)
     return {"hips": 1 - give, "leftUpperLeg": give * left, "rightUpperLeg": give * (1 - left)}
@@ -187,11 +197,13 @@ for o in meshes:   # where cloth covers the skin, the skin draws back a little, 
     if S.get("whole") and re.search(S["whole"], o.name):
         outward = [v.normal.copy() for v in o.data.vertices]
         for v, d in zip(o.data.vertices, outward): v.co -= d * .004 * U * smooth((v.co.z - .56 * U) / (.08 * U)) * (1 - smooth((v.co.z - 1.235 * U) / (.02 * U)) * (abs(v.co.x) < .09 * U))
+skin_ = next((o for o in meshes if S.get("whole") and re.search(S["whole"], o.name)), None)
 for o in meshes:
     f = weights[o.name] or by_name(o.name) or (neck_weight if o.name == "Neck" else (lambda p: {"head": 1.0}) if re.search(S["face"] + "|^Hair|^ArtHair", o.name) else (lambda p: {"chest": 1.0}))
+    worn = worn_weight(o, skin_) if skin_ and S.get("wear") and re.search(S["wear"], o.name) else None
     o.vertex_groups.clear(); groups = {}
     for v in o.data.vertices:
-        for b, w in f(v.co).items():
+        for b, w in (worn(v.index) if worn else f(v.co)).items():
             if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([v.index], w, "REPLACE")
 
 # --- fewer meshes: the face with its shapes, the hair, the clothes. Only the shapes that an expression uses are kept.
