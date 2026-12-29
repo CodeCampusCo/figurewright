@@ -1,0 +1,4 @@
+#!/bin/bash
+# sheet.sh character sheet[,sheet] [look]: pictures in check/out/<character>-<sheet>.png, for the sheets in sheets.json. look: '{"clay":true,"hide":["hair"]}'
+. "$(dirname "$0")/browser.sh"; mkdir -p "$HERE/out"; L=${3:-{\}}
+for n in ${2//,/ }; do (r=$(page "preview/?bare&character=$1" "await import('/check/sheet.js'); await sheet((await (await fetch('/check/sheets.json')).json())['$n'], $L); return 'ok'" "$HERE/out/$1-$n.png"); [ "$r" = ok ] && echo "check/out/$1-$n.png" || echo "$n: $r") & done; wait

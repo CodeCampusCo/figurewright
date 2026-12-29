@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>One part</title><link rel="icon" href="data:,"><style>body{margin:0}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../preview/vendor/three.module.min.js","three/addons/":"../preview/vendor/addons/"}}</script>
+<script type="module">
+// Parts before they are put together, in clay and in colour, on one sheet. ?character=&parts=head,hair&piece=pattern
+import * as THREE from "three"; import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const q = new URLSearchParams(location.search), N = 480, r = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true}), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(14, 1, 0.05, 30), key = new THREE.DirectionalLight(0xffffff, 2.6);
+r.setSize(N, N); scene.background = new THREE.Color(0xf3f1ec); scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 0.9), key, key.target);
+const clay = new THREE.MeshStandardMaterial({color: 0xcdbfb0, roughness: 0.85, side: THREE.DoubleSide}), all = [], piece = new RegExp(q.get("piece") || ".");
+for (const p of q.get("parts").split(",")) { const g = (await new GLTFLoader().loadAsync(`../characters/${q.get("character")}/out/${p}.glb?${Math.random()}`)).scene; for (const o of [...g.children]) if (!piece.test(o.name)) o.removeFromParent(); scene.add(g); g.traverse(o => { if (!o.isMesh) return; o.morphTargetInfluences?.fill(0); let flat = false; for (let n = o; n; n = n.parent) flat ||= /^(Art|Eye|Brow)|_Art/.test(n.name); all.push([o, new THREE.MeshLambertMaterial({color: o.material.color, side: THREE.DoubleSide}), flat]); }); }
+const box = new THREE.Box3().setFromObject(scene), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), far = Math.max(s.y, Math.hypot(s.x, s.z)) / 2 / Math.tan(7 * Math.PI / 180) * 1.12, out = Object.assign(document.createElement("canvas"), {width: 4 * N, height: 2 * N}), at = (y, p, d) => new THREE.Vector3(Math.sin(y) * Math.cos(p) * d, Math.sin(p) * d, Math.cos(y) * Math.cos(p) * d).add(c);
+[[0, 5, 1], [40, 5, 1], [90, 5, 1], [180, 5, 1], [30, 55, 1], [30, -45, 1], [0, 5, 0], [40, 5, 0]].forEach(([yaw, pitch, asClay], i) => { const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180; for (const [o, own, flat] of all) { o.visible = !(asClay && flat); o.material = asClay ? clay : own; } cam.position.copy(at(a, b, far)); cam.lookAt(c); key.position.copy(at(a - 0.9, b + 0.6, 3)); key.target.position.copy(c); r.render(scene, cam); out.getContext("2d").drawImage(r.domElement, i % 4 * N, (i >> 2) * N); });
+document.body.append(out); window.ready = true;
+</script></html>

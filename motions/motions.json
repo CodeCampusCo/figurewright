@@ -1,0 +1,15 @@
+[
+ {"id": "stand", "name": "Stand", "group": "Basic", "files": [{"file": "ual1_Idle_Loop"}], "loop": true},
+ {"id": "walk", "name": "Walk on the spot", "group": "Basic", "files": [{"file": "ual1_Walk_Loop"}], "loop": true},
+ {"id": "walk-forward", "name": "Walk forward", "group": "Basic", "files": [{"file": "ual1_Walk_Loop"}], "loop": true, "travel": true},
+ {"id": "run", "name": "Run", "group": "Basic", "files": [{"file": "ual1_Jog_Fwd_Loop"}], "loop": true},
+ {"id": "dance", "name": "Dance", "group": "Basic", "files": [{"file": "ual1_Dance_Loop"}], "loop": true},
+ {"id": "jump", "name": "Jump", "group": "Basic", "files": [{"file": "ual1_Jump_Start"}, {"file": "ual1_Jump_Loop", "seconds": 0.5}, {"file": "ual1_Jump_Land"}]},
+ {"id": "crouch", "name": "Crouch", "group": "Range", "files": [{"file": "ual1_Crouch_Idle_Loop"}], "loop": true},
+ {"id": "sit", "name": "Sit and rise", "group": "Range", "files": [{"file": "ual1_Sitting_Enter"}, {"file": "ual1_Sitting_Idle_Loop"}, {"file": "ual1_Sitting_Exit"}]},
+ {"id": "bend", "name": "Bend down", "group": "Range", "files": [{"file": "ual2_Farm_Harvest"}]},
+ {"id": "arms-up", "name": "Arms overhead", "group": "Range", "files": [{"file": "ual1_Pistol_Aim_Up", "seconds": 2}], "loop": true},
+ {"id": "arms-crossed", "name": "Arms crossed", "group": "Range", "files": [{"file": "ual2_Idle_FoldArms_Loop"}], "loop": true},
+ {"id": "swing", "name": "Swing both arms", "group": "Range", "files": [{"file": "ual2_TreeChopping_Loop"}], "loop": true},
+ {"id": "twist", "name": "Twist and lunge", "group": "Range", "files": [{"file": "ual2_Sword_Heavy_Combo"}]}
+]

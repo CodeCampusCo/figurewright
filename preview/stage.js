@@ -1,0 +1,142 @@
+// One character on a floor: loads it, plays the test motions with player.js, shows it, and says what lies under a point.
+// The page and the checks both use it, so an agent sees what a person sees.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin } from "@pixiv/three-vrm";
+import { Player, loadMotion } from "./player.js";
+
+const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop
+const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
+/// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
+export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
+
+/// Several files as one motion.
+async function clipOf(motion, vrm) {
+  const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../motions/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
+  return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
+}
+
+export class Stage {
+  view = {yaw: 0, pitch: 4, zoom: 1, frame: "body", pan: [0, 0]};
+  speed = 1; paused = false; face = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
+  static async create(canvas, size) { const s = new Stage(); await s.#start(canvas, size); return s; }
+  async #start(canvas, size) {
+    this.size = size;   // () => [width, height]
+    this.renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
+    this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0xeceae5); this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60);
+    // The light of a flat-coloured character, and a side light that shows form in clay.
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.5, 1.5, 1.5); this.flat = new THREE.Group().add(new THREE.AmbientLight(0xffffff, 1.2), sun);
+    this.key = new THREE.DirectionalLight(0xffffff, 2.6); this.form = new THREE.Group().add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 0.9), this.key, this.key.target);
+    this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
+    this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
+  }
+
+  async load(name) {
+    const url = `../characters/${name}/out/${name}.vrm`, r = await fetch(url, {cache: "no-store"});
+    if (!r.ok) throw Error(`"${name}" is not built yet. Run tool/build.sh ${name}.`);
+    const bytes = await r.arrayBuffer(), spec = await json(`../characters/${name}/parts.json`), loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
+    const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (this.vrm) this.scene.remove(this.vrm.scene);
+    this.build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
+    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {}, marks: [], pieces: null, helpers: null, travelled: 0});
+    this.flatNames = new RegExp(spec.unlit); this.meshes = [];
+    vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
+    this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
+    this.groups = [...new Set(this.meshes.map(o => this.group(o)))].sort(); this.show();
+  }
+  /// What can be hidden together: a material's first word, or the flat drawing on top.
+  group(mesh) { const n = mesh.userData.name; return this.flatNames.test(n) && !/^skin/.test(n) ? "drawn lines" : n.split("_")[0]; }
+  show() {
+    this.clayMaterial ??= new THREE.MeshStandardMaterial({color: 0xcdbfb0, roughness: 0.85, side: THREE.DoubleSide});
+    for (const o of this.meshes) { o.visible = !this.hidden.has(this.group(o)) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay ? this.clayMaterial : o.userData.own; }
+    this.flat.visible = !this.clay; this.form.visible = this.clay;
+    if (this.skeleton && !this.helpers) this.#helpers(); for (const h of this.helpers ?? []) h.visible = this.skeleton;
+  }
+  #helpers() {
+    const lines = new THREE.SkeletonHelper(this.vrm.scene); lines.material.depthTest = false; lines.renderOrder = 9; this.vrm.scene.add(lines); this.helpers = [lines];
+    const wire = new THREE.MeshBasicMaterial({color: 0x2a7fb8, wireframe: true, transparent: true, opacity: 0.22, depthTest: false});
+    for (const c of this.vrm.springBoneManager?.colliders ?? []) {
+      const {offset, tail, radius} = c.shape, long = tail ? tail.distanceTo(offset) : 0, m = new THREE.Mesh(long ? new THREE.CapsuleGeometry(radius, long, 4, 10) : new THREE.SphereGeometry(radius, 12, 8), wire);
+      m.position.copy(offset); if (long) { m.position.lerp(tail, 0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), tail.clone().sub(offset).normalize()); } m.renderOrder = 8; c.add(m); this.helpers.push(m);
+    }
+  }
+
+  /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
+  async play(id, {fresh = false} = {}) {
+    const motion = this.motions.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"`);
+    this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm)); if (this.wanted !== id) return;
+    if (motion.travel) motion.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.#place(); }
+    this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
+  }
+  get time() { return !this.clip ? 0 : this.motion.loop ? this.player.time % this.clip.duration : Math.min(this.player.time, this.clip.duration); }
+  /// Metres a second at which the foot on the floor stands still.
+  #pace(clip) {
+    const h = this.vrm.humanoid, at = t => { const p = clip.pose(t); h.resetNormalizedPose(); for (const [b, q] of Object.entries(p.rotations)) h.getNormalizedBoneNode(b).quaternion.copy(q); h.getNormalizedBoneNode("hips").position.copy(p.hips); h.update(); this.vrm.scene.updateMatrixWorld(true); return ["leftFoot", "rightFoot"].map(b => h.getRawBoneNode(b).getWorldPosition(V())); };
+    const n = 40, dt = clip.duration / n, v = []; for (let i = 0; i < n; i++) { const a = at(i * dt), b = at((i + 0.5) * dt), k = a[0].y < a[1].y ? 0 : 1; v.push((a[k].z - b[k].z) / dt * 2); }
+    return v.sort((a, b) => a - b)[n >> 1];
+  }
+  #place() { this.vrm.scene.position.z = this.travelled; this.grid.position.z = Math.round(this.travelled / 0.25) * 0.25; }
+  /// Moves on by dt seconds, without drawing.
+  step(dt) {
+    if (!this.clip) return; if (this.motion.travel) { this.travelled += this.motion.pace * dt; this.#place(); }
+    if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
+    this.#face(); this.vrm.update(dt);
+  }
+  #face() { const em = this.vrm.expressionManager; if (!em) return; for (const n of Object.keys(em.expressionMap)) if (this.face) em.setValue(n, n === this.face ? 1 : 0); else if (n !== "relaxed" && n !== "happy") em.setValue(n, 0); }
+  get faces() { return Object.keys(this.vrm.expressionManager?.expressionMap ?? {}).filter(n => n !== "neutral"); }
+  /// Shows one moment, with hair and cloth hanging as they would after holding it.
+  seek(t) {
+    this.player.offset = null; this.player.oldFace = null; this.player.time = Math.max(0, Math.min(t, this.clip.duration - 1e-4)); this.ended = 0; this.player.step(0); this.#face();
+    for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
+  }
+
+  /// Comes to a moment the way it is reached in play, so that hair and cloth are caught in their swing.
+  arrive(t) {
+    const d = this.clip.duration, end = Math.max(0, Math.min(t, d - 1e-4)), run = this.motion.loop ? end + d * Math.ceil(RUN_UP / d) : end, from = Math.max(0, run - RUN_UP), n = Math.round((run - from) * 60);
+    this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
+    for (let i = 0; i < n; i++) this.step((run - from) / n);
+  }
+
+  aim() {
+    const [w, h] = this.size(), r = this.renderer, s = r.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h) r.setSize(w, h, false);
+    const {yaw, pitch, zoom, frame, pan} = this.view, top = this.tall - this.head, [y, span] = frame === "face" ? [this.head + top * 0.42, top * 1.5] : VIEWS[frame].map(k => k * this.tall);
+    const wide = frame === "body" ? span * 0.5 : span * 0.8, tan = Math.tan(FOV * Math.PI / 360), far = Math.max(span, wide * h / w) / zoom / 2 / tan, a = yaw * Math.PI / 180, b = pitch * Math.PI / 180;
+    const right = V(Math.cos(a), 0, -Math.sin(a)), back = V(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)), up = back.clone().cross(right), c = this.camera;
+    const moved = frame === "face" ? this.vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()).sub(this.headRest) : V(0, 0, this.travelled);   // close by, the picture goes with the head
+    this.target = V(0, y, 0).add(moved).addScaledVector(right, pan[0]).addScaledVector(up, pan[1]); c.aspect = w / h; c.position.copy(this.target).addScaledVector(back, far); c.up.copy(up); c.lookAt(this.target); c.updateProjectionMatrix(); c.updateMatrixWorld(true); this.perPixel = 2 * far * tan / h;
+    this.key.position.copy(this.target).add(V(Math.sin(a - 0.9) * 2.5, 1.6, Math.cos(a - 0.9) * 2.5)); this.key.target.position.copy(this.target);
+  }
+  draw() { this.aim(); this.renderer.render(this.scene, this.camera); }
+
+  /// The spot under a point of the picture (0 to 1 from the left and the top), or null.
+  async pick(x, y) {
+    this.aim(); const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
+    for (const o of this.meshes) o.boundingSphere = o.boundingBox = null;
+    const hit = ray.intersectObjects(this.meshes.filter(o => o.visible), false).find(h => { const m = [h.object.material].flat()[h.face.materialIndex] ?? h.object.material; return !m.isOutline && m.visible !== false; }); if (!hit) return null;
+    const {object: mesh, face} = hit, P = mesh.geometry.attributes.position, now = [face.a, face.b, face.c].map(i => mesh.getVertexPosition(i, V()).applyMatrix4(mesh.matrixWorld)), k = THREE.Triangle.getBarycoord(hit.point, ...now, V()) ?? V(1, 0, 0);
+    const rest = V(); [face.a, face.b, face.c].forEach((i, n) => rest.addScaledVector(V().fromBufferAttribute(P, i), k.getComponent(n)));
+    return this.spot(mesh, [face.a, face.b, face.c][[k.x, k.y, k.z].indexOf(Math.max(k.x, k.y, k.z))], rest);
+  }
+  /// The spot at a place of the character standing in its T-pose; `material` keeps it on that layer.
+  async spotAt(rest, material) {
+    let best = null; for (const mesh of this.meshes) { if (material && mesh.userData.name !== material) continue; const P = mesh.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const d = (P.getX(i) - rest.x) ** 2 + (P.getY(i) - rest.y) ** 2 + (P.getZ(i) - rest.z) ** 2; if (!best || d < best.d) best = {d, mesh, i}; } }
+    return best && this.spot(best.mesh, best.i, rest);
+  }
+  async spot(mesh, vertex, rest) {
+    const G = mesh.geometry.attributes, w = {}; for (let k = 0; k < 4; k++) { const v = G.skinWeight.getComponent(vertex, k); if (v) { const n = mesh.skeleton.bones[G.skinIndex.getComponent(vertex, k)]; w[this.#bone(n)] = (w[this.#bone(n)] ?? 0) + v; } }
+    const bones = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 2), material = mesh.userData.name; return {mesh, vertex, rest, material, bones, near: this.#near(mesh.skeleton.bones[G.skinIndex.getComponent(vertex, [0, 1, 2, 3].reduce((a, k) => G.skinWeight.getComponent(vertex, k) > G.skinWeight.getComponent(vertex, a) ? k : a, 0))]), ...await this.#piece(rest, material)};
+  }
+  #bone(node) { this.boneNames ??= new Map(); if (!this.boneNames.has(node)) this.boneNames.set(node, Object.keys(this.vrm.humanoid.humanBones).find(b => this.vrm.humanoid.getRawBoneNode(b) === node) ?? node.name); return this.boneNames.get(node); }
+  /// The body part a bone belongs to: a lock's or a skirt's bones belong to what they hang from.
+  #near(node) { const h = this.vrm.humanoid; for (let n = node; n; n = n.parent) { const b = this.#bone(n); if (b in h.humanBones) return b.replace(/[A-Z]/g, c => " " + c.toLowerCase()); } return "body"; }
+  /// The built model is a few big meshes; which piece a spot belongs to is read from the parts it was put together from.
+  async #piece(rest, material) {
+    this.pieces ??= Promise.all([this.spec.source].flat().map(async p => {
+      const g = await new GLTFLoader().loadAsync(`../characters/${this.name}/${p}?${this.build}`).catch(() => null), out = []; g?.scene.updateMatrixWorld(true);
+      g?.scene.traverse(o => { if (o.isMesh) out.push({part: p.replace(/^.*\/|\.glb$/g, ""), piece: g.parser.json.nodes[g.parser.associations.get(o)?.nodes ?? g.parser.associations.get(o.parent)?.nodes]?.name ?? o.name, material: o.material.name, P: o.geometry.attributes.position, m: o.matrixWorld}); }); return out;
+    })).then(a => a.flat());
+    let best = null; const v = V(); for (const p of await this.pieces) { if (p.material !== material) continue; for (let i = 0; i < p.P.count; i++) { const d = v.fromBufferAttribute(p.P, i).applyMatrix4(p.m).distanceToSquared(rest); if (!best || d < best.d) best = {d, p}; } }
+    return best ? {part: best.p.part, piece: best.p.piece} : {part: null, piece: null};
+  }
+  /// Where a spot is in the picture now, 0 to 1 from the left and the top.
+  onScreen({mesh, vertex}) { const v = mesh.getVertexPosition(vertex, V()).applyMatrix4(mesh.matrixWorld).project(this.camera); return [v.x / 2 + 0.5, 0.5 - v.y / 2]; }
+}
