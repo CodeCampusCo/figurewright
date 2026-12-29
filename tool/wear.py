@@ -31,7 +31,7 @@ def apply(o, kind, **s):
     bpy.ops.object.modifier_apply(modifier="m")
 def swing(p, rest, shoulder, down, back=False):
     """Lowers the arms about the shoulders (x, y, z), or raises them again; how much a point follows depends on its place at rest."""
-    ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); sx, _, sz = shoulder; w = ease((abs(rest[:, 0]) - sx + .035) / .07) * np.maximum(ease((rest[:, 2] - sz + .11) / .05), ease((abs(rest[:, 0]) - sx - .03) / .04)); S = np.where(rest[:, 0] > 0, 1, -1)
+    ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); sx, _, sz = shoulder; w = ease((abs(rest[:, 0]) - sx + .035) / .07) * np.maximum(ease((rest[:, 2] - sz + .11) / .05), ease((abs(rest[:, 0]) - sx - .03) / .04) * ease((rest[:, 2] - sz + .20) / .05)); S = np.where(rest[:, 0] > 0, 1, -1)
     co, si = np.cos(np.radians(down)), np.sin(np.radians(down)); A = np.zeros((len(p), 2, 2)); A[:, 0, 0] = A[:, 1, 1] = 1 - w + w * co; A[:, 0, 1] = w * si * S; A[:, 1, 0] = -w * si * S
     c = np.column_stack([sx * S, 0 * w + sz]); q = p.copy(); v = (p[:, [0, 2]] - c)[..., None]; q[:, [0, 2]] = c + (np.linalg.solve(A, v) if back else A @ v)[..., 0]; return q
 def inside(t, p, what):
