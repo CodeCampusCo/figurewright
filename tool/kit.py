@@ -54,10 +54,15 @@ class Piece:
         r = Piece(np.vstack([self.p, o.p])); n = len(self.p); r.f = self.f + [tuple(i + n for i in q) for q in o.f]; r.m = self.m + o.m; return r
 
 def between(surface, xs, top, bottom, lift, material, rows=8, clip=None):
-    """A flat shape lying on a surface between two edges; clip = (upper, lower) hides what is outside, by folding it onto the edge."""
+    """A flat shape lying on a surface between two edges, raised by lift (one number, or one for each row); clip = (upper, lower) hides what is outside, by folding it onto the edge."""
     xs = np.asarray(xs, float); t = np.linspace(0, 1, rows)[:, None]; v = (1 - t) * top(xs) + t * bottom(xs)
     if clip: v = np.clip(v, clip[0](xs), np.maximum(clip[0](xs), clip[1](xs)))
-    return Piece(surface.on(np.broadcast_to(xs, v.shape), v, lift), quads(rows, len(xs)), material)
+    return Piece(surface.on(np.broadcast_to(xs, v.shape), v, np.reshape(lift, (-1, 1, 1)) if np.ndim(lift) else lift), quads(rows, len(xs)), material)
+
+def lids(surface, xs, up, low, lift, material="skin_lid", deep=(15, 23)):
+    """Skin above and below an eye's opening, lying over the iris (raised by lift at the opening, sinking into the face further out): the iris can move freely and is hidden as by real lids, whatever the eye does."""
+    h = np.r_[-.3, np.linspace(.8, 1, 5) * lift]
+    return between(surface, xs, lambda x: up(x) - deep[0], up, h, material, 6) + between(surface, xs, low, lambda x: low(x) + deep[1], h[::-1], material, 6)
 
 def disc(surface, cx, cy, rx, ry, lift, material, clip, limit=None, n=25):
     """An ellipse on the surface, cut by the opening it is seen through and, if given, by limit = (upper, lower)."""

@@ -30,6 +30,17 @@ Each sheet in one go, so that its views agree; give the first sheet as the refer
   - more of the character's own (a grin, shy, sly) in a third picture. Players elsewhere use them only when somebody sets that up; the eleven above besides `rest` are needed.
 - **Open mouth from the side**: the same grid, "top row exactly from the front, bottom row the same three in exact side profile facing left, at the same height: `rest`, `happy`, `oh`. In profile the jaw has dropped and the open mouth is a clear notch between the lips." It tells how far the corners go back and the jaw drops, which no front view shows.
 
+## Eyes that turn
+
+VRM's LookAt: a player says where to look, the file says how the eyes get there. Drawn eyes are not balls, so here the iris slides over the white (`lookLeft`, `lookRight`, `lookUp`, `lookDown` as expressions), and no bone turns.
+
+- In `E_`: `"lookLeft": dict(gx=11)`, `"lookRight": dict(gx=-11)`, `"lookUp": dict(gy=-8, brow=3)`, `"lookDown": dict(gy=9, lid=.14)`: how far the iris goes; at the side it should touch the corner. With all four there, `assemble.py` writes the LookAt part.
+- `lids()` in `tool/kit.py` lays skin over the iris above and below the opening, so that lids hide it whatever expression is added. Cut the iris by the opening only where the eye closes. From the face outwards: white, iris, glint, lids, lash, brow and blush, each at least .4 mm above the last.
+- Expressions add up. Let a look move the iris and as little else as possible: a lid that two of them move goes wrong when they meet.
+- `parts.json`: `"shut"` names the expressions with closed eyes (gaze and blinking fade out in them), `"gaze": [40, 30, 30]` the degrees to the side, up and down at which the iris has gone all the way.
+- Blinking is VRM's too: `blink`, and `blinkLeft`, `blinkRight` for winks (`lidL`, `lidR`). When to blink is the player's business.
+- Check: `check/sheet.sh <name> gaze`, and in the preview Look, Eyes look: Pointer.
+
 ## Expressions from the drawing
 
 1. In `sheet.json`: `"expressions": {"image": "faces.jpg", "faces": {"happy": [x, y, x, y], ...}}`, the middle of the pupil at the picture's left, then at its right, in pixels. `"side": {"happy": [x, y]}`: the pupil in each profile facing left. For closed eyes take the places from the open ones in the grid. `rest` is the neutral face. Also add the sheet as a view, `"views": {"expressions": {"image": "faces.jpg"}}`, so that the person sees it under Drawing. A second picture goes in the same way after the first is done.

@@ -18,7 +18,7 @@ async function clipOf(motion, vrm) {
 
 export class Stage {
   view = {yaw: 0, pitch: 4, zoom: 1, frame: "body", pan: [0, 0]};
-  speed = 1; paused = false; face = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
+  speed = 1; paused = false; face = null; gaze = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
   static async create(canvas, size) { const s = new Stage(); await s.#start(canvas, size); return s; }
   async #start(canvas, size) {
     this.size = size;   // () => [width, height]
@@ -81,9 +81,18 @@ export class Stage {
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
   }
-  #face() { const em = this.vrm.expressionManager; if (!em) return; for (const n of Object.keys(em.expressionMap)) if (this.face) em.setValue(n, n === this.face ? 1 : 0); else if (n !== "relaxed" && n !== "happy") em.setValue(n, 0); }
-  get faces() { const last = ["sad", "surprised", "angry", "blink", "aa", "ih", "ou", "ee", "oh"], rank = n => n === "relaxed" ? -2 : n === "happy" ? -1 : last.indexOf(n) + 1;   // smiles first
-    return Object.keys(this.vrm.expressionManager?.expressionMap ?? {}).filter(n => n !== "neutral").sort((a, b) => rank(a) - rank(b)); }
+  #face() { const em = this.vrm.expressionManager; if (!em) return; for (const n of Object.keys(em.expressionMap)) if (this.face) em.setValue(n, n === this.face ? 1 : 0); else if (n !== "relaxed" && n !== "happy") em.setValue(n, 0); this.#look(); }
+  /// Where the eyes look: null ahead, "viewer", a point of the picture (0 to 1 from the left and the top) as {x, y}, or [degrees to its left, degrees down].
+  #look() {
+    const eyes = this.vrm.lookAt; if (!eyes) return; const g = this.gaze;
+    if (!g || Array.isArray(g)) { [eyes.yaw, eyes.pitch] = g ?? [0, 0]; return; }
+    this.vrm.scene.updateMatrixWorld(true); this.aim(); const at = V().copy(this.camera.position); if (g !== "viewer") { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(g.x * 2 - 1, 1 - g.y * 2), this.camera); const head = eyes.getLookAtWorldPosition(V()); at.copy(ray.ray.at(Math.max(0.1, head.distanceTo(this.camera.position) - 0.35), V())); }
+    eyes.lookAt(at);
+  }
+  /// The gaze as [degrees to its left, degrees down], whatever it follows.
+  get gazed() { return this.vrm?.lookAt && this.gaze ? [this.vrm.lookAt.yaw, this.vrm.lookAt.pitch].map(Math.round) : null; }
+  get faces() { const last = ["sad", "surprised", "angry", "blink", "blinkLeft", "blinkRight", "aa", "ih", "ou", "ee", "oh"], rank = n => n === "relaxed" ? -2 : n === "happy" ? -1 : last.indexOf(n) + 1;   // smiles first
+    return Object.keys(this.vrm.expressionManager?.expressionMap ?? {}).filter(n => n !== "neutral" && !n.startsWith("look")).sort((a, b) => rank(a) - rank(b)); }
   /// Shows one moment, with hair and cloth hanging as they would after holding it.
   seek(t) {
     this.player.offset = null; this.player.oldFace = null; this.player.time = Math.max(0, Math.min(t, this.clip.duration - 1e-4)); this.ended = 0; this.player.step(0); this.#face();

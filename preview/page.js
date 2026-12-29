@@ -12,7 +12,7 @@ const say = text => { $("message").textContent = text; $("message").hidden = !te
 const stage = window.stage = await Stage.create($("canvas"), () => [$("view").clientWidth || 1, $("view").clientHeight || 1]), view = stage.view, notes = new Map();
 stage.renderer.setPixelRatio(bare ? 1 : devicePixelRatio);
 Object.assign(view, {frame: NAMES[q.get("view")] ? q.get("view") : "body", yaw: num("yaw", 0), pitch: num("pitch", 4), zoom: num("zoom", 1), pan: [num("x", 0), num("y", 0)]});
-stage.clay = q.get("surface") === "clay"; stage.skeleton = q.has("bones"); stage.face = q.get("face"); stage.hidden = new Set((q.get("hide") ?? "").split(",").filter(Boolean));
+stage.clay = q.get("surface") === "clay"; stage.skeleton = q.has("bones"); stage.face = q.get("face"); stage.gaze = q.get("gaze") === "viewer" ? "viewer" : q.get("gaze")?.split(",").map(Number) ?? null; stage.hidden = new Set((q.get("hide") ?? "").split(",").filter(Boolean));
 
 const drawing = window.drawing = new Drawing($("drawing"), focus => { list(); if (focus) $("marks").lastChild.querySelector("textarea").focus(); }); let current = null, drawn = false, ask = null;
 const found = async url => { const r = await fetch(url, {cache: "no-store"}).catch(() => null); return r?.ok ? r.json() : null; };
@@ -20,7 +20,7 @@ const round = (x, n = 3) => +x.toFixed(n), spotText = m => [...m.rest.toArray().
 function address() {
   const p = new URLSearchParams({character: current, motion: stage.motion?.id ?? "stand"}), put = (k, v, d) => { if (v !== d) p.set(k, v); };
   if (stage.paused) p.set("t", round(stage.time)); put("view", view.frame, "body"); put("yaw", round(view.yaw, 0), 0); put("pitch", round(view.pitch, 0), 4); put("zoom", round(view.zoom, 2), 1); put("x", round(view.pan[0]), 0); put("y", round(view.pan[1]), 0);
-  if (stage.clay) p.set("surface", "clay"); if (stage.skeleton) p.set("bones", ""); if (stage.face) p.set("face", stage.face); if (stage.hidden.size) p.set("hide", [...stage.hidden].join());
+  if (stage.clay) p.set("surface", "clay"); if (stage.skeleton) p.set("bones", ""); if (stage.face) p.set("face", stage.face); if (stage.gaze) p.set("gaze", stage.gaze === "viewer" ? "viewer" : stage.gazed?.join() ?? "0,0"); if (stage.hidden.size) p.set("hide", [...stage.hidden].join());
   if (stage.marks.length) p.set("spots", stage.marks.map(m => spotText(m)).join("*"));
   if (drawn) p.set("drawing", drawing.view);
   return `${location.origin}${location.pathname}?${p}`;
@@ -29,7 +29,7 @@ const side = yaw => { const a = ((Math.round(yaw) % 360) + 540) % 360 - 180, n =
 /// What the agent gets. Places are in the T-pose, in metres: x to the character's left, y up, z forward.
 function reference() {
   const lines = [`Figurewright: ${current}${stage.name ? `, build ${stage.build}` : ""}`]; if (ask) lines.push(`Step ${ask.step}, ${ask.steps[ask.step - 1]} (ask ${ask.ask}): ${untouched() ? "looks right" : "changes"}`);
-  if (stage.motion && (!drawn || stage.marks.length)) lines.push(`Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.face ? [`Expression: ${stage.face}`] : []));
+  if (stage.motion && (!drawn || stage.marks.length)) lines.push(`Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.gazed ? [`Eyes: ${Math.abs(stage.gazed[0])}° to its ${stage.gazed[0] < 0 ? "right" : "left"}, ${Math.abs(stage.gazed[1])}° ${stage.gazed[1] < 0 ? "up" : "down"}`] : []), ...(stage.face ? [`Expression: ${stage.face}`] : []));
   stage.marks.forEach((m, i) => lines.push(`${i + 1}. ${m.layer} (part ${m.part ?? "?"}, piece ${m.piece ?? "?"}, material ${m.material}) at x ${m.rest.x.toFixed(3)}, y ${m.rest.y.toFixed(3)}, z ${m.rest.z.toFixed(3)}; near the ${m.near}, bones ${m.bones.map(([b, w]) => `${b} ${Math.round(w * 100)}%`).join(", ")}`, ...(notes.get(m)?.trim() ? [`   Change: ${notes.get(m).trim()}`] : [])));
   return [...lines, ...drawing.lines(notes), `Open: ${address()}`].join("\n");
 }
@@ -58,10 +58,10 @@ async function play(id, how) { await stage.play(id, how); motionButtons.forEach(
 for (const group of [...new Set(stage.motions.map(m => m.group))]) { $("motions").append(make("h2", {textContent: group})); for (const m of stage.motions.filter(m => m.group === group)) { const b = make("button", {textContent: m.name, onclick: () => { if (stage.vrm) { showDrawing(false); play(m.id); } }}); motionButtons.push([b, m.id]); $("motions").append(b); } }
 pressed.frame = segments("views", Object.entries(NAMES).map(([k, n]) => [n, k]), () => view.frame, k => Object.assign(view, {frame: k, zoom: 1, pan: [0, 0]})); $("views").append(document.createElement("i"));
 pressed.yaw = segments("views", Object.entries(TURNS), () => ((Math.round(view.yaw) % 360) + 360) % 360, y => Object.assign(view, {yaw: y, pitch: 4}));
-pressed.surface = segments("surface", [["Colour", false], ["Clay", true]], () => stage.clay, v => { stage.clay = v; stage.show(); }); segments("speed", [["1×", 1], ["½×", 0.5], ["¼×", 0.25]], () => stage.speed, v => { stage.speed = v; });
+pressed.surface = segments("surface", [["Colour", false], ["Clay", true]], () => stage.clay, v => { stage.clay = v; stage.show(); }); const still = () => { if (stage.paused && stage.clip) stage.arrive(stage.time); }; pressed.gaze = segments("gaze", [["Ahead", null], ["At you", "viewer"], ["Pointer", "pointer"]], () => stage.gaze && stage.gaze !== "viewer" ? "pointer" : stage.gaze, v => { stage.gaze = v === "pointer" ? {x: 0.5, y: 0.5} : v; still(); }); segments("speed", [["1×", 1], ["½×", 0.5], ["¼×", 0.25]], () => stage.speed, v => { stage.speed = v; });
 
 /// Each expression is a button with the character's own face making it.
-const SAID = {aa: "Ah", ih: "Ih", ou: "Oo", ee: "Eh", oh: "Oh"};
+const SAID = {blinkLeft: "Wink left", blinkRight: "Wink right", aa: "Ah", ih: "Ih", ou: "Oo", ee: "Eh", oh: "Oh"};
 function showFaces(names) {
   const press = () => { [...$("faces").children].forEach((b, i) => b.setAttribute("aria-pressed", stage.face === names[i])); }, pictures = stage.portraits(names, 108);
   $("faces").replaceChildren(...names.map((n, i) => { const label = n ? SAID[n] ?? n[0].toUpperCase() + n.slice(1) : "Auto"; return make("button", {title: n ? label : "As in the motion", onclick: () => { stage.face = n; if (stage.paused) stage.arrive(stage.time); press(); keep(); }}, pictures[i], make("span", {textContent: label})); })); press();
@@ -69,7 +69,7 @@ function showFaces(names) {
 async function open(name, {motion = "stand", at = null, spots = []} = {}) {
   if (name !== current) { current = name; drawing.load(name, await found(`../characters/${name}/sheet.json`)); ask = await readAsk(); showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
   say("Loading…"); try { await stage.load(name); } catch (e) { if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length ? "Nothing is built yet." : e.message); await showDrawing(true); return; } say("");
-  const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
+  $("eyes").hidden = !stage.vrm.lookAt; const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
   $("groups").replaceChildren(...Object.entries(stage.spec.layers).filter(([g]) => stage.meshes.some(o => stage.layer(o.userData.name) === g)).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
   await play(stage.motions.some(m => m.id === motion) ? motion : "stand", {fresh: true}); if (at != null) arrive(at); else playing(!stage.paused);
   for (const s of spots) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (m) stage.marks.push(m); } list();
@@ -83,7 +83,7 @@ addEventListener("keydown", e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target
 
 let drag = null; const canvas = $("canvas"), spun = () => { pressed.yaw(); keep(); }; canvas.oncontextmenu = e => e.preventDefault();
 canvas.onpointerdown = e => { $("hint").hidden = true; drag = {x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.shiftKey}; canvas.setPointerCapture(e.pointerId); };
-canvas.onpointermove = e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.hypot(dx, dy); Object.assign(drag, {x: e.clientX, y: e.clientY}); if (drag.far < 4) return; canvas.classList.add("turning"); if (drag.pan) { view.pan[0] -= dx * stage.perPixel; view.pan[1] += dy * stage.perPixel; } else { view.yaw = (view.yaw - dx * 0.4) % 360; view.pitch = Math.max(-80, Math.min(85, view.pitch + dy * 0.3)); } spun(); };
+canvas.onpointermove = e => { if (stage.gaze && stage.gaze !== "viewer") { const r = canvas.getBoundingClientRect(); stage.gaze = {x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height}; if (stage.paused && stage.vrm?.lookAt && !drag) stage.seek(stage.time); keep(); } if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.hypot(dx, dy); Object.assign(drag, {x: e.clientX, y: e.clientY}); if (drag.far < 4) return; canvas.classList.add("turning"); if (drag.pan) { view.pan[0] -= dx * stage.perPixel; view.pan[1] += dy * stage.perPixel; } else { view.yaw = (view.yaw - dx * 0.4) % 360; view.pitch = Math.max(-80, Math.min(85, view.pitch + dy * 0.3)); } spun(); };
 canvas.onpointercancel = () => { drag = null; canvas.classList.remove("turning"); };
 canvas.onpointerup = async e => { const d = drag; drag = null; canvas.classList.remove("turning"); if (!d || d.far >= 4 || d.pan || !stage.vrm) return; playing(false); const r = canvas.getBoundingClientRect(), m = await stage.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); if (m) { stage.marks.push(m); list(); $("marks").lastChild.querySelector("textarea").focus(); } };
 canvas.addEventListener("wheel", e => { e.preventDefault(); $("hint").hidden = true; view.zoom = Math.max(0.4, Math.min(12, view.zoom * Math.exp(-e.deltaY * 0.0015))); keep(); }, {passive: false});
