@@ -22,7 +22,7 @@ python3 preview/serve.py     # http://127.0.0.1:8797/preview/
 
 ## A new character
 
-Tell your agent that you want a new character and send it the drawings: one figure from the front and the side at least, better with a back view, a larger head and the head in different moods. The agent asks for a name and a height, then leads you through seven steps. The page shows what to look at and what to do; you copy your answer from it and paste it to the agent.
+Tell your agent that you want a new character. It first talks with you about who the character is, then draws character sheets and changes them until you are satisfied. If it has no image tool, it gives you prompts to copy into one of your choice. If you have drawings already, send them. Building starts only after you approve the sheets; the agent then leads you through the remaining steps. The page shows what to look at and what to do; you copy your answer from it and paste it to the agent.
 
 ## Preview
 

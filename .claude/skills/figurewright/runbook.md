@@ -4,6 +4,28 @@ Characters live in `characters/`, which is the user's and not in git. If one is 
 
 Values here were settled on one character: 1.58 m, natural proportions, shoulder-length hair, blouse and knee-length skirt. Take them as a start and measure again.
 
+## Agreeing on the character
+
+Talk in the person's own language, a few questions at a time, and offer a suggestion with each, so that "yes" is enough of an answer. Skip what they have said or drawn already. Settle:
+
+- **Who**: name, age, what they do, temper; what the character is for.
+- **Build**: height in metres, proportions (natural, or how many heads tall), slim or stout.
+- **Head**: face, eyes and their colour, brows, skin, hair with its length, colour and fringe, beard.
+- **Clothes**: each layer from the inside out with its colours, shoes, things worn. Say so before it is drawn when the runbook lists something as not made yet.
+- **Expressions**: how this one smiles, laughs, is angry; any of their own.
+- **Style**: line width, shading, how realistic; pictures they like.
+
+Then write the description in one short paragraph and ask whether it is right. Change it until they agree; it goes word for word into every prompt below. Once the folder exists, keep it there as `about.md`.
+
+**Sheets**, one at a time, the figure first: the others are drawn with the approved figure as their reference.
+
+1. Fill in the prompt from "Prompts for the drawings".
+2. Look among your own tools and skills for one that makes pictures. If there is one, draw the sheet into a temporary folder. If there is none, give the person the prompt in a code block of its own, with nothing left to fill in, say which picture to attach as the reference, and ask them to send the result back.
+3. Look at the picture yourself first: the same person in every view, heads and soles level, the side view a true profile, hands and feet whole, everything in the description there. Draw again what fails; for a picture the person made, say what is wrong and give the mended prompt.
+4. Show it, and ask what should change. Change the description too when the answer changes the character. Repeat until they say that they are satisfied, then go to the next sheet.
+
+When all sheets are approved, go on below.
+
 ## A new character
 
 1. `python3 tool/new.py <name> <height> drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
