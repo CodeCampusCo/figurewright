@@ -1,0 +1,45 @@
+"""The VRM part of the file: bones, expressions, toon materials and springs, written into the .glb that Blender made."""
+import bpy, json, re, struct
+from mathutils import Vector
+
+PRESET = "happy angry sad relaxed surprised aa ih ou ee oh blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight neutral".split()   # the names VRM knows; any other is the character's own
+def read_glb(path):
+    d = open(path, "rb").read(); n = struct.unpack("<I", d[12:16])[0]
+    return json.loads(d[20:20 + n]), d[20 + n + 8:]
+
+def write(made, out, S, bones, humanoid, extras, shapes, hanging):
+    """extras: material name -> its light and shade colours. shapes: expression -> shape name. hanging: what chains.hang gives."""
+    springs, table, groups = hanging
+    g, rest = read_glb(made); node = {x["name"]: i for i, x in enumerate(g["nodes"])}
+    gl = lambda v: [v[0], v[2], -v[1]]
+    face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
+    expressions = {e: {"morphTargetBinds": [{"node": face_node, "index": targets.index(k), "weight": 1.0}], "isBinary": False, "overrideBlink": "none", "overrideLookAt": "none", "overrideMouth": "none"} for e, k in shapes.items() if k in targets}
+    first = lambda table, name: next(v for r, v in table if re.search(r, name))
+    lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    for m in g["materials"]:
+        x = extras.get(m["name"], {}); pbr = m["pbrMetallicRoughness"]; tex = pbr.get("baseColorTexture"); base = pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]
+        light, shade = x.get("light", [1, 1, 1]), x.get("shade", [1, 1, 1]); unlit = re.search(S["unlit"], m["name"])
+        ratio = [1, 1, 1] if unlit else [lin(l * s) / max(lin(l), 1e-4) for l, s in zip(light, shade)]
+        wide = first(S["outline"], m["name"])
+        toon = {"specVersion": "1.0", "transparentWithZWrite": False, "renderQueueOffsetNumber": 0, "shadeColorFactor": [min(1, b * r) for b, r in zip(base, ratio)],
+                "shadingShiftFactor": -first(S["edge"], m["name"]), "shadingToonyFactor": 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
+        if tex: toon["shadeMultiplyTexture"] = {"index": tex["index"]}
+        if wide: toon.update(outlineWidthFactor=wide, outlineColorFactor=[lin(l * 0.32) for l in light], outlineLightingMixFactor=0.0)
+        m["extensions"] = {"VRMC_materials_mtoon": toon}; m.pop("extras", None)
+    colliders = [{"node": node[b], "shape": {"capsule": {"offset": gl(Vector(a) - bones[b][1]), "tail": gl(Vector(t) - bones[b][1]), "radius": r}} if t else {"sphere": {"offset": gl(Vector(a) - bones[b][1]), "radius": r}}} for b, a, t, r in table]
+    swinging = [{"name": c, **({"center": node[centre]} if centre else {}), "colliderGroups": [k], "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, k, joints in springs]
+    g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_vrm", "VRMC_springBone", "VRMC_materials_mtoon"})
+    LOOKS = ("lookLeft", "lookRight", "lookUp", "lookDown"); gaze = {}
+    if all(n in expressions for n in LOOKS):   # the eyes can turn: tell a player from where they look and at how many degrees they have gone all the way
+        whites = [o.matrix_world @ o.data.vertices[i].co for o in [bpy.data.objects["Face"]] for f in o.data.polygons if o.material_slots[f.material_index].name.startswith("eye_white") for i in f.vertices]; side, up, down = S.get("gaze", [40, 30, 30]); far = lambda d: {"inputMaxValue": d, "outputScale": 1.0}
+        gaze = {"lookAt": {"type": "expression", "offsetFromHeadBone": gl(Vector((0, sum(v.y for v in whites) / len(whites), sum(v.z for v in whites) / len(whites))) - bones["head"][1]), "rangeMapHorizontalInner": far(side), "rangeMapHorizontalOuter": far(side), "rangeMapVerticalUp": far(up), "rangeMapVerticalDown": far(down)}}
+        for n in S.get("shut", ["blink"]): expressions[n].update({"overrideLookAt": "blend"} if n == "blink" else {"overrideLookAt": "blend", "overrideBlink": "blend"})   # closed eyes neither turn nor close again
+    if lacking := [n for n in PRESET[:11] if n not in expressions]: print("LACKING expressions that every player asks for:", *lacking)
+    g.setdefault("extensions", {}).update({
+        "VRMC_vrm": {"specVersion": "1.0", **gaze, "meta": {"name": S["name"], "authors": S["authors"], "licenseUrl": "https://vrm.dev/licenses/1.0/", "avatarPermission": "everyone"},
+                     "humanoid": {"humanBones": {b: {"node": node[b]} for b in humanoid}}, "expressions": {"preset": {e: x for e, x in expressions.items() if e in PRESET}, **({"custom": own} if (own := {e: x for e, x in expressions.items() if e not in PRESET}) else {})}},
+        "VRMC_springBone": {"specVersion": "1.0", "colliders": colliders, "colliderGroups": [{"name": n, "colliders": list(c)} for n, c in groups], "springs": swinging}})
+    j = json.dumps(g, ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
+    size = 12 + 8 + len(j) + 8 + len(rest)
+    open(out, "wb").write(struct.pack("<III", 0x46546C67, 2, size) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(rest), 0x004E4942) + rest)
+    print("REPORT", size // 1024, "KB", len(g["materials"]), "materials", len(humanoid), "humanoid bones", len(springs), "chains", targets)
