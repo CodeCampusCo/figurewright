@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import fit, shee
 
 spec_path, out = sys.argv[sys.argv.index("--") + 1:]
 S = json.load(open(spec_path)); here = os.path.dirname(os.path.abspath(spec_path))
+file_ = os.path.join(here, "out/hands.json"); fingers = json.load(open(file_)) if os.path.exists(file_) else {}   # where the hands put the finger joints
 clamp = lambda x: max(0.0, min(1.0, x))
 smooth = lambda x: clamp(x) ** 2 * (3 - 2 * clamp(x))
 
@@ -25,7 +26,7 @@ for o in meshes:   # bake the places in: weights and chains are worked out in th
     m = o.matrix_world.copy(); o.parent = None; o.matrix_world.identity(); o.data.transform(m)
 
 # --- where the bones go
-bones = {k: (p, Vector(v)) for k, (p, v) in (S.get("bones") or sheet.bones(sheet.measure(here))).items()}
+bones = {k: (p, Vector(v)) for k, (p, v) in (S.get("bones") or {**sheet.bones(sheet.measure(here)), **fingers}).items()}
 for k, (p, v) in list(bones.items()):
     if k.startswith("left"): bones["right" + k[4:]] = (p.replace("left", "right"), Vector((-v.x, v.y, v.z)))
 humanoid = list(bones); U = round(bones["head"][1].z / 1.335, 4)   # the lengths below were found on a figure whose head joint is that high

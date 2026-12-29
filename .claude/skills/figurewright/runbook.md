@@ -13,7 +13,7 @@ Values here were settled on one character: 1.58 m, natural proportions, shoulder
    `python3 tool/sheet.py <name>` prints metres and `CHECK` lines where views disagree. Read each view by itself: copied heights always agree. Look at your points on the page before asking: an agent's reading of pixels can be off.
 3. `python3 tool/ask.py <name> 2 "..." --show drawing` shows the points; the answer lists the moved ones with their new pixels. Write those into `sheet.json`.
 4. `tool/build.sh <name>` builds what `source` in `parts.json` lists, at first only the dummy. Look at it with `check/sheet.sh <name> round,moves` beside the drawing, and mend `sheet.json` where a length or a thickness is off. The dummy has the body only, so a coat or armour makes the drawing look wider.
-5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `characters/woman/` is the example: `base.py` holds a character's curves and colours, `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
+5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `characters/woman/` is the example: `base.py` holds a character's curves and colours, `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. A grid in millimetres laid over an enlarged drawing makes reading its curves exact. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
 6. For each part add what it needs to `parts.json` (below), its materials to `layers`, and its measures to `checks.json`. Without `bones` in `parts.json` the joints come from `sheet.json`.
 
 `tool/ask.py --view` takes the page's own address, such as `--view "motion=walk&yaw=30&surface=clay"`. `--done` takes the steps away.
@@ -27,12 +27,13 @@ Rebuild order: a changed body means clothes, then hair; a changed blouse or coll
 | Face depth | fits front, side and three-quarter together; writes the curves | `face_depth.py` |
 | Head | `Shell`: rows of half width, front, back, widest depth, squareness | `base.py`, `head.py` |
 | Eyes, mouth, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
-| Body | lofts fused into one closed skin | `body.py` |
+| Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
 | Shirt | tubes as the cut, then dropped | `blouse.py`, `drape.py` |
 | Skirt | cone as the cut, then dropped | `drape.py` |
 | Free locks | `strand(rows)`: closed lens-shaped lock along (x, depth, v, half width, facing), pushed out of the clothes; gives the guide its chain follows | `lock.py` |
 | Hair mass | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
-| Hands, shoes | closed solids from rings | `hands.py`, `shoes.py` |
+| Hands | shared; `HAND` in the character's `base.py` sizes them, and the finger joints follow | `tool/hands.py` |
+| Shoes | closed solids from rings | `shoes.py` |
 
 Not made yet, so try small first: trousers, open jackets, hoods, braids, long skirts, hats, short spiky hair.
 
@@ -63,7 +64,7 @@ The dummy shows this first: short arms or a large head can make hands miss or co
 - `ring` (hair mass): chains round the head, with a gap at the face.
 - `skirt`: `centre` hips (it swings relative to them), `chains` 28, `joints` 4, `pull` .2, `drag` .6, `gravity` .5 (share of the pull), `hit` [.006, .035], `from` = the hip joint's height or a little above, `follow` -.2 (chains whose direction has a cosine above this hang from the thigh on their side; 1 is straight ahead, -1 behind). Leave `chains` out and the skirt only follows the thighs.
 - `layers`: what the preview shows and hides together, by material name; the first that fits counts. Keep the names general (Upper wear, Lower wear), so that they hold for trousers and armour too.
-- `outline`, `edge`, `unlit`: line width, shade edge and which materials take no light, by material name.
+- `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
 - Expressions: `assemble.py` sets each one's override to `none`. With any other value, blinking and speech stop while `relaxed` or `happy` shows.
 
@@ -77,7 +78,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 |---|---|
 | One part, in clay, and is it closed? | `check/part.sh woman head` (`Art`, `Eye` and `Brow` pieces are open by design); `check/part.sh woman hair _L` for some pieces |
 | Like the drawings? | `check/like.sh woman`, against `limits.json` |
-| How does it look? | `check/sheet.sh woman round,head,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
+| How does it look? | `check/sheet.sh woman round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
 | Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh woman [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/woman/out/woman.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |

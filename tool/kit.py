@@ -152,3 +152,28 @@ class Model:
                     o.shape_key_add(name=k).data.foreach_set("co", q.ravel())
         return o
     def save(self, path): bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_extras=True, export_morph=True, export_morph_normal=True)
+
+def fuse(model, cube, under, wide, even=None):
+    """One closed skin over everything made so far, named Body: fused in small cubes (metres), the joins rounded, then as few faces as the form needs.
+    under: the heights between which the trunk, out to wide from the middle, wears the plain underlayer; cut into the faces, so that its edge runs straight.
+    even: size of the final faces in metres, all alike; without it the mesh is thinned, which can leave slivers that show as stray outline marks."""
+    bpy.ops.object.select_all(action="DESELECT"); body = bpy.data.objects["Body"]
+    for o in bpy.data.objects:
+        if o.type == "MESH": o.select_set(True)
+    bpy.context.view_layer.objects.active = body; bpy.ops.object.join()
+    for kind, s in (("REMESH", {"mode": "VOXEL", "voxel_size": cube, "use_smooth_shade": True}), ("SMOOTH", {"factor": .5, "iterations": 14}), ("REMESH", {"mode": "VOXEL", "voxel_size": even, "use_smooth_shade": True}) if even else ("DECIMATE", {"ratio": .14, "use_symmetry": True, "symmetry_axis": "X"}), *([("SMOOTH", {"factor": .5, "iterations": 6})] if even else [])):
+        m = body.modifiers.new(kind, kind)
+        for a_, v in s.items(): setattr(m, a_, v)
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    b = bmesh.new(); b.from_mesh(body.data); bmesh.ops.remove_doubles(b, verts=b.verts, dist=.0003); bmesh.ops.dissolve_degenerate(b, edges=b.edges, dist=.0003)   # thinning can leave a pinched edge: open it and close the hole
+    for _ in range(5):
+        bad = [e for e in b.edges if len(e.link_faces) != 2]
+        if not bad: break
+        bmesh.ops.delete(b, geom=list({v for e in bad for v in e.verts}), context="VERTS"); bmesh.ops.holes_fill(b, edges=[e for e in b.edges if e.is_boundary]); bmesh.ops.triangulate(b, faces=[f for f in b.faces if len(f.verts) > 4])
+    b.normal_update()   # thinning can also fold a sliver over: take out the corner that makes it
+    fold = [f for f in b.faces if f.calc_area() < 5e-6 and any(e.calc_face_angle(0) > 2.5 for e in f.edges)]
+    bmesh.ops.dissolve_verts(b, verts=list({max(f.loops, key=lambda l: l.calc_angle()).vert for f in fold})); bmesh.ops.triangulate(b, faces=[f for f in b.faces if len(f.verts) > 3])
+    for z in under: bmesh.ops.bisect_plane(b, geom=b.verts[:] + b.edges[:] + b.faces[:], dist=(even or 0) * .25 or 1e-5, plane_co=(0, 0, z), plane_no=(0, 0, 1))
+    bmesh.ops.triangulate(b, faces=[f for f in b.faces if len(f.verts) > 3]); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(body.data); b.free()
+    body.data.materials.append(model.materials["underlayer"])
+    for p in body.data.polygons: p.material_index = int(under[0] < p.center.z < under[1] and abs(p.center.x) < wide)
