@@ -12,7 +12,7 @@ const say = text => { $("message").textContent = text; $("message").hidden = !te
 const stage = window.stage = await Stage.create($("canvas"), () => [$("view").clientWidth || 1, $("view").clientHeight || 1]), view = stage.view, notes = new Map();
 stage.renderer.setPixelRatio(bare ? 1 : devicePixelRatio);
 Object.assign(view, {frame: NAMES[q.get("view")] ? q.get("view") : "body", yaw: num("yaw", 0), pitch: num("pitch", 4), zoom: num("zoom", 1), pan: [num("x", 0), num("y", 0)]});
-stage.clay = q.get("surface") === "clay"; stage.skeleton = q.has("bones"); stage.face = q.get("face"); stage.faceSet = q.get("faces") ?? ""; stage.hidden = new Set((q.get("hide") ?? "").split(",").filter(Boolean));
+stage.clay = q.get("surface") === "clay"; stage.skeleton = q.has("bones"); stage.face = q.get("face"); stage.hidden = new Set((q.get("hide") ?? "").split(",").filter(Boolean));
 
 const drawing = window.drawing = new Drawing($("drawing"), focus => { list(); if (focus) $("marks").lastChild.querySelector("textarea").focus(); }); let current = null, drawn = false, ask = null;
 const found = async url => { const r = await fetch(url, {cache: "no-store"}).catch(() => null); return r?.ok ? r.json() : null; };
@@ -20,7 +20,7 @@ const round = (x, n = 3) => +x.toFixed(n), spotText = m => [...m.rest.toArray().
 function address() {
   const p = new URLSearchParams({character: current, motion: stage.motion?.id ?? "stand"}), put = (k, v, d) => { if (v !== d) p.set(k, v); };
   if (stage.paused) p.set("t", round(stage.time)); put("view", view.frame, "body"); put("yaw", round(view.yaw, 0), 0); put("pitch", round(view.pitch, 0), 4); put("zoom", round(view.zoom, 2), 1); put("x", round(view.pan[0]), 0); put("y", round(view.pan[1]), 0);
-  if (stage.clay) p.set("surface", "clay"); if (stage.skeleton) p.set("bones", ""); if (stage.face) p.set("face", stage.face); put("faces", stage.faceSet, ""); if (stage.hidden.size) p.set("hide", [...stage.hidden].join());
+  if (stage.clay) p.set("surface", "clay"); if (stage.skeleton) p.set("bones", ""); if (stage.face) p.set("face", stage.face); if (stage.hidden.size) p.set("hide", [...stage.hidden].join());
   if (stage.marks.length) p.set("spots", stage.marks.map(m => spotText(m)).join("*"));
   if (drawn) p.set("drawing", drawing.view);
   return `${location.origin}${location.pathname}?${p}`;
@@ -29,11 +29,11 @@ const side = yaw => { const a = ((Math.round(yaw) % 360) + 540) % 360 - 180, n =
 /// What the agent gets. Places are in the T-pose, in metres: x to the character's left, y up, z forward.
 function reference() {
   const lines = [`Figurewright: ${current}${stage.name ? `, build ${stage.build}` : ""}`]; if (ask) lines.push(`Step ${ask.step}, ${ask.steps[ask.step - 1]} (ask ${ask.ask}): ${untouched() ? "looks right" : "changes"}`);
-  if (stage.motion && (!drawn || stage.marks.length)) lines.push(`Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.face ? [`Expression: ${stage.face}`] : []), ...(stage.faceSet ? [`Expressions wanted: those of a ${stage.faceSet}, instead of a ${drawing.sheet?.faces}`] : []));
+  if (stage.motion && (!drawn || stage.marks.length)) lines.push(`Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.face ? [`Expression: ${stage.face}`] : []));
   stage.marks.forEach((m, i) => lines.push(`${i + 1}. ${m.layer} (part ${m.part ?? "?"}, piece ${m.piece ?? "?"}, material ${m.material}) at x ${m.rest.x.toFixed(3)}, y ${m.rest.y.toFixed(3)}, z ${m.rest.z.toFixed(3)}; near the ${m.near}, bones ${m.bones.map(([b, w]) => `${b} ${Math.round(w * 100)}%`).join(", ")}`, ...(notes.get(m)?.trim() ? [`   Change: ${notes.get(m).trim()}`] : [])));
   return [...lines, ...drawing.lines(notes), `Open: ${address()}`].join("\n");
 }
-const untouched = () => !stage.faceSet && !stage.marks.length && !drawing.marks.length && !drawing.moved.size, copyLabel = () => ask?.state === "waiting" && untouched() ? "Looks right, copy answer" : "Copy for agent";
+const untouched = () => !stage.marks.length && !drawing.marks.length && !drawing.moved.size, copyLabel = () => ask?.state === "waiting" && untouched() ? "Looks right, copy answer" : "Copy for agent";
 let kept = 0; const keep = () => { clearTimeout(kept); kept = setTimeout(() => { $("copy").textContent = copyLabel(); if (!bare && current) history.replaceState(null, "", address()); if ($("text").offsetParent) $("text").textContent = reference(); }, 150); };
 
 function list() {
@@ -66,14 +66,10 @@ function showFaces(names) {
   const press = () => { [...$("faces").children].forEach((b, i) => b.setAttribute("aria-pressed", stage.face === names[i])); }, pictures = stage.portraits(names, 108);
   $("faces").replaceChildren(...names.map((n, i) => { const label = n ? SAID[n] ?? n[0].toUpperCase() + n.slice(1) : "Auto"; return make("button", {title: n ? label : "As in the motion", onclick: () => { stage.face = n; if (stage.paused) stage.arrive(stage.time); press(); keep(); }}, pictures[i], make("span", {textContent: label})); })); press();
 }
-/// Whose expressions: a man's or a woman's. Which one the character has is in its sheet.json; the other is there to try.
-function showSet() {
-  const other = stage.otherSet; $("set").hidden = !other; $("set").replaceChildren(...["man", "woman"].map(k => { const v = k === other ? k : "", b = make("button", {textContent: k === "man" ? "Man" : "Woman", onclick: () => { stage.faceSet = v; if (!stage.faces.includes(stage.face)) stage.face = null; showSet(); if (stage.paused) stage.arrive(stage.time); keep(); }}); b.setAttribute("aria-pressed", stage.faceSet === v); return b; })); showFaces([null, ...stage.faces]);
-}
 async function open(name, {motion = "stand", at = null, spots = []} = {}) {
   if (name !== current) { current = name; drawing.load(name, await found(`../characters/${name}/sheet.json`)); ask = await readAsk(); showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
   say("Loading…"); try { await stage.load(name); } catch (e) { if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length ? "Nothing is built yet." : e.message); await showDrawing(true); return; } say("");
-  if (stage.faceSet !== stage.otherSet) stage.faceSet = ""; const names = stage.faces; if (!names.includes(stage.face)) stage.face = null; $("expression").hidden = !names.length; if (names.length && !bare) showSet();
+  const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
   $("groups").replaceChildren(...Object.entries(stage.spec.layers).filter(([g]) => stage.meshes.some(o => stage.layer(o.userData.name) === g)).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
   await play(stage.motions.some(m => m.id === motion) ? motion : "stand", {fresh: true}); if (at != null) arrive(at); else playing(!stage.paused);
   for (const s of spots) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (m) stage.marks.push(m); } list();

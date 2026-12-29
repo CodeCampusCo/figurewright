@@ -6,7 +6,7 @@ Values here were settled on one character: 1.58 m, natural proportions, shoulder
 
 ## A new character
 
-1. `python3 tool/new.py <name> <man|woman> <height> drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
+1. `python3 tool/new.py <name> <height> drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
 2. Fill `sheet.json`. Each view has its `image`, the `box` round the figure and `points`, all in pixels of the image from the top left. The points, by the names in `tool/sheet.py`:
    - `FRONT` (all needed) and `SIDE` (each one marked adds depth or a check): `top` of the hair, `chin` (guess it under a beard), `neck` where it leaves the shoulders, `shoulder`, `elbow`, `wrist`, `fingertips`, `waist` at the narrowest place or just over the hip bones, `hip` the joint, a little above the crotch and halfway out to the side, `knee`, `ankle`, `floor` under the soles, `middle`. Joints go in the middle of the limb, on the character's left (the picture's right in the front view); under clothes, guess from the bends and the lengths.
    - `FRONT_EDGE` and `SIDE_EDGE` give thickness, and without them the dummy has a slim grown-up's. Mark where the body would end, not loose cloth: armour and thick boots sit outside it. `head edge` is the skull with hair, without ears. The side view says which way it `faces`. More views (`back`, `head front`) may be added without points, so that the person can mark spots on them.
@@ -18,6 +18,22 @@ Values here were settled on one character: 1.58 m, natural proportions, shoulder
 
 `tool/ask.py --view` takes the page's own address, such as `--view "motion=walk&yaw=30&surface=clay"`. `--done` takes the steps away.
 
+## Prompts for the drawings
+
+Each sheet in one go, so that its views agree; give the first sheet as the reference for the next ones. Fill in the character and the style.
+
+- **Figure**: "A character model sheet of <character>, full body, three views side by side in a wide picture, all the same height, well apart: exactly from the front, exact side profile facing left, exactly from behind. A-pose, legs slightly apart, arms straight, 45 degrees down; in the side view they hang. No perspective, feet flat. <style>, plain white background, no text."
+- **Head**: the same with the head only: front, side, three-quarter, back.
+- **Moods**: "An expression sheet of the very same character: <six> heads in an even grid, each exactly from the front, the same size, upright and level, large, well apart, cut off at the neck. Only the expression changes: <list>. <style>, plain white background, no text, no frames." List: neutral, soft smile, big smile, laugh with eyes closed, shy or sly, sad, angry, surprised, eyes closed, and speaking Ah, Oh, Oo. If a mouth is under about 40 pixels wide, ask for fewer heads in a picture.
+
+## Expressions from the drawing
+
+1. In `sheet.json`: `"expressions": {"image": "faces.jpg", "faces": {"happy": [x, y, x, y], ...}}`, the middle of the pupil at the picture's left, then at its right, in pixels. For closed eyes take the places from the open ones in the grid. `rest` is the neutral face. Also add the sheet as a view, `"views": {"expressions": {"image": "faces.jpg"}}`, so that the person sees it under Drawing. A second picture goes in the same way after the first is done.
+2. `check/drawn.sh <name> [happy,...]` puts each drawn face beside the model making it, on one grid in eye distances, and says how long an eye distance is. Read the drawing off the grid: mouth corners, top and bottom of the opening, teeth, tongue, lids, both ends of the brows.
+3. Write them into `REST` and `E_` in `base.py` (`tool/mouth.py` explains the mouth's numbers), build the head, compare again. The first pass gets sizes right, the second the feel.
+
+Worth looking for: how much the upper lip rises (`rise`), whether the closed line is broken in the middle (`gap`), how full the tongue is, how far the inner brow drops in anger.
+
 Rebuild order: a changed body means clothes, then hair; a changed blouse or collar means hair.
 
 ## Parts
@@ -27,7 +43,6 @@ Rebuild order: a changed body means clothes, then hair; a changed blouse or coll
 | Face depth | fits front, side and three-quarter together; writes the curves | `face_depth.py` |
 | Head | `Shell`: rows of half width, front, back, widest depth, squareness | `base.py`, `head.py` |
 | Mouth | `mouth()`: lips, both rows of teeth, tongue and dimples from about 15 numbers | `tool/mouth.py` |
-| Expressions | `REST, E_ = faces(folder, mouth=27, eye=33)` in `base.py`, the set named by `faces` in `sheet.json`; then change single ones. `parts.json`: `"expressions": "all"` keeps the other set for trying, `"own"` drops it, for the finished model | `tool/faces.py` |
 | Eyes, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
 | Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
 | Shirt | tubes as the cut, then dropped | `blouse.py`, `drape.py` |
@@ -80,7 +95,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Question | Command |
 |---|---|
 | One part, in clay, and is it closed? | `check/part.sh woman head` (`Art`, `Eye` and `Brow` pieces are open by design); `check/part.sh woman hair _L` for some pieces |
-| Like the drawings? | `check/like.sh woman`, against `limits.json` |
+| Like the drawings? | `check/like.sh woman`, against `limits.json`; expressions: `check/drawn.sh woman` |
 | How does it look? | `check/sheet.sh woman round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
 | Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh woman [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/woman/out/woman.vrm`, no `INSIDE` lines |

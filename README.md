@@ -23,7 +23,7 @@ python3 preview/serve.py     # http://127.0.0.1:8797/preview/
 
 ## A new character
 
-Tell your agent that you want a new character and send it the drawings: one figure from the front and the side at least, better with a back view and a larger head. The agent asks for a name and a height, then leads you through seven steps. The page shows what to look at and what to do; you copy your answer from it and paste it to the agent.
+Tell your agent that you want a new character and send it the drawings: one figure from the front and the side at least, better with a back view, a larger head and the head in different moods. The agent asks for a name and a height, then leads you through seven steps. The page shows what to look at and what to do; you copy your answer from it and paste it to the agent.
 
 ## Preview
 
