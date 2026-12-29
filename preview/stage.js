@@ -37,19 +37,30 @@ export class Stage {
     const bytes = await r.arrayBuffer(), spec = await json(`../characters/${name}/parts.json`), loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
     const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (this.vrm) this.scene.remove(this.vrm.scene);
     this.build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
-    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {}, marks: [], pieces: null, helpers: null, travelled: 0});
+    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {}, marks: [], pieces: null, helpers: null, under: null, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
-    this.groups = [...new Set(this.meshes.map(o => this.group(o)))].sort(); this.show();
+    this.groups = [...new Set(this.meshes.map(o => this.group(o)))].sort(); await this.show();
   }
   /// What can be hidden together: a material's first word, or the flat drawing on top.
-  group(mesh) { const n = mesh.userData.name; return this.flatNames.test(n) && !/^skin/.test(n) ? "drawn lines" : n.split("_")[0]; }
-  show() {
+  group(mesh) { const n = mesh.userData.name; return this.flatNames.test(n) && !/^(skin|hair)/.test(n) ? "drawn lines" : n.split("_")[0]; }
+  async show() {
+    const {vrm} = this; if (this.spec.covered?.under && [...this.hidden].some(g => g in this.spec.covered.under)) { await (this.under ??= this.#underneath()); if (vrm !== this.vrm) return; }
     this.clayMaterial ??= new THREE.MeshStandardMaterial({color: 0xcdbfb0, roughness: 0.85, side: THREE.DoubleSide});
-    for (const o of this.meshes) { o.visible = !this.hidden.has(this.group(o)) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay ? this.clayMaterial : o.userData.own; }
+    for (const o of this.meshes) { o.visible = (o.userData.under ? this.hidden.has(o.userData.under) && !this.hidden.has("skin") : !this.hidden.has(this.group(o))) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay ? this.clayMaterial : o.userData.own; }
     this.flat.visible = !this.clay; this.form.visible = this.clay;
     if (this.skeleton && !this.helpers) this.#helpers(); for (const h of this.helpers ?? []) h.visible = this.skeleton;
+  }
+  /// The model leaves out the skin its clothes cover. It is kept beside it, and moves on the same bones.
+  async #underneath() {
+    const {vrm, name, build} = this, g = await new GLTFLoader().loadAsync(`../characters/${name}/out/${name}-under.glb?${build}`), bones = new Map(), skin = this.meshes.find(o => o.userData.name === "skin")?.material, found = [];
+    vrm.scene.traverse(o => { if (!o.isMesh) bones.set(o.name, o); }); g.scene.traverse(o => { if (o.isSkinnedMesh) found.push(o); });
+    for (const o of found) {
+      let n = o; while (!n.name.startsWith("Under_")) n = n.parent; const material = [skin].flat()[0].clone(), base = o.material; material.name = base.name;
+      if (base.name !== "skin") { material.color.copy(base.color); material.shadeColorFactor.copy(base.color).multiplyScalar(0.75); material.map = material.shadeMultiplyTexture = null; }
+      const m = new THREE.SkinnedMesh(o.geometry, material); m.frustumCulled = false; m.userData = {own: material, name: base.name, under: n.name.slice(6).replace(/_\d+$/, "")}; vrm.scene.add(m); m.bind(new THREE.Skeleton(o.skeleton.bones.map(b => bones.get(b.name)), o.skeleton.boneInverses), o.bindMatrix); this.meshes.push(m);
+    }
   }
   #helpers() {
     const lines = new THREE.SkeletonHelper(this.vrm.scene); lines.material.depthTest = false; lines.renderOrder = 9; this.vrm.scene.add(lines); this.helpers = [lines];

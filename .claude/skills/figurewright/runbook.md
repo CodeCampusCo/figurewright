@@ -54,7 +54,7 @@ First put a plain dummy with the new joints through the test motions: short arms
 - `guides` (locks): `joints` 4, `pull` .26, `drag` .6, `hit` [.003, .011], `colliders` 48 fitted, mirrored after.
 - `ring` (hair mass): chains round the head, with a gap at the face.
 - `skirt`: `centre` hips (it swings relative to them), `chains` 28, `joints` 4, `pull` .2, `drag` .6, `gravity` .5 (share of the pull), `hit` [.006, .035], `from` = the hip joint's height or a little above, `follow` -.2 (chains whose direction has a cosine above this hang from the thigh on their side; 1 is straight ahead, -1 behind). Leave `chains` out and the skirt only follows the thighs.
-- `covered`: the box of skin left out of the file; keep it clear of collar, cuff and hem.
+- `covered`: the box of skin left out of the file; keep it clear of collar, cuff and hem. `under` says which heights lie under which garment: that skin goes to `out/<name>-under.glb`, and the preview shows it when the garment is hidden.
 - `outline`, `edge`, `unlit`: line width, shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
 - Expressions: `assemble.py` sets each one's override to `none`. With any other value, blinking and speech stop while `relaxed` or `happy` shows.

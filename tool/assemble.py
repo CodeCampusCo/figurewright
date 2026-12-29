@@ -189,12 +189,16 @@ for o in meshes:
             if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([v.index], w, "REPLACE")
 
 # skin that the clothes cover well away from their openings is left out of the file: it cannot be seen, only break through. The part itself stays whole.
+under = []   # what was left out, by the garment over it: only the preview shows it, when that garment is hidden
 if S.get("covered"):
     import bmesh
     lo, hi, arm_, neck_ = (S["covered"][k] for k in ("low", "high", "arm", "neck"))
     for o in meshes:
         if re.search(S["whole"], o.name):
-            b = bmesh.new(); b.from_mesh(o.data); gone = [f for f in b.faces if all(lo < v.co.z and abs(v.co.x) < arm_ and (v.co.z < hi or abs(v.co.x) > neck_) for v in f.verts)]; bmesh.ops.delete(b, geom=gone, context="FACES"); b.to_mesh(o.data); b.free(); print("COVERED", len(gone), "faces left out")
+            hid = lambda f: all(lo < v.co.z and abs(v.co.x) < arm_ and (v.co.z < hi or abs(v.co.x) > neck_) for v in f.verts)
+            for garment, (bottom, top) in S["covered"]["under"].items():
+                u = o.copy(); u.data = o.data.copy(); u.name = u.data.name = f"Under_{garment}"; b = bmesh.new(); b.from_mesh(u.data); bmesh.ops.delete(b, geom=[f for f in b.faces if not (hid(f) and bottom <= f.calc_center_median().z < top)], context="FACES"); b.to_mesh(u.data); b.free(); under.append(u)
+            b = bmesh.new(); b.from_mesh(o.data); gone = [f for f in b.faces if hid(f)]; bmesh.ops.delete(b, geom=gone, context="FACES"); b.to_mesh(o.data); b.free(); print("COVERED", len(gone), "faces left out")
 # --- fewer meshes: the face with its shapes, the hair, the clothes. Only the shapes that an expression uses are kept.
 used = set(S["expressions"].values())
 def join(name, group):
@@ -215,6 +219,13 @@ groups["Clothes"] = [o for o in meshes if o not in groups["Face"] and not is_hai
 for name, group in groups.items(): join(name, group)
 tmp = os.path.join(tempfile.mkdtemp(), "body.glb")
 bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
+
+if under:
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in [arm] + under:
+        if o != arm: bpy.context.collection.objects.link(o); o.parent = arm; o.modifiers.new("Armature", "ARMATURE").object = arm
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=out[:-4] + "-under.glb", export_format="GLB", use_selection=True, export_animations=False, export_skins=True, export_all_influences=False, export_apply=False)
 
 # --- the VRM part of the file
 g, rest = read_glb(tmp); node = {x["name"]: i for i, x in enumerate(g["nodes"])}
