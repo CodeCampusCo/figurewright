@@ -4,6 +4,9 @@ import http.server, os, sys
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Cache-Control", "no-store"); super().end_headers()
+    def send_head(self):   # GET and HEAD. A web page elsewhere can point its own name at this computer: answer only to ours
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"): self.send_error(403); return None
+        return super().send_head()
     def log_message(self, *_): pass
 
 port = int(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("FIGUREWRIGHT_PORT", 8797))
