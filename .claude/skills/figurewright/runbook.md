@@ -1,6 +1,6 @@
 # Runbook: tools, settings, recipes
 
-`characters/woman/` is the first character and the example to copy. Paths below start at the repo root. The checks need `python3 preview/serve.py` running (look first whether it already is) and `agent-browser`.
+Characters live in `characters/`, which is the user's and not in git. If one is there already, its scripts are an example to start from. Paths below start at the repo root. The checks need `python3 preview/serve.py` running (look first whether it already is) and `agent-browser`.
 
 Values here were settled on one character: 1.58 m, natural proportions, shoulder-length hair, blouse and knee-length skirt. Take them as a start and measure again.
 
@@ -13,7 +13,7 @@ Values here were settled on one character: 1.58 m, natural proportions, shoulder
    `python3 tool/sheet.py <name>` prints metres and `CHECK` lines where views disagree. Read each view by itself: copied heights always agree. Look at your points on the page before asking: an agent's reading of pixels can be off.
 3. `python3 tool/ask.py <name> 2 "..." --show drawing` shows the points; the answer lists the moved ones with their new pixels. Write those into `sheet.json`.
 4. `tool/build.sh <name>` builds what `source` in `parts.json` lists, at first only the dummy. Look at it with `check/sheet.sh <name> round,moves` beside the drawing, and mend `sheet.json` where a length or a thickness is off. The dummy has the body only, so a coat or armour makes the drawing look wider.
-5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `characters/woman/` is the example: `base.py` holds a character's curves and colours, `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. A grid in millimetres laid over an enlarged drawing makes reading its curves exact. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
+5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `base.py` holds a character's curves and colours, `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. A grid in millimetres laid over an enlarged drawing makes reading its curves exact. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
 6. For each part add what it needs to `parts.json` (below), its materials to `layers`, and its measures to `checks.json`. Without `bones` in `parts.json` the joints come from `sheet.json`.
 
 `tool/ask.py --view` takes the page's own address, such as `--view "motion=walk&yaw=30&surface=clay"`. `--done` takes the steps away.
@@ -55,6 +55,8 @@ Rebuild order: a changed body means clothes, then hair; a changed blouse or coll
 
 ## Parts
 
+Files without a folder are the character's own.
+
 | Part | How | File |
 |---|---|---|
 | Face depth | fits front, side and three-quarter together; writes the curves | `face_depth.py` |
@@ -77,10 +79,8 @@ Generalise these when the second character needs them, before building on them:
 
 | Where | What is fixed |
 |---|---|
-| `base.py`, `blouse.py`, `lock.py` | height 1.58 m and .000824 m a pixel, written in each |
-| `tool/fit.py`, `seen()` | clothed surface measured only at her shoulders, z 1.15 to 1.30, half width .115; must cover every place hair or a braid touches |
-| the first woman's `drape.py` | her own copy of what is now `tool/wear.py`; new characters use the tool |
-| `face_depth.py`, `limits.json` | the rows and windows are read off her head sheet |
+| `tool/fit.py`, `seen()` | clothed surface measured only at the first character's shoulders, z 1.15 to 1.30, half width .115; must cover every place hair or a braid touches |
+| `tool/build.sh` | parts named `skirt` and `blouse` are dropped by the character's own `drape.py`; for others use `tool/wear.py` |
 
 The dummy shows this first: short arms or a large head can make hands miss or collide, which changes the proportions or calls for new motion files.
 
@@ -103,7 +103,7 @@ One script for each layer in the character's folder: `upper.py`, `lower.py`, `sh
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
 
-## Cloth settings of the first woman (`drape.py`)
+## Cloth settings of a blouse and a skirt (`drape.py`)
 
 - Bending 12 for the skirt, 40 for the blouse, chosen by eye; softer gave pleats and crumples.
 - Arms 45 degrees down while falling.
@@ -129,11 +129,11 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 
 | Question | Command |
 |---|---|
-| One part, in clay, and is it closed? | `check/part.sh woman head` (`Art`, `Eye` and `Brow` pieces are open by design); `check/part.sh woman hair _L` for some pieces |
-| Like the drawings? | `check/like.sh woman`, against `limits.json`; expressions: `check/drawn.sh woman` |
-| How does it look? | `check/sheet.sh woman round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
-| Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh woman [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
-| Joints starting inside colliders? | `python3 -I check/springs.py characters/woman/out/woman.vrm`, no `INSIDE` lines |
+| One part, in clay, and is it closed? | `check/part.sh <character> head` (`Art`, `Eye` and `Brow` pieces are open by design); `check/part.sh <character> hair _L` for some pieces |
+| Like the drawings? | `check/like.sh <character>`, against `limits.json`; expressions: `check/drawn.sh <character>` |
+| How does it look? | `check/sheet.sh <character> round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
+| Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh <character> [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
+| Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
 | Is it like the drawing, dressed? | `bash check/beside.sh <character>` |
 | Does skin show through the clothes in any motion? | `bash check/through.sh <character>` |

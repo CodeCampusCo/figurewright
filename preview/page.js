@@ -74,7 +74,7 @@ async function open(name, {motion = "stand", at = null, spots = []} = {}) {
   await play(stage.motions.some(m => m.id === motion) ? motion : "stand", {fresh: true}); if (at != null) arrive(at); else playing(!stage.paused);
   for (const s of spots) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (m) stage.marks.push(m); } list();
 }
-const who = await (await fetch("../characters/index.json", {cache: "no-store"})).json(); $("character").append(...who.map(n => make("option", {value: n, textContent: n[0].toUpperCase() + n.slice(1)})));
+const who = await found("../characters/index.json") ?? []; $("character").append(...who.map(n => make("option", {value: n, textContent: n[0].toUpperCase() + n.slice(1)})));
 const first = who.includes(q.get("character")) ? q.get("character") : who[0]; $("character").value = first; $("character").onchange = e => open(e.target.value, {motion: stage.motion?.id});
 $("skeleton").checked = stage.skeleton; $("skeleton").onchange = e => { stage.skeleton = e.target.checked; stage.show(); keep(); };
 $("toggle").onclick = () => playing(stage.paused); $("back").onclick = backward; $("next").onclick = forward; $("time").oninput = e => seek(+e.target.value); $("time").onchange = e => arrive(+e.target.value); document.querySelector("details").ontoggle = keep;
@@ -92,7 +92,7 @@ function draw() {
   stage.draw(); const [w, h] = stage.size(); stage.marks.forEach((m, i) => { const [x, y] = stage.onScreen(m), pin = $("pins").children[i]; if (pin) pin.style.transform = `translate(${x * w}px,${y * h}px)`; });
   if (stage.clip) { if (document.activeElement !== $("time") || !stage.paused) $("time").value = stage.time; $("clock").textContent = `${stage.time.toFixed(2)} / ${stage.clip.duration.toFixed(2)} s`; }
 }
-window.redraw = draw; await open(first, {motion: q.get("motion") ?? "stand", at: q.has("t") ? num("t", 0) : null, spots: (q.get("spots") ?? "").split("*").filter(Boolean)});
+window.redraw = draw; if (!first) say("No characters yet. Ask your agent to make one, then reload."); else await open(first, {motion: q.get("motion") ?? "stand", at: q.has("t") ? num("t", 0) : null, spots: (q.get("spots") ?? "").split("*").filter(Boolean)});
 if (q.has("drawing")) await showDrawing(true, q.get("drawing")); else if (ask && !bare && [...q.keys()].every(k => k === "character") && [...asked().keys()].length > 1) location.replace(`?${asked()}`);
 if (!bare) {   // the checks move time on themselves
   let last = performance.now(); requestAnimationFrame(function loop(now) { if (!stage.paused) stage.step(Math.min(0.05, (now - last) / 1000) * stage.speed); last = now; draw(); requestAnimationFrame(loop); });

@@ -1,0 +1,10 @@
+{
+ "keep": ".",
+ "face": "^(Head|Ear|Eye|Brow|Art(Blush|Mouth|Nose))",
+ "edge": [["^skin", -0.6], ["^hair", 0.3], [".", 0.1]],
+ "unlit": "iris|eye_white|lash|brow|blush|nose|mouth|line_|skin_(shadow|ear)|gloss|inner",
+ "outline": [["iris|eye_white|lash|brow|blush|nose|mouth|line_|gloss|inner|skin_(ear|lid)", 0], ["^skin", 0.0008], [".", 0.0012]],
+ "digits": {"^Finger_L_Index": ["leftIndexProximal", "leftIndexIntermediate", "leftIndexDistal"], "^Finger_R_Index": ["rightIndexProximal", "rightIndexIntermediate", "rightIndexDistal"], "^Finger_L_Middle": ["leftMiddleProximal", "leftMiddleIntermediate", "leftMiddleDistal"], "^Finger_R_Middle": ["rightMiddleProximal", "rightMiddleIntermediate", "rightMiddleDistal"], "^Finger_L_Ring": ["leftRingProximal", "leftRingIntermediate", "leftRingDistal"], "^Finger_R_Ring": ["rightRingProximal", "rightRingIntermediate", "rightRingDistal"], "^Finger_L_Little": ["leftLittleProximal", "leftLittleIntermediate", "leftLittleDistal"], "^Finger_R_Little": ["rightLittleProximal", "rightLittleIntermediate", "rightLittleDistal"], "^Finger_L_Thumb": ["leftThumbMetacarpal", "leftThumbProximal", "leftThumbDistal"], "^Finger_R_Thumb": ["rightThumbMetacarpal", "rightThumbProximal", "rightThumbDistal"]},
+ "legs": "^Shoe",
+ "whole": "^Body$"
+}

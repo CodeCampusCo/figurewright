@@ -5,7 +5,7 @@ Figurewright makes VRM characters by script. The user is agents; the preview is 
 - When a person pastes a text that starts with `Figurewright:`, it answers the step shown, if it names one, and each numbered spot names its part: `characters/<character>/<part>.py` makes it, or `drape.py` for how cloth fell. Places are metres in the T-pose, x to the character's left, y up, z forward. A spot numbered `D` lies on a drawing, in pixels. Open the link to see what they saw.
 - Build with `tool/build.sh <character> [part ...]`. The same sources give the same file, byte for byte: after a change that should change nothing, compare the hash.
 - Check your own work from every side and in motion before showing it. Checks need the preview server.
-- `out/` and `sheets/` stay out of git. Commit a model or a drawing only when its owner has said so.
+- `characters/` belongs to whoever uses the tool and stays out of git, scripts, drawings and models alike. Nothing in the tool, the checks or the docs may need a particular character.
 - Test motions are CC0 files. Add others only with a licence that lets anyone reuse them, and note it in `motions/README.md`.
 - The preview plays files as they are: mend a fault in the character, not in the page.
 - All text in the repo and the page is English.
