@@ -4,7 +4,7 @@ A character maker for AI agents. An agent reads drawings, writes a character as 
 
 There is no modelling by hand and no online service: Blender runs in the background and everything stays on your computer.
 
-> Early days. One character has been made with it so far, and some tools still know only that character.
+> Early days. One character has been made with it so far; clothes and hair tools still lean on that one.
 
 ## Needs
 
@@ -20,6 +20,10 @@ python3 preview/serve.py     # http://127.0.0.1:8797/preview/
 ```
 
 `FIGUREWRIGHT_PORT` moves the server to another port.
+
+## A new character
+
+Tell your agent that you want a new character and send it the drawings: one figure from the front and the side at least, better with a back view and a larger head. The agent asks for a name and a height, then leads you through seven steps. The page shows what to look at and what to do; you copy your answer from it and paste it to the agent.
 
 ## Preview
 

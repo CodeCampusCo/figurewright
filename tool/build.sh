@@ -1,10 +1,10 @@
 #!/bin/bash
 # build.sh character [part ...]: makes those parts (all when none is named) side by side, drops the cloth on the body, lays the hair over it,
-# then puts characters/<character>/out/<character>.vrm together. BLENDER names another Blender than the one on PATH.
+# then puts characters/<character>/out/<character>.vrm together: whatever parts.json lists, so a character can be looked at before it is whole. A part without a script of its own comes from tool/. BLENDER names another Blender than the one on PATH.
 T=$(cd "$(dirname "$0")" && pwd); N=$1; shift; cd "$T/../characters/$N" || exit 1; B="${BLENDER:-blender} -b --factory-startup --python-exit-code 1"; mkdir -p out
 command -v "${BLENDER:-blender}" > /dev/null || { echo "Blender is not on PATH: install it, or set BLENDER"; exit 1; }
 P=${*:-$(python3 -I -c "import json;print(*[p[4:-4] for p in json.load(open('parts.json'))['source']])")}
-one(){ local o=${2:-$1}; rm -f "out/$o.glb"; $B --python-expr "import sys; sys.path.insert(0, '$PWD')" --python "$1.py" -- "$PWD/out/$o.glb" > "out/$1.log" 2>&1; [ -s "out/$o.glb" ] || { grep -A12 -E "Traceback|Error" "out/$1.log"; echo "FAILED $1"; }; }
+one(){ local o=${2:-$1} s="$1.py"; [ -f "$s" ] || s="$T/$1.py"; rm -f "out/$o.glb"; $B --python-expr "import sys; sys.path[:0] = ['$PWD', '$T']" --python "$s" -- "$PWD/out/$o.glb" > "out/$1.log" 2>&1; [ -s "out/$o.glb" ] || { grep -A12 -E "Traceback|Error" "out/$1.log"; echo "FAILED $1"; }; }
 drop(){ rm -f "out/$1.glb"; $B --python drape.py -- "$1" "$PWD/out/$1.glb" > "out/$1-drape.log" 2>&1; grep -hE "INSIDE|DRAPE" "out/$1-drape.log"; [ -s "out/$1.glb" ] || { grep -A12 -E "Traceback|Error" "out/$1-drape.log"; echo "FAILED $1"; }; }
 for p in $P; do case $p in skirt|hair) ;; blouse) one blouse blouse-cut & ;; *) one "$p" & ;; esac; done; wait
 for p in $P; do case $p in skirt|blouse) drop "$p" & ;; esac; done; wait

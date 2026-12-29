@@ -6,9 +6,17 @@ Values here were settled on one character: 1.58 m, natural proportions, shoulder
 
 ## A new character
 
-1. Make `characters/<name>/` with `frame.md`, `kit.py` (general), `base.py` (this character's curves and colours `C`), one file per part, `parts.json`, `checks.json`, `limits.json`; put the drawings in `sheets/`. Add the name to `characters/index.json`.
-2. `tool/build.sh <name>` makes everything side by side and writes `out/<name>.vrm`; name parts to make only those again (`skirt` or `blouse` also drops that cloth again).
-3. Look at it in the preview: `/preview/?character=<name>`. The address holds motion, moment and view.
+1. `python3 tool/new.py <name> <height> drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
+2. Fill `sheet.json`. Each view has its `image`, the `box` round the figure and `points`, all in pixels of the image from the top left. The points, by the names in `tool/sheet.py`:
+   - `FRONT` (all needed) and `SIDE` (each one marked adds depth or a check): `top` of the hair, `chin` (guess it under a beard), `neck` where it leaves the shoulders, `shoulder`, `elbow`, `wrist`, `fingertips`, `waist` at the narrowest place or just over the hip bones, `hip` the joint, a little above the crotch and halfway out to the side, `knee`, `ankle`, `floor` under the soles, `middle`. Joints go in the middle of the limb, on the character's left (the picture's right in the front view); under clothes, guess from the bends and the lengths.
+   - `FRONT_EDGE` and `SIDE_EDGE` give thickness, and without them the dummy has a slim grown-up's. Mark where the body would end, not loose cloth: armour and thick boots sit outside it. `head edge` is the skull with hair, without ears. The side view says which way it `faces`. More views (`back`, `head front`) may be added without points, so that the person can mark spots on them.
+   `python3 tool/sheet.py <name>` prints metres and `CHECK` lines where views disagree. Read each view by itself: copied heights always agree. Look at your points on the page before asking: an agent's reading of pixels can be off.
+3. `python3 tool/ask.py <name> 2 "..." --show drawing` shows the points; the answer lists the moved ones with their new pixels. Write those into `sheet.json`.
+4. `tool/build.sh <name>` builds what `source` in `parts.json` lists, at first only the dummy. Look at it with `check/sheet.sh <name> round,moves` beside the drawing, and mend `sheet.json` where a length or a thickness is off. The dummy has the body only, so a coat or armour makes the drawing look wider.
+5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `characters/woman/` is the example: `base.py` holds a character's curves and colours, `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
+6. For each part add what it needs to `parts.json` (below), its materials to `layers`, and its measures to `checks.json`. Without `bones` in `parts.json` the joints come from `sheet.json`.
+
+`tool/ask.py --view` takes the page's own address, such as `--view "motion=walk&yaw=30&surface=clay"`. `--done` takes the steps away.
 
 Rebuild order: a changed body means clothes, then hair; a changed blouse or collar means hair.
 
@@ -23,7 +31,7 @@ Rebuild order: a changed body means clothes, then hair; a changed blouse or coll
 | Shirt | tubes as the cut, then dropped | `blouse.py`, `drape.py` |
 | Skirt | cone as the cut, then dropped | `drape.py` |
 | Free locks | `strand(rows)`: closed lens-shaped lock along (x, depth, v, half width, facing), pushed out of the clothes; gives the guide its chain follows | `lock.py` |
-| Hair mass | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `kit.py`, `hair.py` |
+| Hair mass | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
 | Hands, shoes | closed solids from rings | `hands.py`, `shoes.py` |
 
 Not made yet, so try small first: trousers, open jackets, hoods, braids, long skirts, hats, short spiky hair.
@@ -36,11 +44,11 @@ Generalise these when the second character needs them, before building on them:
 |---|---|
 | `base.py`, `blouse.py`, `lock.py` | height 1.58 m and .000824 m a pixel, written in each |
 | `tool/fit.py`, `seen()` | clothed surface measured only at her shoulders, z 1.15 to 1.30, half width .115; must cover every place hair or a braid touches |
-| `tool/assemble.py` | needs a `ring`, so hair without hanging mass fails; `legs` and `skirt` weights know no trousers |
+| `tool/assemble.py` | `legs` and `skirt` weights know no trousers |
 | `tool/build.sh`, `drape.py` | cloth is `blouse` and `skirt` only |
 | `face_depth.py`, `limits.json` | the rows and windows are read off her head sheet |
 
-First put a plain dummy with the new joints through the test motions: short arms or a large head can make hands miss or collide, which changes the proportions or calls for new motion files.
+The dummy shows this first: short arms or a large head can make hands miss or collide, which changes the proportions or calls for new motion files.
 
 ## Cloth settings (`drape.py`)
 
