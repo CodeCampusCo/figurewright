@@ -33,7 +33,7 @@ Each step gives the next one something real to rest on.
 **Cloth**
 - Cut it roughly, let it fall on the body once at build time, and keep the rest shape. The player never simulates cloth; it only moves the result. Drop sleeves with the arms part-way down, then turn them back to the T-pose.
 - Even out dents smaller than a fold: with drawn outlines, each one becomes a stray mark.
-- Leave skin out of the file where clothes cover it well away from an opening. The part itself stays whole.
+- Keep the whole body under the clothes, in the model too. Where it comes through, the cloth is at fault and has to be seen. The plain underlayer is part of the body, not a garment.
 
 **Weights**
 - Parts carry none. One field over space gives them, so layers lying on each other move alike.
@@ -77,5 +77,5 @@ Keep the last good build to compare with. If the same fault returns, or a fix br
 | Legs come through only when walking somewhere | springs drag against the world | set `center` to the hips |
 | Hem crumples | too many joints or fat hit radii | 4 joints, smaller radii |
 | Waistband breaks when crouching | chains start above the hip joint | start them at the joint's height |
-| Skin shows at the armpit | covered skin breaks through | leave it out of the file |
+| Skin shows at the armpit | the sleeve or its weights do not follow the body | mend the cloth there; never hide the skin |
 | Short stray lines on cloth | small dents | even out |

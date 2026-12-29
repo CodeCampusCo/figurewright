@@ -54,7 +54,6 @@ First put a plain dummy with the new joints through the test motions: short arms
 - `guides` (locks): `joints` 4, `pull` .26, `drag` .6, `hit` [.003, .011], `colliders` 48 fitted, mirrored after.
 - `ring` (hair mass): chains round the head, with a gap at the face.
 - `skirt`: `centre` hips (it swings relative to them), `chains` 28, `joints` 4, `pull` .2, `drag` .6, `gravity` .5 (share of the pull), `hit` [.006, .035], `from` = the hip joint's height or a little above, `follow` -.2 (chains whose direction has a cosine above this hang from the thigh on their side; 1 is straight ahead, -1 behind). Leave `chains` out and the skirt only follows the thighs.
-- `covered`: the box of skin left out of the file; keep it clear of collar, cuff and hem. A skirt or a coat is open below, so keep the body under it as far up as can be seen from there, and leave out the band at the hips where the cloth lies close: that band breaks through when a thigh rises. The skin left out goes to `out/<name>-under.glb`; `under` says which heights the preview shows when which layer is hidden.
 - `layers`: what the preview shows and hides together, by material name; the first that fits counts. Keep the names general (Upper wear, Lower wear), so that they hold for trousers and armour too.
 - `outline`, `edge`, `unlit`: line width, shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
@@ -80,7 +79,7 @@ Add a moment worth looking at to `check/sheets.json`.
 
 Known traps: a hand in front of a lock counts as sunk, and so does a lock that swung behind the shoulder: look at the worst moment before mending. Over 40 mm apart is the far side of the garment or the body and is not counted. A wider limit counts bare legs under the hem as coming through.
 
-Readings of the first character, mean over a motion. Body through the skirt: stand, walk, walk forward and dance .3% or less, run 2.4%, bend 3%, sit 3.5%, twist 4.6%, jump 6%, crouch 15%. Front locks sunk: stand and walk under 1%, walk forward 3%, dance 4%. Waves of the front hair: walk .16, dance .30. The skirt is not yet good enough for running, jumping, sitting and crouching.
+Readings of the first character, mean over a motion. Body through the skirt: stand and walk .3%, dance .8%, run 2.6%, sit 3.7%, bend and jump 7%, twist 7%, crouch 15%; at the hips it shows from the first step on. Front locks sunk: stand and walk under 1%, walk forward 3%, dance 4%. Waves of the front hair: walk .16, dance .30. The skirt is not yet good enough for running, jumping, sitting and crouching.
 
 ## Who does what
 
