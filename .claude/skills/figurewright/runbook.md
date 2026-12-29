@@ -24,13 +24,19 @@ Each sheet in one go, so that its views agree; give the first sheet as the refer
 
 - **Figure**: "A character model sheet of <character>, full body, three views side by side in a wide picture, all the same height, well apart: exactly from the front, exact side profile facing left, exactly from behind. A-pose, legs slightly apart, arms straight, 45 degrees down; in the side view they hang. No perspective, feet flat. <style>, plain white background, no text."
 - **Head**: the same with the head only: front, side, three-quarter, back.
-- **Moods**: "An expression sheet of the very same character: <six> heads in an even grid, each exactly from the front, the same size, upright and level, large, well apart, cut off at the neck. Only the expression changes: <list>. <style>, plain white background, no text, no frames." List: neutral, soft smile, big smile, laugh with eyes closed, shy or sly, sad, angry, surprised, eyes closed, and speaking Ah, Oh, Oo. If a mouth is under about 40 pixels wide, ask for fewer heads in a picture.
+- **Moods**, two pictures of six heads: "An expression sheet of the very same character: six large heads in an even grid, 3 columns and 2 rows, each exactly from the front, the same size, upright and level, well apart, cut off at the neck. Only the expression changes. In reading order: <six from the list>. <style>, plain white background, no text, no frames." The names are those that every VRM player asks for; keep the order, since nothing is written in the picture, and describe each, since an image tool does not know what `aa` is:
+  - `rest` neutral, lips closed; `relaxed` soft smile, lips closed; `happy` laugh, mouth wide open, eyes closed; `sad`; `angry`; `surprised` eyes wide, small round mouth
+  - `blink` eyes closed, calm; speaking `aa` mouth open tall; `ih` a little open, teeth just seen; `ou` small round, lips pushed forward; `ee` wide and flat, teeth together; `oh` open and round
+  - more of the character's own (a grin, shy, sly) in a third picture. Players elsewhere use them only when somebody sets that up; the eleven above besides `rest` are needed.
+- **Open mouth from the side**: the same grid, "top row exactly from the front, bottom row the same three in exact side profile facing left, at the same height: `rest`, `happy`, `oh`. In profile the jaw has dropped and the open mouth is a clear notch between the lips." It tells how far the corners go back and the jaw drops, which no front view shows.
 
 ## Expressions from the drawing
 
-1. In `sheet.json`: `"expressions": {"image": "faces.jpg", "faces": {"happy": [x, y, x, y], ...}}`, the middle of the pupil at the picture's left, then at its right, in pixels. For closed eyes take the places from the open ones in the grid. `rest` is the neutral face. Also add the sheet as a view, `"views": {"expressions": {"image": "faces.jpg"}}`, so that the person sees it under Drawing. A second picture goes in the same way after the first is done.
+1. In `sheet.json`: `"expressions": {"image": "faces.jpg", "faces": {"happy": [x, y, x, y], ...}}`, the middle of the pupil at the picture's left, then at its right, in pixels. `"side": {"happy": [x, y]}`: the pupil in each profile facing left. For closed eyes take the places from the open ones in the grid. `rest` is the neutral face. Also add the sheet as a view, `"views": {"expressions": {"image": "faces.jpg"}}`, so that the person sees it under Drawing. A second picture goes in the same way after the first is done.
 2. `check/drawn.sh <name> [happy,...]` puts each drawn face beside the model making it, on one grid in eye distances, and says how long an eye distance is. Read the drawing off the grid: mouth corners, top and bottom of the opening, teeth, tongue, lids, both ends of the brows.
 3. Write them into `REST` and `E_` in `base.py` (`tool/mouth.py` explains the mouth's numbers), build the head, compare again. The first pass gets sizes right, the second the feel.
+
+Use `Lips` in `tool/mouth.py`: the lips are a slit in the head's own skin, with a hollow, teeth and a tongue behind, so an open mouth is right from every side. `mouth()` only draws one on the face, and looks pasted on from the side.
 
 Worth looking for: how much the upper lip rises (`rise`), whether the closed line is broken in the middle (`gap`), how full the tongue is, how far the inner brow drops in anger.
 

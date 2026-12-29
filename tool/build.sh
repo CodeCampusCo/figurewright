@@ -10,4 +10,4 @@ for p in $P; do case $p in skirt|hair) ;; blouse) one blouse blouse-cut & ;; *) 
 for p in $P; do case $p in skirt|blouse) drop "$p" & ;; esac; done; wait
 case " $P " in *" hair "*) one hair ;; esac
 for p in $P; do [ -s "out/$p.glb" ] || exit 1; done
-rm -f "out/$N.vrm"; $B --python "$T/assemble.py" -- "$PWD/parts.json" "$PWD/out/$N.vrm" > out/assemble.log 2>&1; grep -A12 -E "Traceback|Error|REPORT|^FIT |^COVERED" out/assemble.log; [ -s "out/$N.vrm" ]
+rm -f "out/$N.vrm"; $B --python "$T/assemble.py" -- "$PWD/parts.json" "$PWD/out/$N.vrm" > out/assemble.log 2>&1; grep -A12 -E "Traceback|Error|REPORT|LACKING|^FIT |^COVERED" out/assemble.log; [ -s "out/$N.vrm" ]
