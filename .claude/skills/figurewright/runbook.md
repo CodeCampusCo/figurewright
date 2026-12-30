@@ -156,7 +156,8 @@ Files without a folder are the character's own.
 | Shirt | tubes as the cut, then dropped | `tool/wear.py` |
 | Skirt | cone as the cut, then dropped | `tool/wear.py` |
 | Free locks | `lock()`: closed lens-shaped lock along points (x, depth, v). Pushing it out of the clothes and writing the guide its chain follows (`guides`, below) is up to the character's script | `tool/kit.py`, `hair.py` |
-| Hair mass | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
+| Hair mass | a function from the read outlines, made a closed mesh ("Hair", below) | `tool/field.py`, `hair.py` |
+| Hair mass, the older way | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
 | Hands | shared; `HAND` in the character's `base.py` sizes them, and the finger joints follow | `tool/hands.py` |
 | Shoes | closed solids from rings | `shoes.py` |
 
@@ -205,12 +206,60 @@ Starting points for a figure 1.58 m tall to the crown, not rules.
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
 
+### A skirt that fits
+
+From one pleated skirt to the knee on the same slim figure, its hip joint at .855.
+
+- **Take the fit from the bare body, not from the dressed drawing.** Built from the drawn outline and only pushed outwards, the cloth stood up to 27 mm off the seat. The drawing gives the hem, the pleats and the flare.
+- **Lay it over the body's hull**, of whole outlines, round and downwards. Followed direction by direction, the hollow between hip bone and seat made a corner at 45 degrees.
+- **Room**: 6 mm down to the hip joint, growing to 16 mm at .78, where the thigh pushes; with 6 mm all the way the outer thigh came through. Over a tucked shirt 5 mm.
+- **Close only down to where the flare's own slope takes over**, here from .94, then taut to the hem. Begun higher, the straight line ran past the belly. At the sides the drawn flare is needed from .82 down; at the back it would make a shelf.
+- In all motions about as much skin came through as with the loose skirt it replaced.
+
+### Underwear
+
+A character in a skirt gets plain, opaque underwear in place of the lower part of the underlayer. Where a garment shows the shoulders or a deep neckline, the upper part can give way to a strapless band. It is never without both. Done on one slim figure:
+
+- It is a colour on the body's own faces, not a garment, and the shape stays the same. Keep the material's name `underlayer`: checks, outline and layers go by it.
+- **Edges**: one function says for each point how far it lies inside a piece. Split the faces that its zero line crosses; move a corner onto the line first where it lies within .3 of an edge's length, or slivers come out. A straight plane (`under` in `fuse()`) cannot follow such an edge.
+- **Heights** are read off the body: the band from just above the bust to the ribs, the briefs from above the widest of the hips, their leg edge from the crotch to the hip.
+- **Drop cloth on the body before it is split**: .2 mm at a few points of the edges moved a blouse by up to 4.6 mm.
+
 ## Cloth settings of a blouse and a skirt
 
 - Bending 12 for the skirt, 40 for the blouse, chosen by eye; softer gave pleats and crumples.
 - Arms 45 degrees down while falling.
 - 25 `rounds` of evening out; seams, pins and edges are held.
 - Read its log: `INSIDE ... at rest 0` and `arms out 0` are required.
+
+## Hair
+
+From one head of hair: to the shoulder, fringe swept to one side, ears free, on a slim figure 1.59 m tall in a blouse. Lengths are that figure's. Short hair and hair put up are not written down yet.
+
+**Order**: the bare mass over skull and shoulders, dividing on small samples, the swing on the bare mass, fringe and ears, back and loose locks, lines and light, then every motion and the readers. The swing before the detail paid: its colliders were kept, only its settings changed.
+
+### Any hair
+
+- **Mass**: half width, front and back by height, read off front, side and back, and how full the diagonal is, from the turned view (exponent 2.1; 2 is an oval). `tool/field.py` meshes it closed, at 3 mm. Even the read rows out over 12 mm, or they show as bands. Near the crown measure downwards, not sideways, or it gets a plate. Wall 7 mm at the crown, 10 mm below; 2 mm broke.
+- **Locks**: closed, between two traced edges that meet in the tip; neighbours share an edge until they part; roots 6 mm in the mass. Grooves cut into the one surface came out ragged, and free lens-shaped locks bulged like sausages. Lay the edges on the surface down its slope; by angle they pinch at the crown. Give all points of an edge one rule for their depth, or it creases where the rule changes.
+- **Trace an edge in the view that shows it, then look at it in the turned view before building.** Front and side of the drawing differed by 4 cm for one sweep.
+- **Fringe**: measure where the outer lash ends, and keep every lock outside it. A white gap between fringe and far cheek at 45 degrees is closed by a lock that runs back from the fringe's edge, edge-on to the front. Before calling a fringe too far forward, lay its outline on the drawing: here it was within 2 px, and a missing lock was the cause.
+- **Skin**: stay 4 mm off it, along its evened normal; point by point it comes out faceted.
+- **Free ears**: take an oval out of the mass, long below the lobe, or a step stays there. A strand from the temple back over the ear hides the level edge above it. In front of the ear the tip lies against the skin. No root in front of the edge behind the ear: its blunt end stands out over it.
+- **The side that no drawing shows** came out like the rim of a cap, twice. Mirror the drawn temple there first.
+- **Light and lines**: the band of light is flat pieces .6 mm over the highest hair, wide and single strokes in turn; few equal patches look stamped. Lines are ribbons 1.4 mm wide along the seams.
+- **Look** from six sides beside the drawing at every draft, without a build. After any change to the fringe go through every expression again.
+
+### Hair that hangs
+
+- **One curtain** (`hang` with `chains`) for all that hangs: locks, dark layer, lines, loose locks. Here 7 chains of 3 joints, from 1.42 to 1.30, rigid on the head above. The outer chains need hair at the height of every joint: with free ears it began 103 to 115 degrees from straight ahead, so `gap` 220 held and 180 stopped the build.
+- **`pull` and `gravity`**: with .26 the front lock lay level across the cheek in a fast turn, .45 mended it. Against that pull a `gravity` of .1 let the hair stand with the head in a bow; .35 let it fall.
+- **Colliders** by hand, 6 mm over the cloth for the hair's own thickness: head, neck and upper back, and the shoulders on the bones of shoulder and upper arm, or they stay down when an arm goes up. On the upper back so much room pushed the ends up into a tuft in a bow; 8 mm less was the middle way.
+- **Is it under the cloth?** Count the points less than 7 mm over the skin, where the cloth lies 8 to 12 mm over it, and switch the colliders off once as a proof. Nearest point or rays against the garment read about 0 with hair plainly inside, for cloth has an inner side. `check/measure.sh` with `sunk` also counts hair that only hides behind a raised shoulder.
+- **Tips** over the shoulders end above the cloth at rest, or they sink. Keep the lock's width for the first third below the seam, then curve in; straight tapering gave spikes. Smaller locks from beneath fill the gaps.
+- **Dark layer**: 8 mm in and shorter than the tips, or it swallows them.
+- **Beside a free ear** the outline pinches from the front, since the hair behind it already curves back: let the front seams stand 3 to 7 mm out there.
+- Known: with both arms up 6 % of the hair stayed under the blouse, below the last joint.
 
 ## How each piece moves: `moves` in `parts.json`
 
