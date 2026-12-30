@@ -163,7 +163,9 @@ def swung(file, asked):
     elif not shutil.which("node"): why = "node is not on PATH"
     else:
         r = subprocess.run(["node", os.path.join(HERE, "swing.mjs"), file], input=json.dumps(asked), capture_output=True, text=True)
-        if r.returncode == 0: return np.array(json.loads(r.stdout)).reshape(len(asked), -1, 4, 4).transpose(0, 1, 3, 2)
+        if r.returncode == 0:
+            if r.stderr: print(r.stderr.strip())
+            return np.array(json.loads(r.stdout)).reshape(len(asked), -1, 4, 4).transpose(0, 1, 3, 2)
         if r.returncode != 3: sys.exit(f"check/swing.mjs failed: {r.stderr.strip()[-600:]}")
         why = r.stderr.strip()
     print(f"Skirts and long hair do not swing here: {why}")

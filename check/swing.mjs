@@ -26,14 +26,23 @@ for (const [o, at] of file.parser.associations) if (o.isObject3D && at.nodes !==
 const stage = Object.assign(new Stage(), {vrm, player: new Player(vrm), clips: {}, travelled: 0, grid: new THREE.Object3D(), motions: JSON.parse(fs.readFileSync(new URL("../motions/motions.json", import.meta.url)))});
 vrm.update(0);
 
-const places = [], HOLD = 240;   // updates that a pose is held for on top of the preview's: 60 left a skirt up to 2 cm from where it comes to rest
+// A pose is held until nothing on springs moves more than STILL metres in a second, for MOST seconds at the longest. Both are chosen. The preview holds a moment for one second, which left a skirt up to 2 cm from its rest.
+const places = [], STILL = 1e-4, MOST = 30;
+const ends = () => { vrm.scene.updateMatrixWorld(true); return [...vrm.springBoneManager?.joints ?? []].map(j => (j.child ?? j.bone).getWorldPosition(new THREE.Vector3())); };
+function rest() {
+  for (let s = 1, before = ends(), now; s <= MOST; s++, before = now) {
+    for (let i = 0; i < 60; i++) vrm.update(1 / 60);
+    now = ends(); if (now.every((p, i) => p.distanceTo(before[i]) <= STILL)) return true;
+  }
+  return false;
+}
 
 for (const {motion, t = 0, caught, turns} of JSON.parse(fs.readFileSync(0))) {
   if (turns) {
     const rotations = Object.fromEntries(Object.entries(turns).filter(([bone]) => vrm.humanoid.getNormalizedBoneNode(bone)).map(([bone, m]) => [bone, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().set(...m)))]));
     stage.motion = {}; stage.clip = {duration: 1, pose: () => ({rotations: {...rotations}, hips: new THREE.Vector3(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
     stage.player.clear(); stage.player.play({clip: stage.clip, loop: false, carry: null}); stage.seek(0);
-    for (let i = 0; i < HOLD; i++) vrm.update(1 / 60);
+    if (!rest()) console.error(`pose ${places.length + 1} of those asked still moves after ${MOST} s`);
   } else {
     await stage.play(motion, {fresh: true}); const d = stage.clip.duration, at = stage.motion.loop ? (t % d + d) % d : t;
     caught ? stage.arrive(at) : stage.seek(at);

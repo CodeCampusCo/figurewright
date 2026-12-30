@@ -1,4 +1,4 @@
-"""Is the tool itself in order? Needs no character, no Blender and no browser: python3 with numpy, git, bash and node.
+"""Is the tool itself in order? Needs no character, no Blender and no browser: python3 with numpy, git, bash and node 22.15 or later.
 
     python3 check/repo.py
 
@@ -8,7 +8,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mends, pose, stances
+import made_up, mends, pose, stances
 
 os.chdir(os.path.join(HERE, ".."))
 run = lambda *a, **how: subprocess.run(a, capture_output=True, text=True, **how)
@@ -26,8 +26,8 @@ def syntax():
         yield SEEN
         try: compile(text(f), f, "exec")
         except SyntaxError as e: yield f"{f}: {e}"
-    for ends, how in ((".sh", ("bash", "-n")), (".js", ("node", "--input-type=module", "--check", "-"))):      # given a module's name, node --check lets faults through
-        for f in of(ends):
+    for ends, how in (((".sh",), ("bash", "-n")), ((".js", ".mjs"), ("node", "--input-type=module", "--check", "-"))):      # given a module's name, node --check lets faults through
+        for f in of(*ends):
             yield SEEN
             if (r := run(*how, input=text(f))).returncode: yield f"{f}: {r.stderr.strip()[:300]}"
 
@@ -72,6 +72,25 @@ def motions():
         for more in (.4, 3.7):
             t, (clip, long) = start + more, parts[-1]
             if apart(pose.moment(id, t), pose.moment(id, more % start) if m.get("loop") else clip.pose(min(long, clip.duration))) > .1: yield f"{id}: wrong at {t:.2f} s, {more} s past its end"
+
+
+def swings():
+    """The preview's own player, run in node on a made-up figure, puts the bones where check/pose.py has them, and lets the hair swing."""
+    with tempfile.TemporaryDirectory() as home:
+        file = os.path.join(home, "made-up.vrm")
+        made_up.figure().save(file)
+        vrm, asked = pose.Glb(file), [(id, t) for id in pose.motions() for t in pose.moments(id)]
+        try: swung = pose.swung(file, [{"motion": id, "t": t} for id, t in asked])
+        except SystemExit as e: raise RuntimeError(e)
+        bones, tip = [b["node"] for b in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].values()], next(i for i, n in enumerate(vrm.g["nodes"]) if n["name"] == "hair2_8")
+        if swung is None: return
+        most = 0
+        for (id, t), now in zip(asked, swung):
+            yield SEEN
+            far = np.linalg.norm(now[:, :3, 3] - pose.stand(vrm, *pose.moment(id, t))[:, :3, 3], axis=1)
+            most = max(most, far[tip])
+            if far[bones].max() > pose.OFF: yield f"{id} at {t:.2f} s: a bone is {1000 * far[bones].max():.1f} mm away from where the player has it"
+        if most < .05: yield "the hair hangs stiff"
 
 
 def bends():
@@ -131,7 +150,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():
