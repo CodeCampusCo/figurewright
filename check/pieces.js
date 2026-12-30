@@ -1,4 +1,4 @@
-// Pieces of the clothes that lie on each other at rest and cut into each other in a motion: a shirt and the armour over it, cloth and a fold laid on it. Skin is through.js's. pieces({part, parts}) plays every parts-th motion.
+// Pieces of the clothes that lie on each other at rest and cut into each other in a motion: a shirt and the armour over it, cloth and a fold laid on it. Skin is through.py's. pieces({part, parts}) plays every parts-th motion.
 import * as THREE from "three";
 const V = (...a) => new THREE.Vector3(...a), CELL = 0.02;
 /// Choices, in metres on a figure whose head joint is 1.335 m high, scaled to this one. ON: how far over a point another piece may lie at rest to count as lying on it; less loses loose layers such as trousers in a boot, more takes in what only comes near.
