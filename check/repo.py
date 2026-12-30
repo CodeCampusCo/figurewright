@@ -1,0 +1,115 @@
+"""Is the tool itself in order? Needs no character, no Blender and no browser: python3 with numpy, git, bash and node.
+
+    python3 check/repo.py
+
+An OK or FAULT line for each question; ends with 1 when one is a FAULT. GitHub runs the same for every pull request (.github/workflows/check.yml)."""
+import json, os, re, shutil, subprocess, sys, tempfile
+import numpy as np
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mends, pose, stances
+
+os.chdir(os.path.join(HERE, ".."))
+run = lambda *a, **how: subprocess.run(a, capture_output=True, text=True, **how)
+FILES = [f for f in run("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0") if os.path.isfile(f)]
+of = lambda *ends: [f for f in FILES if f.endswith(ends)]
+text = lambda f: open(f, encoding="utf-8").read()
+angle = lambda m: np.degrees(np.arccos(np.clip((np.trace(m) - 1) / 2, -1, 1)))
+
+
+def syntax():
+    for f in of(".py"):
+        try: compile(text(f), f, "exec")
+        except SyntaxError as e: yield f"{f}: {e}"
+    for ends, how in ((".sh", ("bash", "-n")), (".js", ("node", "--input-type=module", "--check", "-"))):      # given a module's name, node --check lets faults through
+        for f in of(ends):
+            if (r := run(*how, input=text(f))).returncode: yield f"{f}: {r.stderr.strip()[:300]}"
+
+
+def data():
+    for f in of(".json"):
+        try: json.loads(text(f))
+        except ValueError as e: yield f"{f}: {e}"
+    for m in json.loads(text("motions/motions.json")):
+        for part in m["files"]:
+            if f"motions/{part['file']}.vrma" not in FILES: yield f"{m['id']}: no file {part['file']}.vrma"
+
+
+def mouth():
+    if (r := run(sys.executable, "check/mouth.py")).returncode: yield (r.stdout + r.stderr).strip()[-300:]
+
+
+def motions():
+    """A joined motion has to stand as its files do on their own, and a file as its keys say."""
+    def apart(a, b): return max(angle(a[0][bone].T @ b[0][bone]) for bone in a[0])
+    for id, m in pose.motions().items():
+        start, parts = 0, pose.clips(id)
+        for n, (clip, long) in enumerate(parts):
+            for (node, path), (times, values) in clip.keys.items():
+                if path != "rotation": continue
+                a, b = (clip.pose(times[k])[0][clip.bones[node]] for k in (0, len(times) // 2))
+                if abs(angle(a.T @ b) - angle(pose.matrix(values[0]).T @ pose.matrix(values[len(times) // 2]))) > .1: yield f"{id}, file {n + 1}: {clip.bones[node]} does not turn as its keys say"
+            for t in (.01, long / 2, long - .01):
+                if apart(pose.moment(id, start + t), clip.pose(min(t, clip.duration))) > .1: yield f"{id}: at {start + t:.2f} s it does not stand as file {n + 1} does at {t:.2f} s"
+            start += long
+        for more in (.4, 3.7):
+            t, (clip, long) = start + more, parts[-1]
+            if apart(pose.moment(id, t), pose.moment(id, more % start) if m.get("loop") else clip.pose(min(long, clip.duration))) > .1: yield f"{id}: wrong at {t:.2f} s, {more} s past its end"
+
+
+def bends():
+    """Seen from the bone above, in the T-pose: an elbow takes the forearm forwards and never up or down, a knee takes the shin backwards and never sideways."""
+    for id in stances.poses():
+        for share in (.25, .5, .75, 1):
+            turns = stances.stance(id, share)
+            for bone, along, never, way in (("leftLowerArm", [1, 0, 0], 1, 1), ("rightLowerArm", [-1, 0, 0], 1, 1), ("leftLowerLeg", [0, -1, 0], 0, -1), ("rightLowerLeg", [0, -1, 0], 0, -1)):
+                if bone not in turns: continue
+                now = turns[bone] @ along
+                if abs(now[never]) > .01: yield f"{id} at {share}: {bone} bends {np.degrees(np.arcsin(abs(now[never]))):.0f} degrees sideways"
+                if now[2] * way < -.01: yield f"{id} at {share}: {bone} bends the wrong way"
+
+
+def tries():
+    """check/mends.py in a folder of its own: how often may one try?"""
+    with tempfile.TemporaryDirectory() as home:
+        for f in ("check/mends.py", "motions/poses.json"):
+            os.makedirs(os.path.join(home, os.path.dirname(f)), exist_ok=True)
+            shutil.copy(f, os.path.join(home, f))
+        def allowed(name, faults, end="kept"):
+            os.makedirs(os.path.join(home, "characters", name))
+            call = lambda *a: run(sys.executable, os.path.join(home, "check/mends.py"), name, *a).returncode == 0
+            return sum(call("try", *fault, "cause", "change", "expected") and call(end, "seen") for fault in faults)
+        for name, want, got in (
+                ("an important place", mends.TRIES, allowed("a", [("body", "knee", "thin")] * 9)),
+                ("another place", mends.OTHERS, allowed("b", [("body", "wrist", "crease")] * 9)),
+                ("a part", mends.PART, allowed("c", [("body", "knee", str(n)) for n in range(12)])),
+                ("two undone in a row", 2, allowed("d", [("body", "knee", "thin")] * 9, "undone")),
+                ("spaces round names", mends.OTHERS, allowed("e", [("body", "wrist", "crease"), ("body ", "wrist", "crease ")] * 3))):
+            if got != want: yield f"{name}: {got} tries, not {want}"
+    if (mends.TRIES, mends.OTHERS, mends.PART) != (4, 2, 8): yield "the limits are not 4, 2 and 8"
+
+
+def texts():
+    slug = lambda title: re.sub(r"[^\w\- ]", "", title.strip().lower()).replace(" ", "-")
+    for f in of(".md"):
+        for link in re.findall(r"\]\(([^)\s]+)\)", text(f)):
+            if re.match(r"\w+:", link): continue
+            path, _, part = link.partition("#")
+            to = os.path.normpath(os.path.join(os.path.dirname(f), path)) if path else f
+            if not os.path.exists(to): yield f"{f}: {link} leads nowhere"
+            elif part and part not in map(slug, re.findall(r"^#+ (.+)$", text(to), re.M)): yield f"{f}: {link}: no such heading"
+    for f in FILES:
+        try: found = re.search(r"/(?:Users|home)/\w+|[A-Za-z]:\\+Users\\+\w+", text(f))
+        except UnicodeDecodeError: continue
+        if found: yield f"{f}: a folder of somebody's machine, {found[0]}"
+    if kept := run("git", "ls-files", "characters").stdout.split(): yield f"characters/ is in git: {kept[0]}"
+
+
+if __name__ == "__main__":
+    bad = 0
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+        faults = list(check())
+        bad += bool(faults)
+        print("FAULT" if faults else "OK", question, *faults, sep="\n  " if faults else " ")
+    sys.exit(bad > 0)
