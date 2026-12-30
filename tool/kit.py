@@ -1,5 +1,7 @@
 """Shapes from numbers read off drawings. Space: x to the picture's right, d towards the viewer, v down, in the sheet's pixels."""
-import bpy, bmesh, numpy as np
+import numpy as np
+try: import bpy, bmesh
+except ModuleNotFoundError: pass      # outside Blender all but Model and fuse can be used
 
 def curve(xs, ys):
     """Monotone cubic through the points: no overshoot between them."""

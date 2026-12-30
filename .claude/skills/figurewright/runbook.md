@@ -1,6 +1,6 @@
 # Runbook: tools, settings, recipes
 
-Characters live in `characters/`, which is the user's and not in git. If one is there already, its scripts are an example to start from. Paths below start at the repo root. The checks need `python3 preview/serve.py` running (look first whether it already is) and `agent-browser`.
+Characters live in `characters/`, which is the user's and not in git. If one is there already, its scripts are an example to start from. Paths below start at the repo root. The checks with `.sh` in their name need `python3 preview/serve.py` running (look first whether it already is) and `agent-browser`.
 
 Values here were settled on one character: 1.58 m, natural proportions, shoulder-length hair, blouse and knee-length skirt. Take them as a start and measure again.
 
@@ -18,12 +18,12 @@ Talk in the person's own language, a few questions at a time, and offer a sugges
 
 Then write the description in one short paragraph and ask whether it is right. Change it until they agree; it goes word for word into every prompt below. Once the folder exists, keep it there as `about.md`.
 
-**Sheets**, one at a time, the figure first: the others are drawn with the approved figure as their reference.
+**Sheets**: best the master, one picture with everything, drawn from words alone. Never give a picture made earlier as its reference: refused, it is drawn anew from the mended prompt, whole. If the tool cannot get everything into one picture, single sheets, one at a time, the figure first: the others are drawn with the approved figure as their reference.
 
 1. Fill in the prompt from "Prompts for the drawings".
-2. Look among your own tools and skills for one that makes pictures. If there is one, draw the sheet into a temporary folder. If there is none, give the person the prompt in a code block of its own, with nothing left to fill in, say which picture to attach as the reference, and ask them to send the result back.
+2. Look among your own tools and skills for one that makes pictures. If there is one, draw the sheet into a temporary folder. If there is none, give the person the prompt in a code block of its own, with nothing left to fill in, say which picture to attach as the reference, if any, and ask them to send the result back.
 3. Look at the picture yourself first: the same person in every view, heads and soles level, the side view a true profile, hands and feet whole, everything in the description there. Draw again what fails; for a picture the person made, say what is wrong and give the mended prompt.
-4. Show it, and ask what should change. Change the description too when the answer changes the character. Repeat until they say that they are satisfied, then go to the next sheet.
+4. Show it, and ask what should change. Change the description too when the answer changes the character. Repeat until they say that they are satisfied, then go to the next sheet, if there is one.
 
 When all sheets are approved, go on below.
 
@@ -43,10 +43,17 @@ When all sheets are approved, go on below.
 
 ## Prompts for the drawings
 
-Each sheet in one go, so that its views agree; give the first sheet as the reference for the next ones. Fill in the character and the style.
+Each picture in one go, so that its views agree. Fill in the character and the style.
 
-- **Figure**: "A character model sheet of <character>, full body, three views side by side in a wide picture, all the same height, well apart: exactly from the front, exact side profile facing left, exactly from behind. A-pose, legs slightly apart, arms straight, 45 degrees down; in the side view they hang. No perspective, feet flat. <style>, plain white background, no text."
-- **Head**: the same with the head only: front, side, three-quarter, back.
+- **Master**, everything in one large wide picture, in rows well apart, nothing cut off or overlapping; say for each row how many drawings it has and what each is, from left to right:
+  1. full-body figures, all the same height, in a strict T-pose, "both arms stretched straight out sideways exactly level at shoulder height, palms facing the floor, five straight fingers, feet flat and slightly apart": front, exact side profile facing left, back, dressed; then the same three without clothes and shoes, in a plain close-fitting vest and shorts, for the body
+  2. large heads, all the same size: with hair from the front, three-quarter, side, back; bald from the front, three-quarter and side; bald in side profile with the mouth open for `aa`, `happy` and `ou`
+  3. bald heads from the front, all the same size, in every mood named under **Moods**, each wink, and looking up, down, left and right
+
+Without that, single sheets, the first as the reference for the next ones:
+
+- **Figure**: "A character model sheet of <character>, full body, three views side by side in a wide picture, all the same height, well apart: exactly from the front, exact side profile facing left, exactly from behind. Strict T-pose, legs slightly apart, both arms stretched straight out sideways at shoulder height, palms facing the floor. No perspective, feet flat. <style>, plain white background, no text."
+- **Head**: the same with the head only: front, side, three-quarter, back; then front, side and three-quarter once more, bald.
 - **Moods**, two pictures of six heads: "An expression sheet of the very same character: six large heads in an even grid, 3 columns and 2 rows, each exactly from the front, the same size, upright and level, well apart, cut off at the neck. Only the expression changes. In reading order: <six from the list>. <style>, plain white background, no text, no frames." The names are those that every VRM player asks for; keep the order, since nothing is written in the picture, and describe each, since an image tool does not know what `aa` is:
   - `rest` neutral, lips closed; `relaxed` soft smile, lips closed; `happy` laugh, mouth wide open, eyes closed; `sad`; `angry`; `surprised` eyes wide, small round mouth
   - `blink` eyes closed, calm; speaking `aa` mouth open tall; `ih` a little open, teeth just seen; `ou` small round, lips pushed forward; `ee` wide and flat, teeth together; `oh` open and round
@@ -57,20 +64,19 @@ Each sheet in one go, so that its views agree; give the first sheet as the refer
 
 VRM's LookAt: a player says where to look, the file says how the eyes get there. Drawn eyes are not balls, so here the iris slides over the white (`lookLeft`, `lookRight`, `lookUp`, `lookDown` as expressions), and no bone turns.
 
-- In `E_`: `"lookLeft": dict(gx=11)`, `"lookRight": dict(gx=-11)`, `"lookUp": dict(gy=-8, brow=3)`, `"lookDown": dict(gy=9, lid=.14)`: how far the iris goes; at the side it should touch the corner. With all four there, `assemble.py` writes the LookAt part.
+- In the table of expressions that `Model` takes (`tool/kit.py`), the numbers that the character's `head.py` gives on to `eye()`: `"lookLeft": dict(gx=11)`, `"lookRight": dict(gx=-11)`, `"lookUp": dict(gy=-8, brow=3)`, `"lookDown": dict(gy=9, lid=.14)`: how far the iris goes; at the side it should touch the corner. With all four there, `assemble.py` writes the LookAt part.
 - `eye()` in `tool/eyes.py` makes white, iris, glint and lids from the opening's two edges and the iris's place; only the lashes are drawn in the character's `head.py`. Its `lids()` lays skin over the iris above and below the opening, so that lids hide it whatever expression is added. Cut the iris by the opening only where the eye closes. From the face outwards: white, iris, glint, lids, lash, brow and blush, each at least .4 mm above the last.
 - Expressions add up. Let a look move the iris and as little else as possible: a lid that two of them move goes wrong when they meet.
 - `parts.json`: `"shut"` names the expressions with closed eyes (gaze and blinking fade out in them; winks belong in it too: they hold back the gaze, but not blinking, since a player counts them as blinks, so do not blink during a wink), `"gaze": [40, 30, 30]` the degrees to the side, up and down at which the iris has gone all the way.
 - Blinking is VRM's too: `blink`, and `blinkLeft`, `blinkRight` for winks (`lidL`, `lidR`). When to blink is the player's business.
+- `eye()` has not been tried yet on a head made from drawn lines, whose surface is a `Surface`; for its lids see "A head from its drawn lines".
 - Check: `check/sheet.sh <name> gaze`, and in the preview Look, Eyes look: Pointer.
 
 ## Expressions from the drawing
 
 1. In `sheet.json`: `"expressions": {"image": "faces.jpg", "faces": {"happy": [x, y, x, y], ...}}`, the middle of the pupil at the picture's left, then at its right, in pixels. `"side": {"happy": [x, y]}`: the pupil in each profile facing left. For closed eyes take the places from the open ones in the grid. `rest` is the neutral face. Also add the sheet as a view, `"views": {"expressions": {"image": "faces.jpg"}}`, so that the person sees it under Drawing. A second picture goes in the same way after the first is done.
-2. `check/drawn.sh <name> [happy,...]` puts each drawn face beside the model making it, on one grid in eye distances, and says how long an eye distance is. Read the drawing off the grid: mouth corners, top and bottom of the opening, teeth, tongue, lids, both ends of the brows.
-3. Write them into `REST` and `E_` in `base.py` (`tool/mouth.py` explains the mouth's numbers), build the head, compare again. The first pass gets sizes right, the second the feel.
-
-Use `Lips` in `tool/mouth.py`: the lips are a slit in the head's own skin, with a hollow, teeth and a tongue behind, so an open mouth is right from every side. `mouth()` only draws one on the face, and looks pasted on from the side.
+2. `check/drawn.sh <name> [happy,...]` puts each drawn face beside the model making it, on one grid in eye distances, and says how long an eye distance is. It is for comparing: the outlines themselves are taken out of the drawing by machine ("A head from its drawn lines", below).
+3. Build the head with them and compare again.
 
 What decides whether a mouth is the drawn one:
 
@@ -79,19 +85,60 @@ What decides whether a mouth is the drawn one:
 - The line round an open mouth is thin and fades into the skin. Too wide, it reads as dark lips.
 - Left and right wink may be drawn differently, one a blink, one a smile: compare each with its own drawing.
 
-Worth looking for: how much the upper lip rises (`rise`), whether the closed line is broken in the middle (`gap`), how full the tongue is, how far the inner brow drops in anger.
+Worth looking for: how much the upper lip rises, whether the closed line is broken in the middle, how full the tongue is, how far the inner brow drops in anger.
 
-Rebuild order: a changed body means clothes, then hair; a changed blouse or collar means hair.
+## A head from its drawn lines
+
+Work in the pixels of the master for the whole head, scaled so that it is about 150 high from crown to chin, and turn into metres once, at the end (`Model` in `tool/kit.py`). x runs from the middle of the face, y down, d (depth) from the front to the back.
+
+**Reading the drawings.** The tool has no code for this; write it for the character, with OpenCV or whatever you have. Take the middle of the drawn line, and set the surface inside it by half a line, because the player draws its outline outside the surface.
+- Bald head from the front: half the width at every height. From the side: profile, back of the head, neck, lower edge of the jaw. Turned: both outlines. Leave out the ears and the nose and bridge the gap with a smooth curve.
+- Lay the views over each other by crown and chin before comparing anything. Do the same for each drawn mood: an image tool shifts heads by a pixel or two, and that must not become a movement of the eyes. Read the eyes, brows and mouths there too; a mouth is an outline ("The mouth", below).
+- Find the axis and the angle of the turned drawing by the outlines; "three-quarter" is not always 45 degrees.
+- Lay every reading over the drawing and look at it. Touching lines and shadows are taken for one shape easily, mostly at the nose and mouth in the side view.
+
+**Surface.** Write the head as a function that is above 0 inside, and let `nets()` in `tool/field.py` make a closed mesh of it; `least()` joins two shapes with a rounded edge. At each height the section is the oval of "Tune the three-quarter view" in SKILL.md.
+
+**Depth of the features.** For brow, eye, nose and mouth:
+1. Read both ends of the mark in the front view (x), the side view (d) and the turned view (u, across the picture from the head's axis, growing to the back).
+2. The turned view gives d = (u - x cos t) / sin t, x positive on the side turned to the viewer. At 45 degrees that is 1.41 u - x on the near side and 1.41 u + |x| on the far one.
+3. Take the mean of what the turned and the side view say. Drawings disagree here by several pixels; this is a choice, not a measurement.
+4. Two limits. Brow, nose and mouth: no deeper than the straight line from the profile to the cheek that makes the far outline at 45 degrees, or the face gets pointed. Eye: its inner corner no deeper than the profile at that height plus its own x, less the line's half width, or the bridge hides the far eye at 45 degrees; if it is, bring both corners forward by the excess.
+5. Draw a smooth curve over x through these depths, with no change at the middle and at the outline, so that front and side outlines stay.
+6. Between the four heights go over softly. Used on one head and chosen by eye, in shares of the height from crown to chin: fades in from .18 to .03 above the brow; brow to eye from .02 below the brow to .08 above the eye's middle; eye to nose from .07 below the eye to just above the nose's tip; nose to mouth from .03 below the nose to .04 above the mouth; fades out from .04 to .20 below the mouth.
+7. Solve the squareness n again from the turned outline: pressing the face in changes it.
+
+The brow is a mark, not a part of the socket: lay it on the surface as it is at the brow's height, or its lower edge dips into the hollow.
+
+Known faults: closed mouth, eye and brow stay narrower from the side than drawn, and the far eye narrower at 45 degrees; on a second head the nose line grew (SKILL.md, "Tune the three-quarter view").
+
+**The mouth.** `Slit` in `tool/mouth.py` cuts a slit into the head's mesh and opens it to the outlines you took from the drawings, with a hollow, tongue and teeth behind, so an open mouth is right from every side. Each mouth is 120 points round the lips; the class text says in which order, and what else it takes. `check/mouth.py` is a whole example on an egg, and shows how the parts go on to `Model`. How far the corners go back (`deep`) and the chin goes down (`chin`) come from the side drawing.
+- Where shut lips are modelled in the skin, open mouths need the face without them, or the lips show as bumps in the opening's edge: `open_face`. Take a copy of the face's `Surface` and smooth its `map` round the mouth, wider than the lips' relief and no wider than the space between nose and chin (on one head a Gaussian of 2.5 pixels at a head height of 154, from under the nose to the top of the chin and 32 to each side). Leave `nan`, where there is no surface, out of the mean. Proven on one head.
+- Its materials are `mouth_in`, `mouth_tongue`, `mouth_teeth`, `mouth_line`, `mouth_line_mid`, `mouth_line_soft`. The starter's patterns in `parts.json` know everything with `mouth` in its name: no outline, no shade. A name of your own without it gets both.
+
+**Parts on the face.** `Surface` in `tool/surface.py` tells where the skin is under a point of the drawing, and `on()` lifts a piece off it. The shapes in `tool/kit.py` (`between`, `disc`, `stroke`) take it as their surface.
+
+**Lids** have no shared code for a head made this way. What worked on one head: the eye is an opening in a ring of skin that lies over white and iris; shutting it draws the opening together to the line the closed eye has in the drawing. Do not make the white a ball: it was tried once and looked worse. Shapes add up, so `blink` on top of a wink breaks the lid, on both heads made so far; this is not solved.
+
+**Fewer points.** Such a mesh has over 100,000 points. `thin()` in `tool/thin.py` takes it down inside Blender and carries every expression over. The order: four-cornered faces from `nets()`, then `Slit`, then `thin()`; the slit needs the even mesh, and thinning needs the mouth. Give it the open mouth (`aa`) as `posed`, and keep the lips and the rings round them. Two ways worked: ten of the twelve rings, the outer two and the seam thinned with the rest (thick outline); or all rings and everything within about 4 pixels of the seam (thin outline). Points closer together than the outline is wide turn it inside out.
+
+**Outline round the mouth.** The outline is the skin again, grown outwards; where skin folds or points crowd, it shows its inside as dark flecks. What helped, none of it in the tool: give the faces whose outline turns over in any expression a second skin material that has no outline (`"^skin$"` as pattern in `outline` leaves out one named `skin_fold`). With a thick outline (6 mm for each metre of height, on the one head that had it) also move crowded points to the middle of their neighbours first, and leave the outline out in a small area at the corners of the mouth, placed by hand.
+
+**Looking.** `python check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`) pictures the finished file, with neither Blender nor the preview; it needs a python with numpy, and Blender's own has it. It draws no images on materials. `tool/draw.py` makes the same kind of picture from meshes while you work: compare its outline with the drawn one height by height.
 
 ## Parts
+
+Rebuild order: a changed body means clothes, then hair; a changed blouse or collar means hair.
 
 Files without a folder are the character's own.
 
 | Part | How | File |
 |---|---|---|
-| Face depth | fits front, side and three-quarter together; writes the curves | `face_depth.py` |
-| Head | `Shell`: rows of half width, front, back, widest depth, squareness | `base.py`, `head.py` |
-| Mouth | `mouth()`: lips, both rows of teeth, tongue and dimples from about 15 numbers | `tool/mouth.py` |
+| Head | a function above 0 inside the head, from the drawn outlines, made a closed mesh | `tool/field.py`, `head.py` |
+| Placing parts on a face | the depth of the skin under a point of the drawing | `tool/surface.py` |
+| Mouth | `Slit`: a slit in the head's mesh, opened to the drawn outlines | `tool/mouth.py` |
+| Fewer points | thinned with the mouth open, expressions carried over | `tool/thin.py` |
+| Pictures while you work | light, shade and outline of a mesh, nearly as a player shows them | `tool/draw.py` |
 | Eyes, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
 | Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
 | Shirt | tubes as the cut, then dropped | `tool/wear.py` |
@@ -236,6 +283,9 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | One part, in clay, and is it closed? | `check/part.sh <character> head` (`Art`, `Eye` and `Brow` pieces are open by design); `check/part.sh <character> hair _L` for some pieces |
 | Like the drawings? | `check/like.sh <character>`, against `limits.json`; expressions: `check/drawn.sh <character>` |
 | How does it look? | `check/sheet.sh <character> round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
+| The head alone, without browser or Blender: every expression, near, open mouths from the side, winks, from below? | `python check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`): prints the names row by row. Images on materials are not drawn |
+| Has the skin holes, or faces wound the wrong way? | `python check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
+| Does the mouth tool cut and sew cleanly? | `python check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
 | Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` |
 | Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
@@ -245,6 +295,8 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Does the release look like the whole character, to the pixel? | `bash check/apart.sh <character>` |
 | Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |
 | Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb` |
+
+`look.py`, `edges.py` and `mouth.py` need numpy; Blender's own Python has it.
 
 Add a moment worth looking at to `check/sheets.json`.
 
