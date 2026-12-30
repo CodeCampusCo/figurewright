@@ -226,9 +226,12 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 | Key | The piece | For |
 |---|---|---|
 | `"with": "skin"` | moves like the skin nearest to it | shirts, trousers, boots |
+| `"with": "skin", "lap": [above, over, deep]` | the same, but over the front of the thigh it follows the thigh sooner, and so spans the pit under a bent hip | trousers that cave in at sitting |
 | `"with": "trunk"` | bends with the trunk, without arms and legs | a breastplate, a belt |
 | `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
 | `"like": "<pattern>"` | takes the weights of the nearest surface among the pieces it names | folds, lines, shine, buttons: they stay on what they lie on. It may name a piece that is itself `like` another; a loop fails |
+
+`lap` in lengths on a figure whose head joint is 1.335 m high: from `above` the hip joint downwards the cloth passes from the hips to the thigh, wholly after a height of `over`, and wholly only where the skin lies `deep` or more in front of the joint; the seat stays as it was. [.04, .16, .05] worked on one slim man's trousers with a belt, seen at sitting only; with [.03, .13, .05] they rose over the buckle. The skin beneath keeps its pit.
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
 
