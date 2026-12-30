@@ -40,9 +40,6 @@ for k, (p, v) in bones.items():
 for k, (p, v) in bones.items():
     if p: arm.data.edit_bones[k].parent = arm.data.edit_bones[p]
 bpy.ops.object.mode_set(mode="OBJECT")
-if body:   # where cloth covers the skin, the skin draws back a little, so that it cannot show in a bend
-    outward = [v.normal.copy() for v in body.data.vertices]
-    for v, d in zip(body.data.vertices, outward): v.co -= d * .004 * U * weights.smooth((v.co.z - .56 * U) / (.08 * U)) * (1 - weights.smooth((v.co.z - 1.235 * U) / (.02 * U)) * (abs(v.co.x) < .09 * U))
 own, trunk, skin = weights.field(S, bones, U); have = {}
 for name, entry, near in [*((n, {}, []) for n in own_), *order]:
     o = bpy.data.objects[name]; how = entry.get("with"); P = [v.co for v in o.data.vertices]

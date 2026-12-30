@@ -41,8 +41,8 @@ Each step gives the next one something real to rest on.
 
 1. **Drawings**: best one picture with everything in it, drawn from words alone in one go, so that all views agree: the master. The body in a T-pose, dressed and plain; the head with its hair and bald; every mood; the open mouth from the side ("Prompts for the drawings" in the runbook). Take every part from the master, never from a picture made after it: a drawing of a drawing drifts. When a part is refused, start it again from the master or the prompt, not from the refused part. Keep prompt, master and results in one folder.
 2. **Frame file**: landmarks in `sheet.json`, then joints, and the place and size where parts meet. Every part maker reads it.
-3. **Body**: the whole body, plain and closed, also where clothes will cover it.
-4. **Head and face**, judged bald and in clay before any hair, each checked against the drawings before the next: shape of the head from its own drawn lines, the three-quarter view, eyes and ears, mouths, then lids, brows and gaze, then the head alone as a VRM file in the preview. Never bend a ready-made head into the character.
+3. **Body**: the whole body, plain and closed, also where clothes will cover it, in the size it is drawn without clothes. The neck belongs to it, as a closed piece of its own ("Neck" in the runbook).
+4. **Head and face**, judged bald and in clay before any hair, each checked against the drawings before the next: shape of the head from its own drawn lines, the three-quarter view, eyes and ears, mouths, then lids, brows and gaze, then the head alone as a VRM file in the preview. It is drawn with its neck, since jaw line and nape are read there, but joined to the body without it. Never bend a ready-made head into the character.
 5. **Clothes**, dropped on the body.
 6. **Hair**, laid over the clothed body. Anything that lies on cloth (braid, scarf, hood string) comes after that cloth.
 7. **Assembly**: bones, weights, colliders, springs, expressions.
@@ -65,6 +65,7 @@ Each step gives the next one something real to rest on.
 **Cloth**
 - Cut it roughly, let it fall on the body once at build time, and keep the rest shape. The player never simulates cloth; it only moves the result. Drop sleeves with the arms part-way down, then turn them back to the T-pose.
 - Even out dents smaller than a fold: with drawn outlines, each one becomes a stray mark.
+- The body keeps the size of its drawing, so that it can be checked against it. Clothes get their room outwards, and may come out larger than the dressed figure is drawn.
 - Keep the whole body under the clothes, in the model too. Where it comes through, the cloth is at fault and has to be seen. The plain underlayer is part of the body, not a garment.
 
 **Weights**
@@ -110,8 +111,8 @@ A step is something that can be looked at and that nobody wants to do twice:
 | Part | Steps |
 |---|---|
 | Before | 1 master accepted, 2 height, landmarks and dummy accepted, `frame.md` written |
-| Head | 1 skull, face and neck fit the drawn outlines from three sides, 2 eyes, brows, nose and ears, 3 mouths, 4 moods, lids and gaze, 5 finished file accepted |
-| Body | 1 trunk, arms and legs, with the neck joined to the head, 2 hands and feet, 3 bones and weights, good in every motion |
+| Head | 1 skull, face, jaw line and nape fit the drawn outlines from three sides, 2 eyes, brows, nose and ears, 3 mouths, 4 moods, lids and gaze, 5 finished file accepted |
+| Body | 1 trunk, arms and legs, and the neck, joined to the head, 2 hands and feet, 3 bones and weights, good in every motion |
 | Clothes | for each garment: 1 cut and dropped, at rest, 2 collar, cuffs, folds and buttons, 3 good in every motion |
 | Hair | 1 the mass over the skull and the clothed shoulders, 2 fringe and free locks, 3 swing, good in every motion |
 

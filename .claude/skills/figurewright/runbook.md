@@ -126,6 +126,13 @@ Known faults: closed mouth, eye and brow stay narrower from the side than drawn,
 
 **Fewer points.** Such a mesh has over 100,000 points. `thin()` in `tool/thin.py` takes it down inside Blender and carries every expression over. The order: four-cornered faces from `nets()`, then `Slit`, then `thin()`; the slit needs the even mesh, and thinning needs the mouth. Give it the open mouth (`aa`) as `posed`, and keep the lips and the rings round them. Two ways worked: ten of the twelve rings, the outer two and the seam thinned with the rest (thick outline); or all rings and everything within about 4 pixels of the seam (thin outline). Points closer together than the outline is wide turn it inside out.
 
+**Neck.** The finished head has none. The head is rigid on its bone and `Body` gets no share of the neck's and the head's bones, so only a piece named `Neck` bends between them. It is closed and belongs to the body's side.
+- Read jaw line and nape from the bald head drawn with its neck. Make the head without one, or cut it off with a script of the character's: under the jaw and across the base of the skull. Do not merge double points in the cut head: that welds the shut lips, which no picture with the mouth shut shows, only `check/edges.py`.
+- The neck goes on inside the head. Add it after `fuse()`, which joins all that was made before it. What `Body` has of a neck ends inside it, just above the neck joint, or it comes through when the neck bends.
+- The head joint lies below the lowest point of the join, or a step opens under the jaw when the head goes back. `tool/sheet.py` puts it above the chin, so give the joints in `bones` of `parts.json`.
+
+Tried on one closed neck, in every test motion; not yet on an open one. Known fault: a thin line at the nape when the figure crouches or bends, which short hair would not hide.
+
 **Outline round the mouth.** The outline is the skin again, grown outwards; where skin folds or points crowd, it shows its inside as dark flecks. What helped: give the faces whose outline turns over in any expression (`folded()` in `tool/draw.py` finds them) a second skin material that has no outline (`"^skin$"` as pattern in `outline` leaves out one named `skin_fold`). With a thick outline (6 mm for each metre of height, on the one head that had it) this was not enough; not in the tool: also move crowded points to the middle of their neighbours first, and leave the outline out in a small area at the corners of the mouth, placed by hand.
 
 **Looking.** `python3 check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`) pictures the finished file, with neither Blender nor the preview; it needs numpy ("Checks"). It draws no images on materials. `tool/draw.py` makes the same kind of picture from meshes while you work: compare its outline with the drawn one height by height. That passes over single parts, so lay the finished file over the drawings too (`check/overlay.py`). While you sculpt, `relief()` in `tool/draw.py` shades the nearness that `picture()` gives as clay: dents and flat places show that two tones hide.
@@ -145,6 +152,7 @@ Files without a folder are the character's own.
 | Pictures while you work | light, shade and outline of a mesh, nearly as a player shows them | `tool/draw.py` |
 | Eyes, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
 | Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
+| Neck | a closed piece named `Neck`, not fused with the body ("A head from its drawn lines") | `body.py` |
 | Shirt | tubes as the cut, then dropped | `tool/wear.py` |
 | Skirt | cone as the cut, then dropped | `tool/wear.py` |
 | Free locks | `lock()`: closed lens-shaped lock along points (x, depth, v). Pushing it out of the clothes and writing the guide its chain follows (`guides`, below) is up to the character's script | `tool/kit.py`, `hair.py` |
@@ -174,7 +182,7 @@ The dummy shows this first: short arms or a large head can make hands miss or co
 
 One script for each layer in the character's folder: `upper.py`, `lower.py`, `shoes.py`, `outer.py` for armour or a coat. Start each from the numbers of the body beneath.
 
-0. Measure before cutting: read the garment's outline off the drawing at every height, front and side, and compare the body's rows with it. If the body is wider, mend the body first. Take colours from the drawing's own pixels, and compare them with the pixels of a picture of the model.
+0. Measure before cutting: read the garment's outline off the drawing at every height, front and side, and compare the body's rows with it. Where the body is wider, compare it with the figure drawn without clothes: if it is as drawn there, the garment comes out wider than drawn; if not, mend the body first. Take colours from the drawing's own pixels, and compare them with the pixels of a picture of the model.
 1. **Cut**: `loft` (trunk), `sleeve`, `leg` take rows of sizes. Copy the body's rows and add the room the drawing shows, never under 8 mm for a shirt. Pieces overlap; `drape` fuses them, opens them at `planes` and `hole`, and drops them on the body.
 2. **Pin** what holds the garment (waist, neck, cuffs), and also a hem shorter than about 10 cm: falling only crumples it, or it catches on the garment below.
 3. **Tuck** one garment into another by size: trousers narrow above the boot's top and run on inside it. Do not drop cloth on cloth.
