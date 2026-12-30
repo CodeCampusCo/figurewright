@@ -43,7 +43,7 @@ The page shows a new build by itself.
 
 ## For agents
 
-Start with [AGENTS.md](AGENTS.md). The way of working, for any style, is in [the skill](.claude/skills/figurewright/SKILL.md).
+Start with [AGENTS.md](AGENTS.md). The way of working, for any style, is in [the skill](.claude/skills/figurewright/SKILL.md). To change the tool itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Folder | Holds |
 |---|---|
