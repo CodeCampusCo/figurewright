@@ -1,12 +1,12 @@
-"""Colliders that fill a clothed body up to its outermost surface. Metres, Blender's axes (front is -y)."""
+"""Colliders that fill a clothed body up to its outermost surface. Metres on a figure whose head joint is 1.335 m high, Blender's axes (front is -y)."""
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-def tree(objects, keep):
+def tree(objects, keep, scale=1):
     V, F = [], []
     for o in objects:
-        n = len(V); V += [v.co.copy() for v in o.data.vertices]; F += [tuple(i + n for i in p.vertices) for p in o.data.polygons if keep(p.center)]
+        n = len(V); V += [v.co * scale for v in o.data.vertices]; F += [tuple(i + n for i in p.vertices) for p in o.data.polygons if keep(p.center)]
     return BVHTree.FromPolygons(V, F)
 
 def seen(t, wide=.115, low=1.15, high=1.30, step=.006):

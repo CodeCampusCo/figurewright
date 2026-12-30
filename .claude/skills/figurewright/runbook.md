@@ -102,7 +102,7 @@ Generalise these when the second character needs them, before building on them:
 
 | Where | What is fixed |
 |---|---|
-| `tool/fit.py`, `seen()` | clothed surface measured only at the first character's shoulders, z 1.15 to 1.30, half width .115; must cover every place hair or a braid touches |
+| `tool/fit.py`, `seen()` | clothed surface measured only at the shoulders, 1.15 to 1.30 m up and .115 m to each side on a figure whose head joint is 1.335 m high, scaled to others; must cover every place hair or a braid touches |
 
 The dummy shows this first: short arms or a large head can make hands miss or collide, which changes the proportions or calls for new motion files.
 

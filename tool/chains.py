@@ -82,8 +82,8 @@ class Chains:
         """What a name in "colliders" stands for: (bone, a, b or None, radius) each."""
         if name not in self.pushers: self.pushers[name] = [c for k in self.listed(name) for c in ({"chest": self.chest, "upperArms": self.arms, "legs": lambda k: self.legs(name, k.get("over"))}[k["fit"]](k) if "fit" in k else [(k["bone"], place(k["at"]), place(k["to"]) if "to" in k else None, k["radius"])])]
         return self.pushers[name]
-    def clothed(self, k): return fit.tree([o for o in self.meshes if o.name == "Body" or k["over"] and re.search(k["over"], o.name)], lambda c: True)
-    def chest(self, k): t = self.clothed(k); return [("chest", Vector(a), None if b is None else Vector(b), float(r)) for a, b, r in fit.fill(fit.seen(t), t, k["count"])]
+    def clothed(self, k, scale=1): return fit.tree([o for o in self.meshes if o.name == "Body" or k["over"] and re.search(k["over"], o.name)], lambda c: True, scale)
+    def chest(self, k): U = round(self.bones["head"][1].z / 1.335, 4); t = self.clothed(k, 1 / U); return [("chest", Vector(a) * U, None if b is None else Vector(b) * U, float(r) * U) for a, b, r in fit.fill(fit.seen(t), t, k["count"])]
     def arms(self, k):
         t = self.clothed(k); made = []
         for side in ("left", "right"):
