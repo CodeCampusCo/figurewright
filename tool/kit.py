@@ -137,7 +137,10 @@ class Model:
         """make(state) -> Piece. The neutral state gives the shape; every expression that changes it gives a shape key.
         closed: a solid; sheet: an open form with an inside, all wound one way; otherwise each face looks away from the head."""
         if getattr(make, "art", None) is not None and make.art.f: self.add(name + "_Art", make.art)
-        base = make({}) if callable(make) else make; p = self.world(base.p); mesh = bpy.data.meshes.new(name); faces = base.f
+        def whole(p, state=""):   # the exporter writes nan as 0, and a shape with one is lost
+            if not np.isfinite(p).all(): raise ValueError(f"{name} {state}: {(~np.isfinite(p).all(1)).sum()} of {len(p)} points have no place (nan): was a Surface read beside its outline?")
+            return p
+        base = make({}) if callable(make) else make; p = whole(self.world(base.p)); mesh = bpy.data.meshes.new(name); faces = base.f
         if not closed:   # face away from the head's axis
             q = np.array([p[[*f[:3], f[-1]]] for f in faces]); n = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]); o = q.mean(1) * [1, 1, 0]; o[:, 2] = 1e-4
             votes = (n * o).sum(1); votes = np.full(len(votes), votes.sum()) if sheet else votes; faces = [f if s >= 0 else f[::-1] for f, s in zip(faces, votes)]
@@ -148,7 +151,7 @@ class Model:
         o = bpy.data.objects.new(name, mesh); bpy.context.collection.objects.link(o)
         if callable(make):
             for k, state in self.expressions.items():
-                q = self.world(make(state).p)
+                q = whole(self.world(make(state).p), k)
                 if abs(q - p).max() > 1e-6:
                     if not o.data.shape_keys: o.shape_key_add(name="Basis")
                     o.shape_key_add(name=k).data.foreach_set("co", q.ravel())

@@ -1,5 +1,5 @@
 """Open edges and wrongly wound faces in the skin of a finished VRM file: python check/edges.py model.vrm ...
-Points are one when they lie together both at rest and in aa, so that shut lips are not taken for one edge. A bald head without a body has two open loops: the neck, and the lips (the hollow behind them is a part of its own); each ear laid on it has its own."""
+Points are one when they lie together both at rest and in aa, if the file has it, so that shut lips are not taken for one edge. A bald head without a body has two open loops: the neck, and the lips (the hollow behind them is a part of its own); each ear laid on it has its own."""
 import sys
 import numpy as np
 import look
@@ -10,7 +10,7 @@ def skin(v, names=("skin", "skin_fold")):
     for i, p in v.parts:
         if v.g["materials"][p["material"]]["name"] not in names: continue
         a = v.table(p["attributes"]["POSITION"])
-        b = a + sum(v.table(p["targets"][m["index"]]["POSITION"]) * m["weight"] for m in v.expressions["aa"]["morphTargetBinds"] if m["node"] == i)
+        b = a + sum(v.table(p["targets"][m["index"]]["POSITION"]) * m["weight"] for m in v.expressions.get("aa", {}).get("morphTargetBinds", []) if m["node"] == i)
         points.append(np.hstack([a, b])); faces.append(v.table(p["indices"])[:, 0].astype(int).reshape(-1, 3) + count); count += len(a)
     points = np.vstack(points)
     _, first, one = np.unique(np.round(points, 6), axis=0, return_index=True, return_inverse=True)

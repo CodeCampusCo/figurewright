@@ -2,12 +2,12 @@
 
     python check/mouth.py [out.png]
 
-Builds the head at two mesh steps and two reaches; prints FAULT and ends with 1 when the skin has an open edge other than the lips', a face wound against its neighbour, a face of the seam folded over in any shape, or two shapes with different points."""
+Builds the head at two mesh steps and two reaches, and one with a neck where the reach runs over the jaw's edge, which has to be refused; prints FAULT and ends with 1 when the skin has an open edge other than the lips', a face wound against its neighbour, a face of the seam folded over in any shape, or two shapes with different points."""
 import os, sys
 import numpy as np
 sys.path[0] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool")      # in place of this folder, which has a mouth.py too: this one
 import draw
-from field import nets
+from field import least, nets
 from kit import Piece
 from mouth import N, Slit, split
 from surface import Surface
@@ -38,10 +38,13 @@ def mouths():
     }
 
 
-def head(step, reach):
-    points, quads = nets(egg, CENTRE - SIZE - 6, CENTRE + SIZE + 6, step)
+def necked(x, y, z): return -least(-egg(x, y, z), -np.minimum(20 - np.hypot(x, z - 26), np.minimum(y - 90, 190 - y)), 4)      # the neck stands back, so that there is a jaw
+
+
+def head(step, reach, form=egg, behind=(-20, 16)):
+    points, quads = nets(form, CENTRE - SIZE - 6, CENTRE + SIZE + [6, 46, 6], step)
     face = Surface(points, split(quads), CENTRE)
-    return Slit(points, quads, face, mouths(), LIPS, reach, cheek=36, nose=(100, 6), behind=(-20, 16), jaw=((LIPS, 25), (0, 30), (150, 14)))
+    return Slit(points, quads, face, mouths(), LIPS, reach, cheek=36, nose=(100, 6), behind=behind, jaw=((LIPS, 25), (0, 30), (150, 14)))
 
 
 def faults(points, triangles, lips):
@@ -79,6 +82,12 @@ if __name__ == "__main__":
             wrong = {k: v for k, v in found.items() if v}
             bad |= bool(wrong)
             print("FAULT" if wrong else "OK", f"step {step:g}, reach {reach}: {len(points)} points", wrong or "")
+    try:
+        head(1.6, (27, 13, 22), necked, (10, 16))
+        print("OK with a neck")
+    except ValueError as e: bad = True; print("FAULT a sound reach is refused:", e)
+    try: head(1.6, (30, 13, 34), necked, (10, 16)); bad = True; print("FAULT a reach over the jaw's edge is taken")
+    except ValueError as e: print("OK refused:", e)
     print("shapes:", *m.shapes)
     print("parts:", *(p.m[0] for p in pieces(m.rest)))
     if len(sys.argv) > 1:

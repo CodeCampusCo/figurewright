@@ -18,6 +18,21 @@ def normals(points, triangles):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
+def folded(states, faces, wide):
+    """Which faces turn over when the skin is grown outwards by wide, as a player's outline is, in any of the states: they would show as dark flecks, so give them a skin without outline.
+    states: the points in each expression; faces: of three or four corners. The limit, a grown face keeping less than .15 of its size in its own direction, was chosen by eye on two heads."""
+    of = np.array([i for i, f in enumerate(faces) for _ in range(len(f) - 2)])
+    t = np.array([(f[0], f[k], f[k + 1]) for f in faces for k in range(1, len(f) - 1)])
+    across = lambda p: np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    bad = np.zeros(len(faces), bool)
+    for p in states:
+        n = normals(p, t)
+        if np.einsum("ij,ij->i", n, p - p.mean(0)).mean() < 0: n = -n      # faces wound the other way
+        a = across(p)
+        bad[of[(across(p + n * wide) * a).sum(1) < .15 * (a * a).sum(1)]] = True
+    return bad
+
+
 def axes(yaw, pitch=0):
     """The picture's right, down and towards the viewer, in the mesh's axes. Degrees."""
     a, b = np.radians([yaw, pitch])
@@ -99,6 +114,14 @@ def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=
         lit = (1 - s - r) * tone[t[:, 0]] + s * tone[t[:, 1]] + r * tone[t[:, 2]] > 0
         out[at] = colour[owner[at], np.where(lit, 0, 1)] * 255 + .5
     return out.reshape(size, fine, size, fine, 3).mean((1, 3)), best.reshape(w, w)
+
+
+def relief(near, span, colour=(226, 214, 204)):
+    """The same view in clay, shaded by its slope with light from the upper left: shows dents and flat places that two tones hide. near, span: from and for picture(); as many pixels as near has."""
+    near = np.where(near > NOTHING / 10, near, np.nan)
+    down, right = np.gradient(near, span / len(near))
+    lit = (.45 * right + .5 * down + .74) / np.sqrt(1 + right ** 2 + down ** 2) / .9995
+    return np.where(np.isnan(lit)[..., None], 255, np.clip(.25 + .75 * np.nan_to_num(lit), .1, 1)[..., None] * colour)
 
 
 def edges(near, span, centre_x, centre_y):

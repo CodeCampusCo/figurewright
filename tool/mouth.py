@@ -7,6 +7,7 @@ N = 120      # points round the lips: number 0 is the corner at x > 0, then alon
 ANGLE = np.arange(N) * 2 * np.pi / N
 RINGS = np.r_[0, .05, .11, .18, .26, .35, .45, .56, .68, .8, .9, 1.]      # the skin round the slit, from the lips to where it keeps still, in even steps: uneven ones fold it
 FADE = 1 - RINGS
+HIDDEN = 5      # how far behind what the front view shows the skin taken out may lie: on one head sound cuts had up to 1.5, cuts that ran over the jaw's edge 19 and more
 
 
 def ease(t):
@@ -87,6 +88,8 @@ class Slit:
             patch = within[reached[Q[within]].any(1)]
             if reached[Q[patch]].all(): break
             reached[Q[patch]] = True
+        out = V[np.unique(Q[patch])]
+        if np.nanmax(out[:, 2] - self.z(out[:, 0], out[:, 1])) > HIDDEN: raise ValueError("reach runs over the jaw's edge: skin that the front view does not show would be cut out; make it less wide or less far down")
         def rim(Q):
             """The edges with a face on one side only, each in the direction its face has it."""
             e = np.vstack([np.stack([Q[:, i], Q[:, (i + 1) % 4]], 1) for i in range(4)])
