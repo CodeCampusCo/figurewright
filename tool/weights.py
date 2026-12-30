@@ -3,12 +3,14 @@ import re
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 
 clamp = lambda x: max(0.0, min(1.0, x))
 smooth = lambda x: clamp(x) ** 2 * (3 - 2 * clamp(x))
 
-def field(S, bones, U, chains_of_skirt=None):
-    """S: parts.json. bones: name -> (parent, place). U: the figure's size beside the one that the lengths below were found on. Gives by_name(piece) -> weights of a point, and worn_weight."""
+def field(S, bones, U):
+    """S: parts.json. bones: name -> (parent, place). U: the figure's size beside the one that the lengths below were found on.
+    Gives own(piece) -> the weights at a place, for the pieces that need no entry in "moves"; trunk, the same for what bends with the trunk; skin(piece, body) -> the weights of each of its points."""
     neck_low, neck_high = bones["neck"][1].z, bones["head"][1].z
     def neck_weight(p):
         t = (p.z - neck_low) / (neck_high - neck_low)
@@ -36,17 +38,14 @@ def field(S, bones, U, chains_of_skirt=None):
         for q, k in ((Vector((abs(p.x), p.y, p.z)), l), (Vector((-abs(p.x) - 1e-6, p.y, p.z)), 1 - l)):
             for b, v in leg_weight(q).items(): w[b] = w.get(b, 0) + v * k * s
         return w
-    def worn_weight(o, body):   # cloth goes with the skin nearest to it, evened out where that jumps from trunk to arm
-        skin = BVHTree.FromPolygons([v.co[:] for v in body.data.vertices], [p.vertices[:] for p in body.data.polygons]); names = list(bones); W = np.zeros((len(o.data.vertices), len(names))); E = np.array([e.vertices[:] for e in o.data.edges])
+    def skin(o, body):   # goes with the skin nearest to it, evened out where that jumps from trunk to arm
+        near_, names = tree([body])[0], list(bones); W = np.zeros((len(o.data.vertices), len(names))); E = np.array([e.vertices[:] for e in o.data.edges])
         for v in o.data.vertices:
-            for b, w in whole_weight(skin.find_nearest(v.co)[0]).items(): W[v.index, names.index(b)] = w
+            for b, w in whole_weight(near_.find_nearest(v.co)[0]).items(): W[v.index, names.index(b)] = w
         many = np.bincount(E.ravel(), minlength=len(W))[:, None]
         for _ in range(4):
             near = np.zeros_like(W); np.add.at(near, E[:, 0], W[E[:, 1]]); np.add.at(near, E[:, 1], W[E[:, 0]]); W = W / 2 + near / many / 2
-        return lambda i: {b: w for b, w in zip(names, W[i].tolist()) if w > 0}
-    def skirt_weight(p):   # passes from hips to thighs exactly as the skin beneath it does
-        give = smooth((bones["leftUpperLeg"][1].z + .04 * U - p.z) / (.17 * U)); left = smooth(p.x / (.12 * U) + .5)
-        return {"hips": 1 - give, "leftUpperLeg": give * left, "rightUpperLeg": give * (1 - left)}
+        return [{b: w for b, w in zip(names, row) if w > 0} for row in W.tolist()]
     def digit_weight(names):
         line = [bones[n][1] for n in names]; ahead = (line[-1] - line[-2]).normalized()
         def f(p):
@@ -55,9 +54,23 @@ def field(S, bones, U, chains_of_skirt=None):
                 d = (line[i + 1] - line[i]).normalized() if i < 2 else ahead; s = smooth((p - line[i]).dot(d) / .012 + .5); w[names[i]] = left * s; left *= 1 - s
             w[bones[names[0]][0]] = left; return w
         return f
-    def by_name(name):
-        for pattern, names in S.get("digits", {}).items():
-            if re.search(pattern, name): return digit_weight(names)
-        for pattern, f in ((S.get("whole"), whole_weight), (S.get("wear"), whole_weight), (S.get("stiff"), trunk_weight), (S.get("skirt", {}).get("parts"), chains_of_skirt or skirt_weight), (S.get("legs"), leg_weight), (S.get("body"), body_weight)):
-            if pattern and re.search(pattern, name): return f
-    return by_name, worn_weight, neck_weight
+    def own(name):
+        if finger := re.match("Finger_([LR])_([A-Z][a-z]+)", name):
+            side, digit = {"L": "left", "R": "right"}[finger[1]], finger[2]; return digit_weight([side + digit + k for k in (("Metacarpal", "Proximal", "Distal") if digit == "Thumb" else ("Proximal", "Intermediate", "Distal"))])
+        return whole_weight if name == "Body" else neck_weight if name == "Neck" else body_weight if name.startswith("Hand_") else lambda p: {"head": 1.0}
+    return own, trunk_weight, skin
+
+def tree(pieces):
+    """The surface of some pieces, and for each of its faces the piece and the points it has there."""
+    P, F, of = [], [], []
+    for o in pieces: n = len(P); P += [v.co[:] for v in o.data.vertices]; F += [[i + n for i in p.vertices] for p in o.data.polygons]; of += [(o, p.vertices[:]) for p in o.data.polygons]
+    return BVHTree.FromPolygons(P, F), of
+def like(o, pieces, have):
+    """The weights of the nearest place on those pieces. have: piece -> the weights of each of its points."""
+    near, of = tree(pieces); out = []
+    for v in o.data.vertices:
+        at, _, i, _ = near.find_nearest(v.co); q, corners = of[i]; w = {}
+        for c, s in zip(corners, poly_3d_calc([q.data.vertices[c].co for c in corners], at)):
+            for b, x in have[q.name][c].items(): w[b] = w.get(b, 0) + s * x
+        out.append(w)
+    return out

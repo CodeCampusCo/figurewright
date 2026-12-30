@@ -13,4 +13,4 @@ while read -r W; do for p in $W; do case " $P " in *" $p "*) one "$p" & ;; esac;
 for p in $L; do case " $P " in *" $p "*) grep -hE "^(INSIDE|DRAPE)" "out/$p.log" ;; esac; done
 case " $P " in *" hair "*) one hair ;; esac
 for p in $P; do [ -s "out/$p.glb" ] || exit 1; done
-rm -f "out/$N.vrm"; $B --python "$T/assemble.py" -- "$PWD/parts.json" "$PWD/out/$N.vrm" > out/assemble.log 2>&1; grep -A12 -E "Traceback|Error|REPORT|LACKING|^FIT |^COVERED" out/assemble.log; [ -s "out/$N.vrm" ]
+rm -f "out/$N.vrm"; $B --python "$T/assemble.py" -- "$PWD/parts.json" "$PWD/out/$N.vrm" > out/assemble.log 2>&1; grep -A12 -E "Traceback|Error" out/assemble.log; grep -E "^(REPORT|LACKING|FIT |MOVES|TERMS)" out/assemble.log; [ -s "out/$N.vrm" ] && python3 -I "$T/../check/file.py" "out/$N.vrm"

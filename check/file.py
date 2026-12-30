@@ -67,6 +67,8 @@ if not V: fault("no VRMC_vrm part")
 need("VRMC_vrm", V, "specVersion", "meta", "humanoid"); M = V.get("meta", {}); need("meta", M, "name", "authors", "licenseUrl"); index("meta.thumbnailImage", M.get("thumbnailImage"), g.get("images", []), "images")
 if any(not isinstance(a, str) or not a.strip() for a in M.get("authors") or []): fault("meta.authors holds an empty name")
 CHOICE = {"avatarPermission": ("onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"), "commercialUsage": ("personalNonProfit", "personalProfit", "corporation"), "creditNotation": ("required", "unnecessary"), "modification": ("prohibited", "allowModification", "allowModificationRedistribution")}
+CHOICE.update((k, (False, True)) for k in ("allowRedistribution", "allowExcessivelyViolentUsage", "allowExcessivelySexualUsage", "allowPoliticalOrReligiousUsage", "allowAntisocialOrHateUsage"))
+for k in M.keys() - CHOICE.keys() - {"name", "version", "authors", "copyrightInformation", "contactInformation", "references", "thirdPartyLicenses", "thumbnailImage", "licenseUrl", "otherLicenseUrl", "extensions", "extras"}: fault("meta has no field", k)
 for k, may in CHOICE.items():
     if k in M and M[k] not in may: fault(f"meta.{k} is {M[k]!r}, not one of", *may)
 H = {k: v.get("node") for k, v in V.get("humanoid", {}).get("humanBones", {}).items()}; both = lambda *n: [s + x for s in ("left", "right") for x in n]

@@ -6,7 +6,7 @@ def at(i):
     p = [0, 0, 0]
     while i is not None: p = [a + c for a, c in zip(p, N[i].get('translation', [0, 0, 0]))]; i = up.get(i)
     return p
-S = g['extensions']['VRMC_springBone']; C = S['colliders']; gaps = []
+S = g['extensions'].get('VRMC_springBone') or sys.exit('No springs.'); C = S['colliders']; gaps = []
 print('turned nodes', len(turned))
 for s in S['springs']:
     J = s['joints']; P = [at(j['node']) for j in J]; gaps += [math.dist(a, c) for a, c in zip(P, P[1:])]

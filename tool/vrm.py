@@ -1,8 +1,18 @@
 """The VRM part of the file: bones, expressions, toon materials and springs, written into the .glb that Blender made."""
-import bpy, json, re, struct
+import bpy, json, re, struct, sys
 from mathutils import Vector
 
 PRESET = "happy angry sad relaxed surprised aa ih ou ee oh blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight neutral".split()   # the names VRM knows; any other is the character's own
+NO = (False, True); TERMS = {"avatarPermission": ("onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"), "commercialUsage": ("personalNonProfit", "personalProfit", "corporation"), "creditNotation": ("required", "unnecessary"), "modification": ("prohibited", "allowModification", "allowModificationRedistribution"),
+    "allowRedistribution": NO, "allowExcessivelyViolentUsage": NO, "allowExcessivelySexualUsage": NO, "allowPoliticalOrReligiousUsage": NO, "allowAntisocialOrHateUsage": NO}   # the first of each is VRM's default
+SAID = ("copyrightInformation", "contactInformation", "references", "thirdPartyLicenses", "otherLicenseUrl")   # terms in the owner's own words
+def terms(S):
+    """Whose character it is and what others may do with it."""
+    own = S.get("terms", {}); who = S.get("authors")
+    if not isinstance(who, list) or not who or not all(isinstance(a, str) and a.strip() for a in who): sys.exit('TERMS "authors" in parts.json needs a name: whose character is it?')
+    for k, v in own.items():
+        if k not in SAID and v not in TERMS.get(k, ()): sys.exit(f"TERMS {k}: {json.dumps(v)} is not possible; " + (f"give one of {json.dumps(TERMS[k])}" if k in TERMS else f"the terms are {', '.join([*TERMS, *SAID])}"))
+    return {"authors": who, "licenseUrl": "https://vrm.dev/licenses/1.0/", **{k: v[0] for k, v in TERMS.items()}, **own}
 def read_glb(path):
     d = open(path, "rb").read(); n = struct.unpack("<I", d[12:16])[0]
     return json.loads(d[20:20 + n]), d[20 + n + 8:]
@@ -28,7 +38,7 @@ def write(made, out, S, bones, humanoid, extras, shapes, hanging):
         m["extensions"] = {"VRMC_materials_mtoon": toon}; m.pop("extras", None)
     colliders = [{"node": node[b], "shape": {"capsule": {"offset": gl(Vector(a) - bones[b][1]), "tail": gl(Vector(t) - bones[b][1]), "radius": r}} if t else {"sphere": {"offset": gl(Vector(a) - bones[b][1]), "radius": r}}} for b, a, t, r in table]
     swinging = [{"name": c, **({"center": node[centre]} if centre else {}), "colliderGroups": [k], "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, k, joints in springs]
-    g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_vrm", "VRMC_springBone", "VRMC_materials_mtoon"})
+    g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_vrm", "VRMC_materials_mtoon"} | ({"VRMC_springBone"} if springs else set()))
     LOOKS = ("lookLeft", "lookRight", "lookUp", "lookDown"); gaze = {}
     if all(n in expressions for n in LOOKS):   # the eyes can turn: tell a player from where they look and at how many degrees they have gone all the way
         whites = [o.matrix_world @ o.data.vertices[i].co for o in [bpy.data.objects["Face"]] for f in o.data.polygons if o.material_slots[f.material_index].name.startswith("eye_white") for i in f.vertices]; side, up, down = S.get("gaze", [40, 30, 30]); far = lambda d: {"inputMaxValue": d, "outputScale": 1.0}
@@ -36,9 +46,9 @@ def write(made, out, S, bones, humanoid, extras, shapes, hanging):
         for n in S.get("shut", ["blink"]): expressions[n].update({"overrideLookAt": "blend"} if n == "blink" else {"overrideLookAt": "blend", "overrideBlink": "blend"})   # closed eyes neither turn nor close again
     if lacking := [n for n in PRESET[:11] if n not in expressions]: print("LACKING expressions that every player asks for:", *lacking)
     g.setdefault("extensions", {}).update({
-        "VRMC_vrm": {"specVersion": "1.0", **gaze, "meta": {"name": S["name"], "authors": S["authors"], "licenseUrl": "https://vrm.dev/licenses/1.0/", "avatarPermission": "everyone"},
-                     "humanoid": {"humanBones": {b: {"node": node[b]} for b in humanoid}}, "expressions": {"preset": {e: x for e, x in expressions.items() if e in PRESET}, **({"custom": own} if (own := {e: x for e, x in expressions.items() if e not in PRESET}) else {})}},
-        "VRMC_springBone": {"specVersion": "1.0", "colliders": colliders, "colliderGroups": [{"name": n, "colliders": list(c)} for n, c in groups], "springs": swinging}})
+        "VRMC_vrm": {"specVersion": "1.0", **gaze, "meta": {"name": S["name"], **terms(S)},
+                     "humanoid": {"humanBones": {b: {"node": node[b]} for b in humanoid}}, "expressions": {"preset": {e: x for e, x in expressions.items() if e in PRESET}, **({"custom": own} if (own := {e: x for e, x in expressions.items() if e not in PRESET}) else {})}}})
+    if springs: g["extensions"]["VRMC_springBone"] = {"specVersion": "1.0", "colliders": colliders, "colliderGroups": [{"name": n, "colliders": list(c)} for n, c in groups], "springs": swinging}
     j = json.dumps(g, ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
     size = 12 + 8 + len(j) + 8 + len(rest)
     open(out, "wb").write(struct.pack("<III", 0x46546C67, 2, size) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(rest), 0x004E4942) + rest)

@@ -61,6 +61,7 @@ Each step gives the next one something real to rest on.
 
 **Weights**
 - Parts carry none. One field over space gives them, so layers lying on each other move alike.
+- Say of every piece how it moves, never what it is: with the skin, with the trunk, rigid on a bone, or like the piece it lies on (`moves` in `parts.json`). What lies on something, a fold, a button, a shine, is `like` that.
 
 **What swings**
 - Give a hanging thing the parent that pushes it: the front and sides of a skirt or coat are carried by the thighs, the back by the hips. Colliders alone let legs through between chains.

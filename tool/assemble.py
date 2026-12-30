@@ -1,10 +1,10 @@
 """Parts of a character -> VRM 1.0. blender -b --factory-startup --python assemble.py -- parts.json out.vrm"""
 import bpy, json, os, re, sys, tempfile
 from mathutils import Vector
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, sheet, vrm, weights
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, moves, sheet, vrm, weights
 
 spec_path, out = sys.argv[sys.argv.index("--") + 1:]
-S = json.load(open(spec_path)); here = os.path.dirname(os.path.abspath(spec_path))
+S = json.load(open(spec_path)); here = os.path.dirname(os.path.abspath(spec_path)); print("TERMS", json.dumps(vrm.terms(S), ensure_ascii=False))
 file_ = os.path.join(here, "out/hands.json"); fingers = json.load(open(file_)) if os.path.exists(file_) else {}   # where the hands put the finger joints
 
 sources = [os.path.join(here, p) for p in ([S["source"]] if isinstance(S["source"], str) else S["source"])]   # one file for each part
@@ -20,12 +20,12 @@ for o in meshes:   # bake the places in: weights and chains are worked out in th
     m = o.matrix_world.copy(); o.parent = None; o.matrix_world.identity(); o.data.transform(m)
 
 # --- where the bones go
-bones = {k: (p, Vector(v)) for k, (p, v) in (S.get("bones") or {**sheet.bones(sheet.measure(here)), **fingers}).items()}
+placed = {k: (p, (x, -z, y)) for k, (p, (x, y, z)) in S["bones"].items()} if "bones" in S else {**sheet.bones(sheet.measure(here)), **fingers}   # parts.json has y up and z forward, Blender z up and y back
+bones = {k: (p, Vector(v)) for k, (p, v) in placed.items()}
 for k, (p, v) in list(bones.items()):
     if k.startswith("left"): bones["right" + k[4:]] = (p.replace("left", "right"), Vector((-v.x, v.y, v.z)))
 humanoid = list(bones); U = round(bones["head"][1].z / 1.335, 4)   # the lengths below were found on a figure whose head joint is that high
-*swings, hung, skirt = chains.hang(S, here, meshes, bones)
-by_name, worn_weight, neck_weight = weights.field(S, bones, U, skirt)
+*swings, hung = chains.hang(S, here, meshes, bones)
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature")); bpy.context.collection.objects.link(arm)
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="EDIT")
@@ -34,18 +34,24 @@ for k, (p, v) in bones.items():
 for k, (p, v) in bones.items():
     if p: arm.data.edit_bones[k].parent = arm.data.edit_bones[p]
 bpy.ops.object.mode_set(mode="OBJECT")
-for o in meshes:   # where cloth covers the skin, the skin draws back a little, so that it cannot show in a bend
-    if S.get("whole") and re.search(S["whole"], o.name):
-        outward = [v.normal.copy() for v in o.data.vertices]
-        for v, d in zip(o.data.vertices, outward): v.co -= d * .004 * U * weights.smooth((v.co.z - .56 * U) / (.08 * U)) * (1 - weights.smooth((v.co.z - 1.235 * U) / (.02 * U)) * (abs(v.co.x) < .09 * U))
-skin_ = next((o for o in meshes if S.get("whole") and re.search(S["whole"], o.name)), None)
+body = bpy.data.objects.get("Body"); face = lambda o: re.search(S["face"], o.name)
+if body:   # where cloth covers the skin, the skin draws back a little, so that it cannot show in a bend
+    outward = [v.normal.copy() for v in body.data.vertices]
+    for v, d in zip(body.data.vertices, outward): v.co -= d * .004 * U * weights.smooth((v.co.z - .56 * U) / (.08 * U)) * (1 - weights.smooth((v.co.z - 1.235 * U) / (.02 * U)) * (abs(v.co.x) < .09 * U))
+moves.fail([f'{o.name} has shapes, but "face" does not name it: they would be lost' for o in meshes if o.data.shape_keys and not face(o)])
+own, trunk, skin = weights.field(S, bones, U); have = {}; need = []
 for o in meshes:
-    f = hung.get(o.name) or by_name(o.name) or (neck_weight if o.name == "Neck" else (lambda p: {"head": 1.0}) if re.search(S["face"] + "|^Hair|^ArtHair", o.name) else (lambda p: {"chest": 1.0}))
-    worn = worn_weight(o, skin_) if skin_ and S.get("wear") and re.search(S["wear"], o.name) else None
+    if o.name in hung or face(o) or re.search(moves.OWN, o.name): f = hung.get(o.name) or own(o.name); have[o.name] = [f(v.co) for v in o.data.vertices]
+    else: need.append(o.name)
+for name, entry, near in moves.sort(S, need, list(have), humanoid):
+    o = bpy.data.objects[name]; how = entry.get("with")
+    if how == "skin" and not body: moves.fail([f"{name} moves with the skin, and there is no Body"])
+    have[name] = skin(o, body) if how == "skin" else weights.like(o, [bpy.data.objects[n] for n in near], have) if near else [trunk(v.co) if how == "trunk" else {how: 1.0} for v in o.data.vertices]
+for o in meshes:
     o.vertex_groups.clear(); groups = {}
-    for v in o.data.vertices:
-        for b, w in (worn(v.index) if worn else f(v.co)).items():
-            if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([v.index], w, "REPLACE")
+    for i, row in enumerate(have[o.name]):
+        for b, w in row.items():
+            if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([i], w, "REPLACE")
 
 # --- fewer meshes: the face with its shapes, the hair, the clothes. Only the shapes that an expression uses are kept.
 shapes = S.get("expressions") or {k.name: k.name for o in meshes if o.data.shape_keys for k in o.data.shape_keys.key_blocks[1:]}   # by default every shape the face has
@@ -62,7 +68,7 @@ def join(name, group):
     o = bpy.context.view_layer.objects.active; o.name = o.data.name = name; o.parent = arm
     o.modifiers.new("Armature", "ARMATURE").object = arm; return o
 is_hair = lambda o: re.search("^Hair|^ArtHair", o.name)
-joined = {"Face": [o for o in meshes if re.search(S["face"], o.name)]}
+joined = {"Face": [o for o in meshes if face(o)]}
 joined["Hair"] = [o for o in meshes if is_hair(o)]
 joined["Clothes"] = [o for o in meshes if o not in joined["Face"] and not is_hair(o)]
 for name, group in joined.items():

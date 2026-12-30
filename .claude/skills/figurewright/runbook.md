@@ -14,6 +14,7 @@ Talk in the person's own language, a few questions at a time, and offer a sugges
 - **Clothes**: each layer from the inside out with its colours, shoes, things worn. Say so before it is drawn when the runbook lists something as not made yet.
 - **Expressions**: how this one smiles, laughs, is angry; any of their own.
 - **Style**: line width, shading, how realistic; pictures they like.
+- **Whose it is**: the name to write into the file as its author, and what others may do with the character. Where they say nothing, only the author may use it, for nothing commercial, without changing it or passing it on.
 
 Then write the description in one short paragraph and ask whether it is right. Change it until they agree; it goes word for word into every prompt below. Once the folder exists, keep it there as `about.md`.
 
@@ -28,7 +29,7 @@ When all sheets are approved, go on below.
 
 ## A new character
 
-1. `python3 tool/new.py <name> <height> drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
+1. `python3 tool/new.py <name> <height> "<author>" drawing.png ...` makes `characters/<name>/` with the drawings in `sheets/`, a starter `parts.json` and an empty `sheet.json`. It moves the files; give it a copy if the original must stay.
 2. Fill `sheet.json`. Each view has its `image`, the `box` round the figure and `points`, all in pixels of the image from the top left. The points, by the names in `tool/sheet.py`:
    - `FRONT` (all needed) and `SIDE` (each one marked adds depth or a check): `top` of the hair, `chin` (guess it under a beard), `neck` where it leaves the shoulders, `shoulder`, `elbow`, `wrist`, `fingertips`, `waist` at the narrowest place or just over the hip bones, `hip` the joint, a little above the crotch and halfway out to the side, `knee`, `ankle`, `floor` under the soles, `middle`. Joints go in the middle of the limb, on the character's left (the picture's right in the front view); under clothes, guess from the bends and the lengths.
    - `FRONT_EDGE` and `SIDE_EDGE` give thickness, and without them the dummy has a slim grown-up's. Mark the outline as drawn, then say in `"worn"` how much clothing lies over each edge (`{"waist edge": .022, "thigh edge": .008}`, metres: about 8 to 12 mm for one garment, 20 or more for armour over a shirt); it is taken off, for a body as wide as its clothes leaves them no room and no shape. Where the outermost garment is narrowest, usually the waist, the body must still fit inside it. `head edge` is the skull with hair, without ears. The side view says which way it `faces`. More views (`back`, `head front`) may be added without points, so that the person can mark spots on them.
@@ -115,9 +116,9 @@ One script for each layer in the character's folder: `upper.py`, `lower.py`, `sh
 2. **Pin** what holds the garment (waist, neck, cuffs), and also a hem shorter than about 10 cm: falling only crumples it, or it catches on the garment below.
 3. **Tuck** one garment into another by size: trousers narrow above the boot's top and run on inside it. Do not drop cloth on cloth.
 4. **Stiff things** (armour, belts, boots) are solids from rows of sizes and do not fall. Straps follow rays shot from inside at whatever lies outermost. Shine and shade are flat patches 1 mm above, in materials named `_gloss`, `_inner`, `line_`.
-5. `parts.json`: `"after": [["upper", "lower"], ["outer"]]` are the waves in which parts that rest on others are built; `"wear"` (cloth and boots) moves like the skin nearest to it, `"stiff"` like the trunk without the arms. `"trunk": "even"` spreads a bend over the whole belly: needed for a stout body or armour, where a short bend shows as a line and lets the shirt through.
+5. `parts.json`: `"after": [["upper", "lower"], ["outer"]]` are the waves in which parts that rest on others are built; how each piece moves is said in `"moves"` (below). `"trunk": "even"` spreads a bend over the whole belly: needed for a stout body or armour, where a short bend shows as a line and lets the shirt through.
 6. `bash check/through.sh <character>` finds skin that shows where clothes cover it at rest, in every motion and from 16 sides, and pictures the worst in red. Skin seen inside a cuff or a collar is as it should be; anything else is a fault. Then look at bend, twist, swing, arms up and sit yourself: the check does not see one garment coming through another.
-7. A dark slit in front of a raised arm is the shirt's fold turned inside out, not a tight shirt. Widen the passage from trunk to arm: `"armpit": [half width sideways, how far below the joint it starts, over what height]` in `parts.json`, as lengths on a figure whose head joint is 1.335 m high (default .035, .11, .05; .12, .22, .2 for a stout body with short arms). Letting the cloth out does not help. Between the legs it is `"crotch"`, the width over which one leg passes into the other (default .03; .10 for the same stout body).
+7. A dark slit in front of a raised arm is the shirt's fold turned inside out, not a tight shirt. Widen the passage from trunk to arm: `"armpit": [half width sideways, how far below the joint it starts, over what height]` in `parts.json`, as lengths on a figure whose head joint is 1.335 m high (default .035, .11, .05; .07, .15, .11 for a slim body in a blouse; .12, .22, .2 for a stout one with short arms). Letting the cloth out does not help. Between the legs it is `"crotch"`, the width over which one leg passes into the other (default .03; .10 for the same stout body).
 8. A waistband must reach well above the hem that hides it, or a bend shows the body between them.
 
 9. **Folds**: the falling gives only soft ones. Those the drawing shows (armpit, elbow, crotch, above and round the boots) are strokes: `creases()` lays them on the finished garment at places read off the drawing, a dark line about 4 mm wide with a broader stroke in the shade colour beneath. For an arm drawn hanging, count along and across the arm from its joints. A soft light, as on metal, is a patch a millimetre above the surface run through `soften()`; stacked patches of rising brightness show as rings. A strap or edge the drawing shows from the front and from the back has to come round far enough to be seen in both.
@@ -132,11 +133,35 @@ Keys of a size curve must rise; a falling height list gives giant shapes.
 - `EVEN = 25` rounds of evening out; seams, pins and edges are held.
 - Read its log: `INSIDE ... at rest 0` and `arms out 0` are required.
 
+## How each piece moves: `moves` in `parts.json`
+
+An ordered list. The first entry whose `parts`, a pattern searched in the piece's name, fits a piece counts, so put the special before the general. A piece that no entry fits fails the build. `Body`, `Neck`, `Hand_*`, `Finger_*` and the pieces that `face` names need none.
+
+    "moves": [
+     {"parts": "^UpperCrease", "like": "^UpperShirt"},
+     {"parts": "^(Upper|Lower|Shoe)", "with": "skin"},
+     {"parts": "^Outer", "with": "trunk"},
+     {"parts": "^Hair", "with": "head"}
+    ]
+
+| Key | The piece | For |
+|---|---|---|
+| `"with": "skin"` | moves like the skin nearest to it | shirts, trousers, boots |
+| `"with": "trunk"` | bends with the trunk, without arms and legs | a breastplate, a belt |
+| `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` |
+| `"like": "<pattern>"` | takes the weights of the nearest surface among the pieces it names | folds, lines, shine, buttons: they stay on what they lie on. It may name a piece that is itself `like` another; a loop fails |
+
+The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
+
+What hangs still has keys of its own (`skirt`, `ring`, `guides`, below); these come before `moves`.
+
 ## `parts.json`
 
+- `authors`: one name or more; the build fails without. `terms`: what others may do, by VRM's names (`avatarPermission`, `commercialUsage`, `creditNotation`, `modification`, `allowRedistribution` and the rest: a wrong one prints the list). What is left out gets VRM's default, the strictest; the build prints them all.
+- Places (`bones`) are metres as everywhere else: x to its left, y up, z forward. What scripts write into `out/` (`hair.json`, `hands.json`) has Blender's axes instead: y to its back, z up.
 - `guides` (locks): `joints` 4, `pull` .26, `drag` .6, `hit` [.003, .011], `colliders` 48 fitted, mirrored after.
 - `ring` (hair mass): chains round the head, with a gap at the face.
-- `skirt`: `centre` hips (it swings relative to them), `chains` 28, `joints` 4, `pull` .2, `drag` .6, `gravity` .5 (share of the pull), `hit` [.006, .035], `from` = the hip joint's height or a little above, `follow` -.2 (chains whose direction has a cosine above this hang from the thigh on their side; 1 is straight ahead, -1 behind). Leave `chains` out and the skirt only follows the thighs.
+- `skirt`: `centre` hips (it swings relative to them), `chains` 28, `joints` 4, `pull` .2, `drag` .6, `gravity` .5 (share of the pull), `hit` [.006, .035], `from` = the hip joint's height or a little above, `follow` -.2 (chains whose direction has a cosine above this hang from the thigh on their side; 1 is straight ahead, -1 behind). A skirt without chains is `with: skin`.
 - `layers`: what the preview shows and hides together, by material name; the first that fits counts. Keep the names general (Upper wear, Lower wear), so that they hold for trousers and armour too.
 - `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
@@ -155,7 +180,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Like the drawings? | `check/like.sh <character>`, against `limits.json`; expressions: `check/drawn.sh <character>` |
 | How does it look? | `check/sheet.sh <character> round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
 | Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh <character> [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
-| Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines |
+| Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
 | Is it like the drawing, dressed? | `bash check/beside.sh <character>` |

@@ -74,7 +74,7 @@ def hang(S, here, meshes, bones):
         for o in back: weights[o.name] = ring_weight
     fitted = []
     if guides:   # what the clothes and the skin fill, on the chest and on the upper arms
-        skin = [o for o in meshes if re.search(S["whole"], o.name)]; worn = skin + [o for o in meshes if re.search(S["guides"]["cloth"], o.name)]
+        skin = [o for o in meshes if o.name == "Body"]; worn = skin + [o for o in meshes if re.search(S["guides"]["cloth"], o.name)]
         all_ = fit.tree(worn, lambda c: True); fitted = [("chest", Vector(a), None if b is None else Vector(b), float(r)) for a, b, r in fit.fill(fit.seen(all_), all_, S["guides"]["colliders"])]
         for side in ("left", "right"):
             a, b = bones[side + "UpperArm"][1], bones[side + "LowerArm"][1]; a = a.lerp(b, .12); far = [all_.ray_cast(a.lerp(b, k) + d * .3, -d) for k in (.1, .3, .5, .7, .9) for d in (Vector((0, -1, 0)), Vector((0, 0, 1)), Vector((0, 1, 0)))]
@@ -101,8 +101,9 @@ def hang(S, here, meshes, bones):
                 else:
                     for j, q in ((i, 1 - t), ((i + 1) % hung, t)): w[f"skirt{j}_{k}"] = w.get(f"skirt{j}_{k}", 0) + s * q
             return w
+        weights.update((o.name, skirt_chain_weight) for o in meshes if re.search(K["parts"], o.name))
         # each thigh and calf as short capsules as thick as the skin there
-        skin_ = [v.co for o in meshes if re.search(S["whole"], o.name) for v in o.data.vertices]
+        skin_ = [v.co for o in meshes if o.name == "Body" for v in o.data.vertices]
         for side, sx in (("left", 1), ("right", -1)):
             for bone, end in (("UpperLeg", "LowerLeg"), ("LowerLeg", "Foot")):
                 a, b = bones[side + bone][1], bones[side + end][1]
@@ -121,4 +122,4 @@ def hang(S, here, meshes, bones):
     loose = lambda c: {"hitRadius": 0.008, "stiffness": 1.1 if c == "loop" else 0.7, "gravityPower": 0 if c == "loop" else 0.12, "gravityDir": [0, -1, 0], "dragForce": 0.45}
     springs = [(c, centre(c), group(c), [(b, {**loose(c), **({"hitRadius": hit[b], **swing(b, names)} if tuned else {})}) for b in names]) for c, names in chains.items()]
     groups = [("body", range(plain)), ("clothed", [0, 1, *range(plain, worn_)]), ("legs", range(worn_, len(table)))]
-    return springs, table, groups, weights, skirt_chain_weight if hung else None
+    return springs, table, groups, weights
