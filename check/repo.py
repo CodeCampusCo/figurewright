@@ -2,7 +2,7 @@
 
     python3 check/repo.py
 
-An OK or FAULT line for each question; ends with 1 when one is a FAULT. GitHub runs the same for every pull request (.github/workflows/check.yml)."""
+An OK or FAULT line for each question; ends with 1 when one is a FAULT. A question that found nothing to look at is one too. GitHub runs the same for every pull request (.github/workflows/check.yml)."""
 import json, os, re, shutil, subprocess, sys, tempfile
 import numpy as np
 sys.dont_write_bytecode = True
@@ -17,39 +17,55 @@ of = lambda *ends: [f for f in FILES if f.endswith(ends)]
 text = lambda f: open(f, encoding="utf-8").read()
 angle = lambda m: np.degrees(np.arccos(np.clip((np.trace(m) - 1) / 2, -1, 1)))
 
+# Each question yields its faults, and SEEN for everything it looked at.
+SEEN = None
+
 
 def syntax():
     for f in of(".py"):
+        yield SEEN
         try: compile(text(f), f, "exec")
         except SyntaxError as e: yield f"{f}: {e}"
     for ends, how in ((".sh", ("bash", "-n")), (".js", ("node", "--input-type=module", "--check", "-"))):      # given a module's name, node --check lets faults through
         for f in of(ends):
+            yield SEEN
             if (r := run(*how, input=text(f))).returncode: yield f"{f}: {r.stderr.strip()[:300]}"
 
 
 def data():
     for f in of(".json"):
+        yield SEEN
         try: json.loads(text(f))
         except ValueError as e: yield f"{f}: {e}"
-    for m in json.loads(text("motions/motions.json")):
+    if not (motions := json.loads(text("motions/motions.json"))): yield "motions.json names no motion"
+    for m in motions:
         for part in m["files"]:
             if f"motions/{part['file']}.vrma" not in FILES: yield f"{m['id']}: no file {part['file']}.vrma"
 
 
 def mouth():
+    yield SEEN
     if (r := run(sys.executable, "check/mouth.py")).returncode: yield (r.stdout + r.stderr).strip()[-300:]
 
 
 def motions():
     """A joined motion has to stand as its files do on their own, and a file as its keys say."""
-    def apart(a, b): return max(angle(a[0][bone].T @ b[0][bone]) for bone in a[0])
+    def apart(a, b):      # degrees, and hundredths of the hips' height
+        if (a[1] is None) != (b[1] is None) or a[0].keys() != b[0].keys(): return np.inf
+        return max([angle(a[0][bone].T @ b[0][bone]) for bone in a[0]] + ([] if a[1] is None else [100 * np.linalg.norm(a[1] - b[1])]))
     for id, m in pose.motions().items():
         start, parts = 0, pose.clips(id)
         for n, (clip, long) in enumerate(parts):
             for (node, path), (times, values) in clip.keys.items():
-                if path != "rotation": continue
-                a, b = (clip.pose(times[k])[0][clip.bones[node]] for k in (0, len(times) // 2))
-                if abs(angle(a.T @ b) - angle(pose.matrix(values[0]).T @ pose.matrix(values[len(times) // 2]))) > .1: yield f"{id}, file {n + 1}: {clip.bones[node]} does not turn as its keys say"
+                yield SEEN
+                half, bone, rest = len(times) // 2, clip.bones[node], clip.rest[node]
+                a, b = clip.pose(times[0]), clip.pose(times[half])
+                if path == "rotation":
+                    r = pose.turn(rest)
+                    if angle((a[0][bone].T @ b[0][bone]).T @ r @ pose.matrix(values[0]).T @ pose.matrix(values[half]) @ r.T) > .1: yield f"{id}, file {n + 1}: {bone} does not turn as its keys say"
+                elif bone == "hips":
+                    above = clip.rest[clip.above[node]][:3, :3] if node in clip.above else np.eye(3)
+                    if b[1] is None or np.linalg.norm(b[1] - a[1] - above @ (values[half] - values[0]) / rest[1, 3]) > .001: yield f"{id}, file {n + 1}: the hips do not move as their keys say"
             for t in (.01, long / 2, long - .01):
                 if apart(pose.moment(id, start + t), clip.pose(min(t, clip.duration))) > .1: yield f"{id}: at {start + t:.2f} s it does not stand as file {n + 1} does at {t:.2f} s"
             start += long
@@ -60,11 +76,15 @@ def motions():
 
 def bends():
     """Seen from the bone above, in the T-pose: an elbow takes the forearm forwards and never up or down, a knee takes the shin backwards and never sideways."""
-    for id in stances.poses():
+    for id, p in stances.poses().items():
         for share in (.25, .5, .75, 1):
             turns = stances.stance(id, share)
             for bone, along, never, way in (("leftLowerArm", [1, 0, 0], 1, 1), ("rightLowerArm", [-1, 0, 0], 1, 1), ("leftLowerLeg", [0, -1, 0], 0, -1), ("rightLowerLeg", [0, -1, 0], 0, -1)):
-                if bone not in turns: continue
+                if bone not in {**stances.poses()["stand"]["turns"], **p["turns"]}: continue
+                yield SEEN
+                if bone not in turns:
+                    yield f"{id} at {share}: {bone} is not turned"
+                    continue
                 now = turns[bone] @ along
                 if abs(now[never]) > .01: yield f"{id} at {share}: {bone} bends {np.degrees(np.arcsin(abs(now[never]))):.0f} degrees sideways"
                 if now[2] * way < -.01: yield f"{id} at {share}: {bone} bends the wrong way"
@@ -76,7 +96,7 @@ def tries():
         for f in ("check/mends.py", "motions/poses.json"):
             os.makedirs(os.path.join(home, os.path.dirname(f)), exist_ok=True)
             shutil.copy(f, os.path.join(home, f))
-        def allowed(name, faults, end="kept"):
+        def allowed(name, faults, end="kept"):      # how many of these tries, one after another
             os.makedirs(os.path.join(home, "characters", name))
             call = lambda *a: run(sys.executable, os.path.join(home, "check/mends.py"), name, *a).returncode == 0
             return sum(call("try", *fault, "cause", "change", "expected") and call(end, "seen") for fault in faults)
@@ -85,7 +105,9 @@ def tries():
                 ("another place", mends.OTHERS, allowed("b", [("body", "wrist", "crease")] * 9)),
                 ("a part", mends.PART, allowed("c", [("body", "knee", str(n)) for n in range(12)])),
                 ("two undone in a row", 2, allowed("d", [("body", "knee", "thin")] * 9, "undone")),
+                ("a try with spaces round its names", 1, allowed("f", [("body ", " wrist", "crease ")])),
                 ("spaces round names", mends.OTHERS, allowed("e", [("body", "wrist", "crease"), ("body ", "wrist", "crease ")] * 3))):
+            yield SEEN
             if got != want: yield f"{name}: {got} tries, not {want}"
     if (mends.TRIES, mends.OTHERS, mends.PART) != (4, 2, 8): yield "the limits are not 4, 2 and 8"
 
@@ -95,6 +117,7 @@ def texts():
     for f in of(".md"):
         for link in re.findall(r"\]\(([^)\s]+)\)", text(f)):
             if re.match(r"\w+:", link): continue
+            yield SEEN
             path, _, part = link.partition("#")
             to = os.path.normpath(os.path.join(os.path.dirname(f), path)) if path else f
             if not os.path.exists(to): yield f"{f}: {link} leads nowhere"
@@ -109,7 +132,13 @@ def texts():
 if __name__ == "__main__":
     bad = 0
     for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
-        faults = list(check())
+        seen, faults = 0, []
+        try:
+            for found in check():
+                if found is SEEN: seen += 1
+                else: faults.append(found)
+        except Exception as e: faults.append(f"{type(e).__name__}: {e}")      # the next question is asked all the same
+        if not seen: faults.append("found nothing to look at")
         bad += bool(faults)
         print("FAULT" if faults else "OK", question, *faults, sep="\n  " if faults else " ")
     sys.exit(bad > 0)
