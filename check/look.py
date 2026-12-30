@@ -6,7 +6,7 @@
 faces: every expression, then some mixed and turned; near: the head large from front, 45 degrees and side; mouth: the open mouths from the side; wink: the winks with gaze and blinks on top; under: the head from below, shut and in aa.
 A motion of motions/motions.json, such as walk .4: the whole figure at that moment from eight sides; with a bone by VRM's name, such as leftLowerArm, the same sides close to its joint.
 The names of the pictures are printed, row by row. Needs numpy (Blender's own python has it, or any python3 with numpy). Where to look is read from the file: the head from the points that hang on the head bone, mouth and eyes from what aa and blink move.
-Not shown: images on materials, perspective, and springs: skirts and long hair stay stiff on the bone they hang from."""
+Not shown: images on materials, materials that let light through (BLEND), perspective, and springs: skirts and long hair stay stiff on the bone they hang from."""
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool"))
@@ -29,7 +29,7 @@ class Vrm(pose.Glb):
         self.parts, held = [], []
         for i, node in enumerate(self.g["nodes"]):
             if "mesh" not in node: continue
-            if any(self.g["meshes"][node["mesh"]].get("weights", [])): raise pose.Unread("a shape that is moved before any expression")
+            if any(node.get("weights", []) + self.g["meshes"][node["mesh"]].get("weights", [])): raise pose.Unread("a shape that is moved before any expression")
             if "skin" in node and head not in self.g["skins"][node["skin"]]["joints"]: raise pose.Unread("a skin without the head bone")
             for p in self.g["meshes"][node["mesh"]]["primitives"]:
                 self.parts.append((i, p))
@@ -72,6 +72,8 @@ class Vrm(pose.Glb):
         out, w = [], self.weights(given)
         towards = draw.axes(yaw, pitch)[2] * [1, -1, -1]
         for i, p in self.parts:
+            look = self.g["materials"][p["material"]]
+            if look.get("alphaMode") == "BLEND": continue
             points, normals = self.table(p["attributes"]["POSITION"]).copy(), self.table(p["attributes"]["NORMAL"]).copy()
             for e, k in w.items():
                 for m in self.expressions[e].get("morphTargetBinds", []):
@@ -80,12 +82,11 @@ class Vrm(pose.Glb):
                     points += self.table(t["POSITION"]) * k * m["weight"]
                     if "NORMAL" in t: normals += self.table(t["NORMAL"]) * k * m["weight"]
             if stood is not None:
-                m = self.held(i, p, stood)
-                points, normals = np.einsum("pij,pj->pi", m[:, :3, :3], points) + m[:, :3, 3], np.einsum("pij,pj->pi", m[:, :3, :3], normals)
+                h = self.held(i, p, stood)
+                points, normals = np.einsum("pij,pj->pi", h[:, :3, :3], points) + h[:, :3, 3], np.einsum("pij,pj->pi", h[:, :3, :3], normals)
             faces = self.table(p["indices"])[:, 0].astype(int).reshape(-1, 3)
-            m = self.g["materials"][p["material"]]
-            toon = m.get("extensions", {}).get("VRMC_materials_mtoon", {})
-            light = m.get("pbrMetallicRoughness", {}).get("baseColorFactor", [1] * 4)[:3]
+            toon = look.get("extensions", {}).get("VRMC_materials_mtoon", {})
+            light = look.get("pbrMetallicRoughness", {}).get("baseColorFactor", [1] * 4)[:3]
             out.append((points * [1, -1, -1], faces, shown(light), shown(toon.get("shadeColorFactor", light))))
             if toon.get("outlineWidthMode") == "screenCoordinates": raise pose.Unread("an outline measured on the screen")
             if toon.get("outlineWidthMode", "none") != "none" and toon.get("outlineWidthFactor"):
@@ -123,11 +124,15 @@ def sheet(vrm, kind):
 
 
 def around(vrm, stood, bone=None, size=400):
-    """The figure as it stands (from pose.stand) from eight sides, or close to a bone's joint. It is in the middle wherever it has gone, at its own height over the floor."""
+    """The figure as it stands (from pose.stand) from eight sides, or close to a bone's joint. It is in the middle wherever it has gone, at its own height over the floor; where it reaches out of the picture, the picture takes in more."""
     joint = lambda name: stood[vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"][name]["node"]][:3, 3] * [1, -1, -1]
     tall = vrm.box(np.vstack([vrm.table(p["attributes"]["POSITION"]) for _, p in vrm.parts]))[1][1]
     centre = joint(bone) if bone else joint("hips") * [1, 0, 1] - [0, MIDDLE * tall, 0]
-    return np.vstack([np.hstack([vrm.picture({}, yaw, centre, (CLOSE if bone else TALL) * tall, size, stood=stood) for yaw in row]) for row in SIDES])
+    span = (CLOSE if bone else TALL) * tall
+    if not bone:
+        away = np.vstack([points for points, *_ in vrm.face({}, 0, 0, stood)]) - centre
+        span = max(span, 2.04 * max(np.hypot(away[:, 0], away[:, 2]).max(), np.abs(away[:, 1]).max()))
+    return np.vstack([np.hstack([vrm.picture({}, yaw, centre, span, size, stood=stood) for yaw in row]) for row in SIDES])
 
 
 def main():
