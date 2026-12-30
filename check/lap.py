@@ -1,6 +1,6 @@
 """Does "lap" in an entry of "moves" let trousers span the pit under a bent hip, and change nothing else? On a made-up body with its hips bent by a right angle.
 
-    blender -b --factory-startup --python-exit-code 1 --python check/lap.py [above over deep]
+    blender -b --factory-startup --python-exit-code 1 --python check/lap.py [-- above over deep]
 
 Prints OK lines and how deep the pit is; ends with 1 when something is wrong."""
 import math, os, sys
@@ -49,6 +49,11 @@ def pit(points, o):
     return max(level - min(t.max() for t in top if len(t)), 0)
 
 
+def read(entry):
+    """What the assembly gets for the trousers from this entry of "moves"."""
+    return moves.sort({"moves": [{"parts": "^Lower", **entry}]}, ["LowerTrousers"], ["Body"], list(BONES))[0][1]
+
+
 def main():
     bad = []
     def ok(what, good, more=""):
@@ -57,16 +62,16 @@ def main():
     lap = [float(v) for v in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else LAP
     body, trousers = tube("Body", 0, .5, 1.12), tube("LowerTrousers", .008, .5, 1.04)
     own, _, skin = weights.field({}, BONES, 1)
-    plain, spanned = skin(trousers, body), skin(trousers, body, lap)
+    plain, spanned = skin(trousers, body, read({"with": "skin"}).get("lap")), skin(trousers, body, read({"with": "skin", "lap": lap}).get("lap"))
     was, now = pit(bent(trousers, plain), trousers), pit(bent(trousers, spanned), trousers)
     ok("the pit is spanned", now < was / 2, f"{1000 * was:.0f} mm deep without, {1000 * now:.0f} mm with {lap}")
     ok("the seat moves as before", all(plain[i] == spanned[i] for i, v in enumerate(trousers.data.vertices) if v.co.y > .04))
     ok("each point's shares make one", all(abs(sum(w.values()) - 1) < 1e-6 for w in spanned))
     print("the skin's own pit:", round(1000 * pit(bent(body, [own("Body")(v.co) for v in body.data.vertices]), body)), "mm")
-    for entry, right in (({"with": "skin", "lap": lap}, True), ({"with": "trunk", "lap": lap}, False), ({"with": "skin", "lap": [.1, 0, .05]}, False), ({"with": "skin", "lap": .1}, False)):
-        try: moves.sort({"moves": [{"parts": "^Lower", **entry}]}, ["LowerTrousers"], ["Body"], list(BONES)); took = True
-        except SystemExit as e: took = '"lap"' not in str(e)
-        ok(f"{entry} is {'taken' if right else 'refused'}", took == right)
+    for wrong in ({"with": "trunk", "lap": lap}, {"with": "skin", "lap": [.1, 0, .05]}, {"with": "skin", "lap": [.1, .1, 1e-9]}, {"with": "skin", "lap": .1}):
+        try: said = f"taken: {read(wrong)}"
+        except SystemExit as e: said = str(e)
+        ok(f"{wrong} is refused for its lap", '"lap" is three numbers' in said, "" if '"lap" is three numbers' in said else said)
     sys.exit(bool(bad))
 
 

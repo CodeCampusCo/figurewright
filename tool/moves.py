@@ -53,7 +53,7 @@ def sort(S, names, others, bones):
         if "hang" in e: hang(e["hang"], say, S, bones)
         if "grip" in e: grip(e, say, bones)
         if "release" in e and ("grip" not in e or type(e["release"]) is not bool): say('"release" is true or false, and goes with "grip"')
-        if "lap" in e and (e.get("with") != "skin" or not triple(e["lap"]) or min(e["lap"][1:]) <= 0): say('"lap" is three numbers, [above, over, deep], the last two above 0, and goes with "with": "skin"')
+        if "lap" in e and (e.get("with") != "skin" or not triple(e["lap"]) or min(e["lap"][1:]) < .001): say('"lap" is three numbers, [above, over, deep], the last two .001 or more, and goes with "with": "skin"')
         if "with" in e and e["with"] not in ("skin", "trunk", *bones): say(f'"with" is skin, trunk or a bone, and there is no bone "{e["with"]}"')
         for k in ("parts", "like"):
             try: re.compile(e.get(k, ""))
