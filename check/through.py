@@ -3,16 +3,16 @@
     python3 check/through.py model.vrm out.png [caught] [motion ...]
 
 All motions, or those named, at eight moments from sixteen sides. Prints how much skin came through, in pixels of 1/330 of the figure's height, and the worst places, and pictures the two worst moments of each motion, that skin in red. Every moment is held until skirts and hair hang as in the preview; with caught, they are in the middle of the swing.
-Skin is what has a material named skin... or underlayer..., but for the head's; clothes are the rest of the mesh Clothes. Covered is skin that clothes hide at rest from every side, however far off they hang. It is through where the clothes' outer side lies inside the body behind it, and so is all covered skin before their outer side that hangs together with such a place. So skin seen under a hem or up a sleeve does not count, unless the cloth beside it sinks into the body. Skin with no cloth behind it does not count either: another side shows that. One garment through another does not show here.
+Skin is what has a material named skin... or underlayer..., but for the head's; clothes are the rest of the mesh Clothes. Covered is skin that clothes hide at rest from every side, however far off they hang; nobody looks from straight above or below, so what only shows from there, under a skirt, counts as covered. It is through where the clothes' outer side lies inside the body behind it, and so is all covered skin before their outer side that hangs together with such a place. So skin seen under a hem or up a sleeve does not count, unless the cloth beside it sinks into the body. Skin with no cloth behind it does not count either: another side shows that. One garment through another does not show here.
 It works on half of the processors; PROCESSES=n takes n. Needs numpy, and node for what swings."""
-import concurrent.futures, os, re, sys
+import concurrent.futures, multiprocessing, os, re, sys
 import numpy as np
 import look, pose
 from look import draw
 
 YAWS, PITCHES, TIMES = range(0, 360, 45), (-15, 25), 8
 FINE = 330      # pixels to the figure's height
-RIM = .055      # metres: how far clothes may slide at a collar, a cuff or a hem; chosen
+RIM = .055      # metres on a figure whose head joint is 1.335 m up, scaled to others: how far clothes may slide at a collar, a cuff or a hem; chosen
 RED = [225, 0, 0]
 
 
@@ -35,20 +35,32 @@ class Dressed(look.Vrm):
         return [(p - centre) @ M + [w / 2, w / 2, 0] for p in points], w, centre
 
     def at_rest(self, rest, normals):
-        """covered: which triangles of the skin clothes hide from every side, and all skin near them. outer: which triangles of the clothes are seen from outside, and not from under a hem. way: 1 or -1, by how each triangle is wound."""
-        seen = [np.zeros(len(p), bool) for p in rest]
+        """covered: which triangles of the skin clothes hide from every side, and all skin near them. outer: which triangles of the clothes are seen from outside, and not from under a hem, with the other clothes taken away. A piece of clothes wound inside out is turned. way: 1 or -1, by how each triangle is wound."""
+        seen = [np.zeros((2, len(p)), bool) for p in rest]      # with the normals as they are, and turned
+        facing = np.zeros((len(rest), 2), int)      # of the foremost points of each piece, seen level, how many face the viewer and how many face away; from above, the far wall's inner side would count
         for yaw in YAWS:
             for pitch in (*PITCHES, 0):
                 flat, w, _ = self.view(rest, yaw, pitch)
                 best = np.full(w * w, draw.NOTHING, "f")
-                for p, f, c in zip(flat, self.faces, self.cloth):
-                    if c: draw.cover(p, f, w, best, np.empty(w * w, int), 0)
+                alone = {}
+                for k in np.flatnonzero(self.cloth):
+                    alone[k] = np.full(w * w, draw.NOTHING, "f")
+                    draw.cover(flat[k], self.faces[k], w, alone[k], np.empty(w * w, int), 0)
+                    np.maximum(best, alone[k], out=best)
                 for k, p in enumerate(flat):
-                    if self.skin[k] or self.cloth[k] and pitch >= 0:
-                        x, y = np.rint(p[:, :2]).astype(int).T
-                        seen[k] |= (normals[k] @ draw.axes(yaw, pitch)[2] > .3) & (best[y * w + x] < p[:, 2] + (.003 if self.cloth[k] else 0))
+                    if not (self.skin[k] or self.cloth[k] and pitch >= 0): continue
+                    x, y = np.rint(p[:, :2]).astype(int).T
+                    at, to = y * w + x, normals[k] @ draw.axes(yaw, pitch)[2]
+                    if self.skin[k]: seen[k][0] |= (to > .3) & (best[at] < p[:, 2])
+                    else:
+                        for i, side in enumerate((to, -to)):
+                            seen[k][i] |= (side > .3) & (alone[k][at] < p[:, 2] + .003)
+                            if pitch == 0: facing[k, i] += ((side > .8) & (best[at] < p[:, 2] + .0005)).sum()      # so steep that an inner wall, 2.5 mm behind, is not taken for the foremost
+        turned = facing[:, 1] > facing[:, 0]
+        seen, normals = [s[int(t)] for s, t in zip(seen, turned)], [-n if t else n for n, t in zip(normals, turned)]
+        rim = RIM * self.worlds()[self.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["head"]["node"]][1, 3] / 1.335
         bare = np.vstack([p[s] for p, s, skin in zip(rest, seen, self.skin) if skin])
-        self.covered = [(~s & ~near(p, bare, RIM))[f].all(1) if skin else np.zeros(len(f), bool) for p, s, f, skin in zip(rest, seen, self.faces, self.skin)]
+        self.covered = [(~s & ~near(p, bare, rim))[f].all(1) if skin else np.zeros(len(f), bool) for p, s, f, skin in zip(rest, seen, self.faces, self.skin)]
         self.outer = [s[f].any(1) for s, f in zip(seen, self.faces)]
         self.way = [np.sign(np.einsum("ij,ij->i", np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), n[f].sum(1))) for p, n, f in zip(rest, normals, self.faces)]
 
@@ -148,9 +160,10 @@ def main():
     if not covered: sys.exit("FAILED: no skin counts as covered, so nothing was looked at")
     asked = [(id, round(float(whole * (k + .5) / TIMES), 2)) for id in ids or pose.motions() for whole in [sum(long for _, long in pose.clips(id))] for k in range(TIMES)]
     swung = pose.swung(file, [{"motion": id, "t": t, "caught": caught} for id, t in asked])
+    if swung is None and vrm.g["extensions"].get("VRMC_springBone", {}).get("springs"): sys.exit("FAILED: a skirt that hangs stiff lets legs through that it would not, so nothing was counted")
     if swung is None: swung = [pose.stand(vrm, *pose.moment(id, t)) for id, t in asked]
     found, by = [], {}
-    with concurrent.futures.ProcessPoolExecutor(int(os.environ.get("PROCESSES", 0)) or max((os.cpu_count() or 2) // 2, 1), initializer=begin, initargs=(vrm,)) as pool:
+    with concurrent.futures.ProcessPoolExecutor(int(os.environ.get("PROCESSES", 0)) or max((os.cpu_count() or 2) // 2, 1), multiprocessing.get_context("spawn"), initializer=begin, initargs=(vrm,)) as pool:
         for i, ((id, t), sides) in enumerate(zip(asked, pool.map(look_at, swung))):
             found += [(n, id, t, yaw, pitch, i) for (yaw, pitch), n in sides.items() if n]
             by[id] = by.get(id, 0) + sum(sides.values())

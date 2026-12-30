@@ -70,7 +70,7 @@ class Figure:
             meshes.setdefault(node, []).append({"material": materials.index(material), "indices": self.table(faces, "<u4", "SCALAR"), "attributes": {"POSITION": self.table(points, "<f4", "VEC3"), "NORMAL": self.table(normals, "<f4", "VEC3"), "JOINTS_0": self.table([[n for n, _ in f] for f in four], "<u2", "VEC4"), "WEIGHTS_0": self.table([[s for _, s in f] for f in four], "<f4", "VEC4")}})
         inverse = self.table([np.linalg.inv(m).T.ravel() for m in self.world], "<f4", "MAT4")
         nodes = self.nodes + [{"name": n, "mesh": i, "skin": 0} for i, n in enumerate(meshes)]
-        colour = {"skin": [.9, .7, .6, 1], "skirt": [.1, .2, .5, 1], "hair": [.2, .1, .1, 1]}
+        colour = {"skin": [.9, .7, .6, 1], "skirt": [.1, .2, .5, 1], "hair": [.2, .1, .1, 1], "coat": [.4, .3, .1, 1]}
         g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, *range(len(joints), len(nodes))]}], "nodes": nodes, "meshes": [{"primitives": p} for p in meshes.values()], "skins": [{"joints": joints, "inverseBindMatrices": inverse}],
              "materials": [{"name": m, "pbrMetallicRoughness": {"baseColorFactor": colour[m]}} for m in materials], "buffers": [{"byteLength": len(self.data)}], "bufferViews": self.views, "accessors": self.accessors, "extensionsUsed": ["VRMC_vrm", "VRMC_springBone"],
              "extensions": {"VRMC_vrm": {"specVersion": "1.0", "meta": {"name": "Made up", "authors": ["figurewright"], "licenseUrl": "https://vrm.dev/licenses/1.0/"}, "humanoid": {"humanBones": {b: {"node": n} for b, n in self.bone.items()}}, "expressions": {"preset": {}}},
