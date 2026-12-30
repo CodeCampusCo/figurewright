@@ -1,8 +1,8 @@
 """A finished VRM file's lines over the drawings, to see where they part: red the outline, blue the edges inside it, where one thing stands in front of another (ear, nose, jaw).
 
-    python check/overlay.py <character> out.png [expression]
+    python3 check/overlay.py <character> out.png [expression]
 
-Draws every view in the character's sheet.json that has "over": {"yaw": degrees, 90 with the face to the picture's left; "at": [x, y], the pixel where the middle of the head (x and depth 0) shows at "height" metres; "metre": metres in a pixel}. Its "box" is what is shown. Needs numpy; drawings as PNG."""
+Draws every view in the character's sheet.json that has "over": {"yaw": degrees, 90 with the face to the picture's left; "at": [x, y], the pixel where the middle of the head (x and depth 0) shows at "height" metres; "metre": metres in a pixel}. Its "box" is what is shown. Needs numpy; drawings as PNG of 8 bits a channel, no palette, not interlaced."""
 import json, os, sys
 import numpy as np
 import look

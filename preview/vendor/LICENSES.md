@@ -1,6 +1,6 @@
 # Vendored libraries
 
-- three.js 0.180.0 (npm `three`, sha256 of the tarball ad66d724565ee29a2467277fa84daa5ed0211d6b8d446e9ef29f6bae0cd14144): `three.module.min.js`, `three.core.min.js`, `addons/loaders/GLTFLoader.js`, `addons/utils/BufferGeometryUtils.js`, `addons/controls/OrbitControls.js`. MIT.
+- three.js 0.180.0 (npm `three`, sha256 of the tarball ad66d724565ee29a2467277fa84daa5ed0211d6b8d446e9ef29f6bae0cd14144): `three.module.min.js`, `three.core.min.js`, `addons/loaders/GLTFLoader.js`, `addons/utils/BufferGeometryUtils.js`. MIT.
 - @pixiv/three-vrm 3.5.5 (npm tarball sha256 6f0102f987bc8abc9b9e78ef5b3259ea9f0dc51e30bf51d32aea6218394ea755): `three-vrm.module.min.js`. MIT.
 - @pixiv/three-vrm-animation 3.5.5 (npm tarball sha256 da61ce647c42876e803654156e9fb3a75ff50d8f5c31a43ae2b902114876f2ec): `three-vrm-animation.module.min.js`. MIT, same licence as three-vrm below.
 

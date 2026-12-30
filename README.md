@@ -4,13 +4,15 @@ A character maker for AI agents. An agent reads drawings, writes a character as 
 
 There is no modelling by hand and no online service: Blender runs in the background and everything stays on your computer.
 
-> Early days. Few characters have been made with it so far; clothes and hair tools still lean on the first.
+> Early days. Few characters have been made with it so far; the clothes and hair tools still lean on one figure of natural proportions with shoulder-length hair, a blouse and a skirt. Tried on macOS only.
 
 ## Needs
 
 - [Blender](https://www.blender.org) 5.2, as `blender` on PATH, or named in `BLENDER`
-- Python 3, for the preview's server
-- For the checks: [agent-browser](https://github.com/vercel-labs/agent-browser)
+- Python 3 and bash
+- For the checks: curl, and [agent-browser](https://github.com/vercel-labs/agent-browser) with a browser that has WebGL (`agent-browser install` fetches one)
+- For the checks without a browser (`look.py`, `overlay.py`, `edges.py`, `mouth.py`): numpy; the Python inside Blender has it
+- Optional: an image tool for the agent, to draw the sheets; OpenCV, to read lines off them
 
 ## Start
 
@@ -18,7 +20,7 @@ There is no modelling by hand and no online service: Blender runs in the backgro
 python3 preview/serve.py     # http://127.0.0.1:8797/preview/
 ```
 
-`FIGUREWRIGHT_PORT` moves the server to another port. The page is empty until the first character is made.
+`FIGUREWRIGHT_PORT` moves the server to another port; set it for the agent too, since the tools and checks read it. The page is empty until the first character is made.
 
 ## A new character
 

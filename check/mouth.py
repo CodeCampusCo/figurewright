@@ -1,6 +1,6 @@
 """A mouth cut into an egg: how Slit is called, and the check of its seam. Needs no character.
 
-    python check/mouth.py [out.png]
+    python3 check/mouth.py [out.png]
 
 Builds the head at two mesh steps and two reaches, and one with a neck where the reach runs over the jaw's edge, which has to be refused; prints FAULT and ends with 1 when the skin has an open edge other than the lips', a face wound against its neighbour, a face of the seam folded over in any shape, or two shapes with different points."""
 import os, sys

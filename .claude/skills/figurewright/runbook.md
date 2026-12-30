@@ -1,8 +1,8 @@
 # Runbook: tools, settings, recipes
 
-Characters live in `characters/`, which is the user's and not in git. If one is there already, its scripts are an example to start from. Paths below start at the repo root. The checks with `.sh` in their name need `python3 preview/serve.py` running (look first whether it already is) and `agent-browser`.
+Characters live in `characters/`, which is the user's and not in git. If one is there already, its scripts are an example to start from. Paths below start at the repo root. The checks with `.sh` in their name need `python3 preview/serve.py` running (look first whether it already is) and `agent-browser`. For another port set `FIGUREWRIGHT_PORT` for the server, `tool/ask.py` and the checks alike.
 
-Values here were settled on one character: 1.58 m, natural proportions, shoulder-length hair, blouse and knee-length skirt. Take them as a start and measure again.
+Values here were settled on one character, the first: 1.58 m, natural proportions, shoulder-length hair, blouse and knee-length skirt. Take them as a start and measure again.
 
 ## Agreeing on the character
 
@@ -39,7 +39,7 @@ Notes made before the folder exists (description, prompts, gaps) stay in a tempo
    For a head made from the large drawings, find the scale here: how many times larger the large head is than the head on the figure, best by laying one over the other at several sizes. The head's metres in a pixel are the figure's divided by that. Write it down at once as `"over"` in the views of the large bald head: `check/overlay.py` needs it ("Checks").
 3. `python3 tool/ask.py <name> 2 "..." --show drawing` shows the points; the answer lists the moved ones with their new pixels. Write those into `sheet.json`.
 4. `tool/build.sh <name>` builds what `source` in `parts.json` lists, at first only the dummy. Look at it with `check/sheet.sh <name> round,moves` beside the drawing, and mend `sheet.json` where a length or a thickness is off. The dummy has the body only, so a coat or armour makes the drawing look wider.
-5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `base.py` holds a character's curves and colours, `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. A grid in millimetres laid over an enlarged drawing makes reading its curves exact. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
+5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `base.py` holds a character's curves and colours (what the shared hands take from it: "Parts"), `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. A grid in millimetres laid over an enlarged drawing makes reading its curves exact. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
 6. For each part add what it needs to `parts.json` (below), its materials to `layers`, and its measures to `checks.json`. Without `bones` in `parts.json` the joints come from `sheet.json`.
 
 `tool/ask.py --view` takes the page's own address, such as `--view "motion=walk&yaw=30&surface=clay"`. `--done` takes the steps away.
@@ -128,7 +128,7 @@ Known faults: closed mouth, eye and brow stay narrower from the side than drawn,
 
 **Outline round the mouth.** The outline is the skin again, grown outwards; where skin folds or points crowd, it shows its inside as dark flecks. What helped: give the faces whose outline turns over in any expression (`folded()` in `tool/draw.py` finds them) a second skin material that has no outline (`"^skin$"` as pattern in `outline` leaves out one named `skin_fold`). With a thick outline (6 mm for each metre of height, on the one head that had it) this was not enough; not in the tool: also move crowded points to the middle of their neighbours first, and leave the outline out in a small area at the corners of the mouth, placed by hand.
 
-**Looking.** `python check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`) pictures the finished file, with neither Blender nor the preview; it needs a python with numpy, and Blender's own has it. It draws no images on materials. `tool/draw.py` makes the same kind of picture from meshes while you work: compare its outline with the drawn one height by height. That passes over single parts, so lay the finished file over the drawings too (`check/overlay.py`). While you sculpt, `relief()` in `tool/draw.py` shades the nearness that `picture()` gives as clay: dents and flat places show that two tones hide.
+**Looking.** `python3 check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`) pictures the finished file, with neither Blender nor the preview; it needs numpy ("Checks"). It draws no images on materials. `tool/draw.py` makes the same kind of picture from meshes while you work: compare its outline with the drawn one height by height. That passes over single parts, so lay the finished file over the drawings too (`check/overlay.py`). While you sculpt, `relief()` in `tool/draw.py` shades the nearness that `picture()` gives as clay: dents and flat places show that two tones hide.
 
 ## Parts
 
@@ -147,10 +147,16 @@ Files without a folder are the character's own.
 | Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
 | Shirt | tubes as the cut, then dropped | `tool/wear.py` |
 | Skirt | cone as the cut, then dropped | `tool/wear.py` |
-| Free locks | `strand(rows)`: closed lens-shaped lock along (x, depth, v, half width, facing), pushed out of the clothes; gives the guide its chain follows | `lock.py` |
+| Free locks | `lock()`: closed lens-shaped lock along points (x, depth, v). Pushing it out of the clothes and writing the guide its chain follows (`guides`, below) is up to the character's script | `tool/kit.py`, `hair.py` |
 | Hair mass | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
 | Hands | shared; `HAND` in the character's `base.py` sizes them, and the finger joints follow | `tool/hands.py` |
 | Shoes | closed solids from rings | `shoes.py` |
+
+`tool/hands.py` takes from the character's `base.py`:
+- `from kit import *`, which gives it `Piece`, `quads`, `curve` and `np`
+- `M`, the character's `Model(scale, top_v, height, colours, expressions)`, with `skin` and `blush` among the colours
+- `W(x, forward, up)`: metres to the kit's own places, `x / scale`, `forward / scale`, `top_v + (height - up) / scale`, stacked along the last axis, with the numbers given to `Model`
+- `HAND`, if the hands are to be sized: the keys are in the script's first lines. Only with it are the finger joints written.
 
 Not made yet, so try small first: trousers, open jackets, hoods, braids, long skirts, hats, short spiky hair.
 
@@ -266,10 +272,10 @@ The hair still has keys of its own (`guides`, `ring`, below); these come before 
 
 - `authors`: one name or more; the build fails without. `terms`: what others may do, by VRM's names (`avatarPermission`, `commercialUsage`, `creditNotation`, `modification`, `allowRedistribution` and the rest: a wrong one prints the list). What is left out gets VRM's default, the strictest; the build prints them all.
 - Places (`bones`) are metres as everywhere else: x to its left, y up, z forward. What scripts write into `out/` (`hair.json`, `hands.json`) has Blender's axes instead: y to its back, z up.
-- `guides` (locks): `file`, `joints` 4, `from` (height), `closer`, `pull` .26, `drag` .6, `hit` [.003, .011]. They and `ring` are pushed by the colliders `head`, `neck`, `chest` and `arms`, which must be there.
+- `guides` (locks): `file` (such as `out/hair.json`: for each lock, by the name of its piece, the points of its curve from the root to the tip, in Blender's axes), `joints` 4, `from` (height), `closer`, `pull` .26, `drag` .6, `hit` [.003, .011]. They and `ring` are pushed by the colliders `head`, `neck`, `chest` and `arms`, which must be there.
 - `release`: `{"margin": .084}` also writes `out/<character>-release.vrm`, without the skin that lies for good under clothes that move `with: skin`. `margin` (metres) is how much more skin stays round all that can be seen at rest through a collar, a cuff or a hem: at least as far as the cloth slides over the skin. `bash check/apart.sh <character>` must then find no hole; a lone pixel on the rim of a spot where cloth has sunk into the body can occur, so look at what it names. Under wide sleeves little goes, so look at what `TRIM` prints before giving it.
 - `release`: `{"off": .0005}` also thins it, piece by piece, as far as 99.5 % of the surface stays within that distance (metres on a figure whose head joint is 1.335 m up, scaled to others), at rest, in one bent pose and in each expression; the face at half that distance, since people look at it closest. Open edges, borders between materials and folds over 60 degrees do not move; pieces under 500 triangles stay whole. All these numbers are choices: at .0005 a figure loses a quarter to a half of its triangles, nearly all from what does not bend (armour, hair, face), and at .001 collars tear. `"whole": "^Hair"` names pieces to leave alone, where a loss shows or another version is to come; a face that must stay whole is named there too, all its pieces: `^(Head|Eye|Ear|Brow|Art)`. `THIN` lines in `out/assemble.log` say what each piece lost. `apart.sh` cannot pass once `off` is used: look at whole and release side by side, near, with an arm raised and sitting, mouth and eyes in each expression, at half and in pairs, and run `pieces.sh` and `through.sh` on the release as a character of its own.
-- `ring` (hair mass): chains round the head, with a gap at the face.
+- `ring` (hair mass): chains round the head, with a gap at the face: `{"parts": "Hair(Cap|Back)", "centre": [0, 0], "chains": 9, "front_gap": 110, "from": 1.4, "to": 1.21, "joints": 5}`. `parts` is a pattern for the pieces, `centre` the [x, z] it goes round, `front_gap` half the opening in degrees, `from` and `to` the heights of the first joint and the tip. It takes `pull`, `drag` and `hit` from `guides` and does nothing without them.
 - `layers`: what the preview shows and hides together, by material name; the first that fits counts. Keep the names general (Upper wear, Lower wear), so that they hold for trousers and armour too.
 - `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name. An `outline` entry may carry the drawn line's colour as a third value, `[regex, width, [r, g, b]]`, 0 to 1 as displayed; without it the line is a dark shade of the material's own colour.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
@@ -285,13 +291,13 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Question | Command |
 |---|---|
 | One part, in clay, and is it closed? | `check/part.sh <character> head` (`Art`, `Eye` and `Brow` pieces are open by design); `check/part.sh <character> hair _L` for some pieces |
-| Like the drawings? | `check/like.sh <character>`, against `limits.json` (below); expressions: `check/drawn.sh <character>` |
+| Like the drawings? | `check/like.sh <character>`, against `limits.json` (below), for a head with hair; expressions: `check/drawn.sh <character>` |
 | How does it look? | `check/sheet.sh <character> round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
-| The head alone, without browser or Blender: every expression, near, open mouths from the side, winks, from below? | `python check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`): prints the names row by row. Images on materials are not drawn |
-| Do its lines lie on the drawn ones? | `python check/overlay.py <character> out.png [expression]`: red the outline, blue the edges inside it. For each view it needs `"over"` in `sheet.json`: `{"yaw": 45, "at": [x, y], "height": metres, "metre": metres in a pixel}`; `at` is the pixel where the file's own middle (x 0, depth 0) shows at that height |
-| Has the skin holes, or faces wound the wrong way? | `python check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
-| Does the mouth tool cut and sew cleanly? | `python check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
-| Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` |
+| The head alone, without browser or Blender: every expression, near, open mouths from the side, winks, from below? | `python3 check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`): prints the names row by row. Images on materials are not drawn |
+| Do its lines lie on the drawn ones? | `python3 check/overlay.py <character> out.png [expression]`: red the outline, blue the edges inside it. For each view it needs `"over"` in `sheet.json`: `{"yaw": 45, "at": [x, y], "height": metres, "metre": metres in a pixel}`; `at` is the pixel where the file's own middle (x 0, depth 0) shows at that height. It reads only PNG with 8 bits a channel, no palette, not interlaced: save a JPEG sheet as such first |
+| Has the skin holes, or faces wound the wrong way? | `python3 check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
+| Does the mouth tool cut and sew cleanly? | `python3 check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
+| Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` (below); without a list of motions, all but `arms-crossed` |
 | Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
@@ -299,17 +305,35 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Does skin show through the clothes in any motion? | `bash check/through.sh <character>` |
 | Does the release look like the whole character, to the pixel? | `bash check/apart.sh <character>` |
 | Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |
-| Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb` |
+| Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb`. The head must be named `Head` and the hair's core `HairCap`; it looks from the middle of the head at 1.46 m up, fixed for a figure of 1.58 m, so another needs that number changed |
 
-`look.py`, `overlay.py`, `edges.py` and `mouth.py` need a Python with numpy. Blender brings one; this prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
+`look.py`, `overlay.py`, `edges.py` and `mouth.py` need numpy: any `python3` that has it, or the one Blender brings. This prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
 
-`limits.json` has to be written by hand: `sheet` the picture, `metre` in a pixel, `top` the pixel row that lies at `height` metres, `until` the last row compared; `views`, each with `yaw`, `centre` (column of the middle), `down` (rows added), `box`, and what is measured in it: `features` (a box round each), `contours`, `patches`; `limits` for all. `turn` and `slide` say how far a view may be moved to fit. It reads skin by its colour. For a bald head `check/overlay.py` is enough.
+`checks.json` names what to measure; `name` is only a label:
+
+    {"sunk": [{"name": "front locks, left", "chains": ["HairSide_L0_"], "from": 30}],
+     "through": [{"name": "body through the skirt", "cloth": "^skirt", "skin": "^(skin|underlayer)$",
+       "bones": ["hips", "leftUpperLeg", "rightUpperLeg"], "about": "hips", "lower": 0.3}],
+     "swing": [{"name": "skirt", "chains": "^skirt", "about": "hips"}],
+     "stretch": [{"name": "skirt", "cloth": "^skirt"}]}
+
+- `cloth` and `skin` are patterns for names of materials. `chains` goes by the names of joints, `<chain>_<number>`: in `sunk` a list of beginnings, in `swing` a pattern.
+- `sunk`: how much of these locks lies under the clothes, seen from so many degrees (`from`) towards the character's left. Only materials that begin with `hair` count.
+- `through`: how much of the skin held by `bones` comes through the cloth, seen from eight sides, aimed `lower` metres below the bone `about`.
+- `swing`: measured against the bone `about`. `stretch`: edges half as long again as at rest, and faces folded over.
+
+`limits.json` has to be written by hand. All places are pixels of the picture, a box is `[left, top, right, bottom]`:
+- `sheet` the picture, `metre` in a pixel, `top` the pixel row that lies at `height` metres, `until` the last row compared.
+- `views`, each with `yaw`, `centre` (column of the middle), `box`, `down` (rows by which this view lies lower in the picture than all the places given for it, 0 if none) and `features`, a box round each, such as `{"mouth": [225, 296, 297, 315]}`, or `{}`. If wanted: `patches`, boxes in which the amount of skin is compared; `contours`, `{"jaw left": {"of": "skin", "edge": "left", "rows": [288, 346], "columns": [160, 260]}}`, with `"of": "all"` for the whole figure; `outlineTo`, a last row of its own; `turn` (degrees) and `slide` (pixels), how far the view may be moved to fit.
+- `limits`: `size`, by what share a feature may be wider or higher; `place`, by how many pixels it may lie off; `area`, least and most of the drawing's; `contour95` and `outline95`, the pixels within which 95 % of the rows must lie; `hair`, the least share of hair that agrees; `loose`, a list of views, `[]` for none, whose limits are multiplied by `looseness`. Used once, at .8 mm a pixel: .1, 4, [.75, 1.3], 5, 10, .88, and 2.5 for the turned view.
+
+It reads skin by its colour. For a bald head `check/overlay.py` is enough.
 
 Add a moment worth looking at to `check/sheets.json`.
 
 Known traps: a hand in front of a lock counts as sunk, and so does a lock that swung behind the shoulder: look at the worst moment before mending. Over 40 mm apart is the far side of the garment or the body and is not counted. A wider limit counts bare legs under the hem as coming through.
 
-Readings of the first character, mean over a motion. Body through the skirt: stand and walk .3%, dance .9%, run 2%, sit 4%, bend and jump 6%, twist 7%, crouch 13%. Its edges stretched by half or more: stand 2%, walk 3%, others up to 10%. Front locks sunk: stand and walk under 1%, walk forward 3%, dance 4%. Waves of the front hair: walk .16, dance .30. The skirt is not yet good enough for running, jumping, sitting and crouching.
+Readings of the first character (top of this file), to compare with while you have none of your own, mean over a motion. Body through the skirt: stand and walk .3%, dance .9%, run 2%, sit 4%, bend and jump 6%, twist 7%, crouch 13%. Its edges stretched by half or more: stand 2%, walk 3%, others up to 10%. Front locks sunk: stand and walk under 1%, walk forward 3%, dance 4%. Waves of the front hair: walk .16, dance .30. The skirt is not yet good enough for running, jumping, sitting and crouching.
 
 ## Who does what
 

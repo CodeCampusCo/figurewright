@@ -1,9 +1,9 @@
 """Pictures of the head out of a finished VRM file, without a browser: outline and expressions as a player shows them.
 
-    python look.py model.vrm out.png [faces|near|mouth|wink|under]
+    python3 check/look.py model.vrm out.png [faces|near|mouth|wink|under]
 
 faces: every expression, then some mixed and turned; near: the head large from front, 45 degrees and side; mouth: the open mouths from the side; wink: the winks with gaze and blinks on top; under: the head from below, shut and in aa.
-The names of the pictures are printed, row by row. Needs numpy (Blender's own python has it). Where to look is read from the file: the head from the points that hang on the head bone, mouth and eyes from what aa and blink move.
+The names of the pictures are printed, row by row. Needs numpy (Blender's own python has it, or any python3 with numpy). Where to look is read from the file: the head from the points that hang on the head bone, mouth and eyes from what aa and blink move.
 Not shown: images on materials, bones that move, springs."""
 import json, os, struct, sys
 import numpy as np
