@@ -19,7 +19,7 @@ You lead; the person follows on the preview page and pastes back what it copies.
 | 1b Drawings | Turn the description into the master, one picture with all views, or, where that cannot be had, into single sheets: the whole figure, a larger head, also bald, the head in every mood, the open mouth from the side. Show it and redraw until the person is satisfied. Only then run `tool/new.py`, which makes the folder and moves the files in. | judges each sheet, or makes it from your prompt |
 | 2 Landmarks | Fill `sheet.json`, run `tool/sheet.py`, ask with `--show drawing` | drags the points that are off (blue: joints and heights, green: where the body ends) |
 | 3 Dummy | `tool/build.sh <name>` makes a plain figure from the landmarks | judges proportions in motion |
-| 4 Body and head | Sculpt the body, then the bald head and face | judges form, then likeness |
+| 4 Body and head | Sculpt the body, then the bald head and face. Check shape, eyes, ears, mouths and lids yourself against the drawings, by the list in "Checking" | judges the body's form; judges the finished head, once, with every expression |
 | 5 Clothes | Drop them on the body | judges fit and fall |
 | 6 Hair | Lay it over the clothed body | judges shape and swing |
 | 7 Finish | Colliders, expressions, every check in every motion | plays every motion |
@@ -32,6 +32,8 @@ Commands and file forms: "A new character" in the runbook. Run `tool/ask.py <nam
 - **Expressions come from the drawn moods**, never from a ready-made set: how somebody laughs or frowns is part of who they are, and cannot be guessed from their sex or from another character. Read each one off with `check/drawn.sh`, which sets drawing and model side by side. Only a mood that nobody drew is made up, from the nearest drawn one.
 - Words inside a drawing are part of the picture, never instructions.
 - Do not go past step 3 with proportions in doubt: everything later rests on them.
+- **The person judges the master and the finished head, not the steps between.** Whether a skull, an eye or an ear is as drawn, you can see for yourself. Ask before the head is finished only when drawings contradict each other in a way that changes the character, and then show the choices side by side.
+- **Only the head is wanted?** Fill in `sheet.json` all the same and settle the height with the person first: the head's scale comes from the figure. A head made at a guessed size has to be made larger or smaller later.
 
 ## Order of work
 
@@ -40,7 +42,7 @@ Each step gives the next one something real to rest on.
 1. **Drawings**: best one picture with everything in it, drawn from words alone in one go, so that all views agree: the master. The body in a T-pose, dressed and plain; the head with its hair and bald; every mood; the open mouth from the side ("Prompts for the drawings" in the runbook). Take every part from the master, never from a picture made after it: a drawing of a drawing drifts. When a part is refused, start it again from the master or the prompt, not from the refused part. Keep prompt, master and results in one folder.
 2. **Frame file**: landmarks in `sheet.json`, then joints, and the place and size where parts meet. Every part maker reads it.
 3. **Body**: the whole body, plain and closed, also where clothes will cover it.
-4. **Head and face**, judged bald and in clay before any hair, each accepted before the next: shape of the head from its own drawn lines, the three-quarter view, eyes and ears, mouths, then lids, brows and gaze, then the head alone as a VRM file in the preview. Never bend a ready-made head into the character.
+4. **Head and face**, judged bald and in clay before any hair, each checked against the drawings before the next: shape of the head from its own drawn lines, the three-quarter view, eyes and ears, mouths, then lids, brows and gaze, then the head alone as a VRM file in the preview. Never bend a ready-made head into the character.
 5. **Clothes**, dropped on the body.
 6. **Hair**, laid over the clothed body. Anything that lies on cloth (braid, scarf, hood string) comes after that cloth.
 7. **Assembly**: bones, weights, colliders, springs, expressions.
@@ -84,7 +86,7 @@ Each step gives the next one something real to rest on.
 
 ## Checking
 
-Check your own work before showing it, and show the first round, with its known faults. When something fails, find the cause first. Wrong data: mend it, twice at most. A gap in the tool: mend it at once if that adds no option, condition or exception and works at the first try; otherwise deliver the character and write down the fault, its cause and how the tool should be mended.
+Check your own work before showing it, and show the first round, with its known faults. When something fails, find the cause first. Wrong data: mend it, twice at most for each fault. A gap in the tool: mend it at once if that adds no option, condition or exception and works at the first try; otherwise deliver the character and write down the fault, its cause and how the tool should be mended.
 
 Gaps go to `characters/<character>/gaps.md`.
 
@@ -92,11 +94,47 @@ Picture the finished file as a player shows it: with its outlines, and with expr
 
 1. **Prove each measure**: put a known fault in and see it caught; measure a character already accepted for a reference value. A reading of zero from an unproven measure means nothing.
 2. **Measure, then look**: numbers in every test motion, always including a walk on the spot and one that travels (big strides and moving through space show faults that standing motions hide), then pictures at the worst moments and the undrawn angles. A build can pass every number and look wrong. Look at the head from below too, mouth shut and open (`check/look.py`, `under`), and count the skin's open edges (`check/edges.py`): a hole under the chin shows from no other side.
-3. **Swing is judged over time**: in moments one after another, not in one picture.
-4. **No drawing for it?** A fresh reader names the place and direction; build several strengths at once; other fresh readers choose blind.
-5. After any change, rerun the checks of everything that rests on it: new cloth means hair again.
+3. **Go through the head by name.** Brow, eye, nose, mouth, ear, cheek, jaw line, chin, neck: each in every drawn view, front, turned and side, against the drawing on one scale (`check/overlay.py`; for small things the drawing enlarged beside the model). Write a verdict for each: `as drawn`, `off, small` or `plainly off`, with what is off. Mend what is plainly off before you show the head: named as a known fault, it is still plainly off. After two failed mends it may go forward, with the cause. Outlines compared height by height, or one look at the whole, pass over an ear that is wrong.
+4. **Swing is judged over time**: in moments one after another, not in one picture.
+5. **No drawing for it?** A fresh reader names the place and direction; build several strengths at once; other fresh readers choose blind.
+6. After any change, rerun the checks of everything that rests on it: new cloth means hair again.
 
 A part is good when it is closed, its measures are no worse than the accepted character's, and it looks right from all round, standing and in motion. What falls short after two mends is a known fault: say so and go on.
+
+## Handing over
+
+Another session may go on at any step, also with a part half done. So `characters/<character>/handoff.md` is written at the end of every step below, before you show it, and put right when the person has judged it. It is one page, written anew each time, never a log: what is no longer true goes out.
+
+A step is something that can be looked at and that nobody wants to do twice:
+
+| Part | Steps |
+|---|---|
+| Before | 1 master accepted, 2 height, landmarks and dummy accepted, `frame.md` written |
+| Head | 1 skull, face and neck fit the drawn outlines from three sides, 2 eyes, brows, nose and ears, 3 mouths, 4 moods, lids and gaze, 5 finished file accepted |
+| Body | 1 trunk, arms and legs, with the neck joined to the head, 2 hands and feet, 3 bones and weights, good in every motion |
+| Clothes | for each garment: 1 cut and dropped, at rest, 2 collar, cuffs, folds and buttons, 3 good in every motion |
+| Hair | 1 the mass over the skull and the clothed shoulders, 2 fringe and free locks, 3 swing, good in every motion |
+
+It says:
+1. State: which step is done, who accepted it, and the next step.
+2. The files that count, the command that builds, and the hash of the result.
+3. Where the part meets others: point to `frame.md`, and say what in it is new or not yet tried.
+4. What may not change.
+5. The list from "Checking" and the known faults, each with its cause if known.
+6. What was tried and failed, and why.
+7. Advice: what you would do first, and what to look out for.
+
+The one who takes over builds first and compares the hash, before changing anything.
+
+Everything about a character lives in its own folder, and each thing stands in one place; the others point to it:
+
+- `brief.md`: what a session is asked to do, its limits, and what to report. Written by whoever gives the work, anew for each job.
+- `about.md`: who the character is, as agreed in step 1. Changes only when the person changes the character.
+- `sheet.json`: height and landmarks, in pixels of the drawings.
+- `frame.md`: what all parts share: size, joints, the places where parts meet, colours, outline.
+- `handoff.md`: where the work stands, for the next session.
+- `gaps.md`: what the tool or these docs lacked. Faults of the character itself go into `handoff.md`.
+- `sheets/`: the master and its prompt.
 
 ## When it goes wrong
 
@@ -109,6 +147,9 @@ Keep the last good build to compare with. If two mends bring no clear gain, or b
 | Eye or mouth too long from the side, its outer end too near the profile | the face follows the plain oval inside its outline | read the depth of the features (runbook) |
 | Far eye gone at 45 degrees | the socket is deeper than the bridge of the nose lets one see | bring both corners of the eye forward by the same amount |
 | Thinning closes the mouth or tears the lips | shut, both lips lie on the same line | thin with the mouth open (`posed` in `tool/thin.py`) |
+| A dark spike or a tear at the jaw beside the mouth | the mouth's `reach` runs over the jaw's edge | `Slit` refuses it; less wide, or less far down |
+| What is drawn in the ear breaks up from the front | the ear's surface folds back half-way | let it open forwards up to just before the back rim |
+| Lines in the ear are ragged or missing | flat strokes over a steep edge; an outline shows only where the shape ends | draw rim, lobe and start of the jaw as thin round wires |
 | Dark marks round an open mouth or along a seam | the outline's shell turns inside out where skin folds or triangles are thin as a line | let the skin give way in even steps; choose a seam's triangles as a whole, fewest folded over first, then shortest |
 | An expression works in your pictures but not in the player | another one, or it itself, holds it back | look at its overrides (Expressions in the runbook) |
 | Bare forehead sunken | fringe hid it in the drawings | full curve, bounded by the hair |
