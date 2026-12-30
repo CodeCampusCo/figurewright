@@ -89,7 +89,7 @@ def write(out):
     vrm.write(tmp, out, S, bones, humanoid, extras, shapes, *springs)
 write(out)
 if "margin" in release: trim.cut(bpy.data.objects["Clothes"])
-if "off" in release:   # not the face: its expressions would have to be thinned alike
-    for n in ("Clothes", "Hair"):
-        if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U, names, release.get("whole"))
+if "off" in release:
+    for n in ("Clothes", "Hair", "Face"):
+        if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U / (2 if n == "Face" else 1), names, release.get("whole"))
 if release: write(out[:-4] + "-release.vrm")
