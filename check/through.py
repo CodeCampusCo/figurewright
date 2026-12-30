@@ -95,7 +95,7 @@ class Dressed(look.Vrm):
                 for g, first in ((f[~shows], -len(f)), (f[shows], 1)): draw.cover(flat[k], g, w, behind, inner, first, front)
         outside = np.zeros(w * w, bool)
         outside[at] = inner[at] > 0      # before the clothes' outer side
-        found = new = at[outside[at] & (behind > left)[at]]      # there the clothes lie inside the body
+        found = new = at[outside[at] & (behind > left)[at] & (left > draw.NOTHING)[at]]      # there the clothes lie inside the body
         outside[found] = False
         while len(new):
             new = np.unique(np.concatenate([new - 1, new + 1, new - w, new + w]))
