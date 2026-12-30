@@ -121,8 +121,8 @@ def figure(start=.88, chains=14, tight=None, fine=1, joints=7, wider=0):
         f.push("legs", side + "UpperLeg", .075 + wider, (x, .84, 0), (x, .47, 0))
         f.push("legs", side + "LowerLeg", .055 + wider, (x, .47, 0), (x, .1, 0))
     # the body: trunk, head, legs, arms
-    f.tube("Body/skin", [((0, y, 0), r, {b[n]: 1}) for y, r, n in ((.84, .13, "hips"), (.95, .115, "hips"), (1.05, .11, "spine"), (1.2, .12, "chest"), (1.33, .1, "chest"), (1.36, .045, "neck"), (1.42, .045, "neck"))])
-    f.tube("Face/skin", [((0, 1.52 + .1 * np.cos(a), 0), .1 * np.sin(a) + 1e-4, {b["head"]: 1}) for a in np.linspace(0, np.pi, 9)][::-1])
+    f.tube("Body/skin", [((0, y, 0), r, {b[n]: 1}) for y, r, n in ((.84, .13, "hips"), (.95, .115, "hips"), (1.05, .11, "spine"), (1.2, .12, "chest"), (1.33, .1, "chest"), (1.36, .045, "neck"), (1.42, .045, "neck"))][::-1])
+    f.tube("Face/skin", [((0, 1.52 + .1 * np.cos(a), 0), .1 * np.sin(a) + 1e-4, {b["head"]: 1}) for a in np.linspace(0, np.pi, 9)])
     for side, x in (("left", .08), ("right", -.08)):
         rows = []
         for y in np.linspace(.88, .06, 27 * fine + 1):

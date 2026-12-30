@@ -8,7 +8,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import made_up, mends, pose, stances
+import made_up, mends, pose, stances, through
 
 os.chdir(os.path.join(HERE, ".."))
 run = lambda *a, **how: subprocess.run(a, capture_output=True, text=True, **how)
@@ -95,6 +95,21 @@ def swings():
         if np.abs(pose.swung(file, [{"motion": "walk-forward", "t": .9, "caught": True}, first])[1] - swung[0]).max() > 1e-9: yield "what was asked before changes the answer"
 
 
+def comes_through():
+    """check/through.py on made-up skirts, at one moment of a walk: tight ones that move with the legs or stay with the hips, long ones that begin too low or not. The bounds lie far from what each gives (0, 5644, 0, 10013)."""
+    long = {"chains": 24, "joints": 14, "wider": .03}
+    with tempfile.TemporaryDirectory() as home:
+        for most, least, how in ((50, 0, {"tight": "legs"}), (None, 1000, {"tight": "stiff"}), (0, 0, {"start": .82, **long}), (None, 100, {"start": .7, **long})):
+            yield SEEN
+            file = os.path.join(home, "skirt.vrm")
+            made_up.figure(**how).save(file)
+            swung, vrm = pose.swung(file, [{"motion": "walk", "t": .4}]), through.Dressed(file)
+            if swung is None: return
+            points = vrm.stand(swung[0])
+            n = sum(len(vrm.through(points, yaw, pitch)[0]) for yaw in through.YAWS for pitch in through.PITCHES)
+            if n < least or most is not None and n > most: yield f"{how}: {n} pixels of skin came through"
+
+
 def bends():
     """Seen from the bone above, in the T-pose: an elbow takes the forearm forwards and never up or down, a knee takes the shin backwards and never sideways."""
     for id, p in stances.poses().items():
@@ -152,7 +167,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("skin through cloth is found", comes_through), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

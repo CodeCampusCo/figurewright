@@ -3,7 +3,7 @@
     python3 check/through.py model.vrm out.png [caught] [motion ...]
 
 All motions, or those named, at eight moments from sixteen sides. Prints how much skin came through, in pixels of 1/330 of the figure's height, and the worst places, and pictures the two worst moments of each motion, that skin in red. Every moment is held until skirts and hair hang as in the preview; with caught, they are in the middle of the swing.
-Skin is what has a material named skin... or underlayer..., but for the head's; clothes are the rest of the mesh Clothes. Skin counts when clothes hide it at rest from every side, however far off they hang, when now the first cloth behind it shows its outer side, and when it hangs together with a place where that cloth lies inside the body. So skin seen under a hem or up a sleeve does not count. Nor does skin with no cloth behind it: another side shows that.
+Skin is what has a material named skin... or underlayer..., but for the head's; clothes are the rest of the mesh Clothes. Covered is skin that clothes hide at rest from every side, however far off they hang. It is through where the clothes' outer side lies inside the body behind it, and so is all covered skin before their outer side that hangs together with such a place. So skin seen under a hem or up a sleeve does not count, unless the cloth beside it sinks into the body. Skin with no cloth behind it does not count either: another side shows that. One garment through another does not show here.
 It works on half of the processors; PROCESSES=n takes n. Needs numpy, and node for what swings."""
 import concurrent.futures, os, re, sys
 import numpy as np
@@ -94,8 +94,8 @@ class Dressed(look.Vrm):
                 shows = self.outer[k][some] & towards(k, f, way)
                 for g, first in ((f[~shows], -len(f)), (f[shows], 1)): draw.cover(flat[k], g, w, behind, inner, first, front)
         outside = np.zeros(w * w, bool)
-        outside[at] = inner[at] > 0
-        found = new = at[outside[at] & (behind > left)[at]]      # the clothes cut the limb; from there on all that hangs together with it
+        outside[at] = inner[at] > 0      # before the clothes' outer side
+        found = new = at[outside[at] & (behind > left)[at]]      # there the clothes lie inside the body
         outside[found] = False
         while len(new):
             new = np.unique(np.concatenate([new - 1, new + 1, new - w, new + w]))
