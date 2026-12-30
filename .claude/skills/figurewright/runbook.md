@@ -87,8 +87,8 @@ Files without a folder are the character's own.
 | Mouth | `mouth()`: lips, both rows of teeth, tongue and dimples from about 15 numbers | `tool/mouth.py` |
 | Eyes, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
 | Body | lofts, made one closed skin by `fuse()`; give a new body `even`, faces of one size, about 6 mm for each metre of height | `body.py`, `tool/kit.py` |
-| Shirt | tubes as the cut, then dropped | `blouse.py`, `drape.py` |
-| Skirt | cone as the cut, then dropped | `drape.py` |
+| Shirt | tubes as the cut, then dropped | `tool/wear.py` |
+| Skirt | cone as the cut, then dropped | `tool/wear.py` |
 | Free locks | `strand(rows)`: closed lens-shaped lock along (x, depth, v, half width, facing), pushed out of the clothes; gives the guide its chain follows | `lock.py` |
 | Hair mass | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
 | Hands | shared; `HAND` in the character's `base.py` sizes them, and the finger joints follow | `tool/hands.py` |
@@ -103,7 +103,6 @@ Generalise these when the second character needs them, before building on them:
 | Where | What is fixed |
 |---|---|
 | `tool/fit.py`, `seen()` | clothed surface measured only at the first character's shoulders, z 1.15 to 1.30, half width .115; must cover every place hair or a braid touches |
-| `tool/build.sh` | parts named `skirt` and `blouse` are dropped by the character's own `drape.py`; for others use `tool/wear.py` |
 
 The dummy shows this first: short arms or a large head can make hands miss or collide, which changes the proportions or calls for new motion files.
 
@@ -116,7 +115,7 @@ One script for each layer in the character's folder: `upper.py`, `lower.py`, `sh
 2. **Pin** what holds the garment (waist, neck, cuffs), and also a hem shorter than about 10 cm: falling only crumples it, or it catches on the garment below.
 3. **Tuck** one garment into another by size: trousers narrow above the boot's top and run on inside it. Do not drop cloth on cloth.
 4. **Stiff things** (armour, belts, boots) are solids from rows of sizes and do not fall. Straps follow rays shot from inside at whatever lies outermost. Shine and shade are flat patches 1 mm above, in materials named `_gloss`, `_inner`, `line_`.
-5. `parts.json`: `"after": [["upper", "lower"], ["outer"]]` are the waves in which parts that rest on others are built; how each piece moves is said in `"moves"` (below). `"trunk": "even"` spreads a bend over the whole belly: needed for a stout body or armour, where a short bend shows as a line and lets the shirt through.
+5. `parts.json`: `"after": [["upper", "lower"], ["outer"]]` are the waves in which parts that rest on others are built, the hair last if it lies on clothes; parts it does not name are built first, all at once; how each piece moves is said in `"moves"` (below). `"trunk": "even"` spreads a bend over the whole belly: needed for a stout body or armour, where a short bend shows as a line and lets the shirt through.
 6. `bash check/through.sh <character>` finds skin that shows where clothes cover it at rest, in every motion and from 16 sides, and pictures the worst in red. Skin seen inside a cuff or a collar is as it should be; anything else is a fault. Then look at bend, twist, swing, arms up and sit yourself: the check does not see one garment coming through another.
 7. A dark slit in front of a raised arm is the shirt's fold turned inside out, not a tight shirt. Widen the passage from trunk to arm: `"armpit": [half width sideways, how far below the joint it starts, over what height]` in `parts.json`, as lengths on a figure whose head joint is 1.335 m high (default .035, .11, .05; .07, .15, .11 for a slim body in a blouse; .12, .22, .2 for a stout one with short arms). Letting the cloth out does not help. Between the legs it is `"crotch"`, the width over which one leg passes into the other (default .03; .10 for the same stout body).
 8. A waistband must reach well above the hem that hides it, or a bend shows the body between them.
@@ -126,11 +125,11 @@ One script for each layer in the character's folder: `upper.py`, `lower.py`, `sh
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
 
-## Cloth settings of a blouse and a skirt (`drape.py`)
+## Cloth settings of a blouse and a skirt
 
 - Bending 12 for the skirt, 40 for the blouse, chosen by eye; softer gave pleats and crumples.
 - Arms 45 degrees down while falling.
-- `EVEN = 25` rounds of evening out; seams, pins and edges are held.
+- 25 `rounds` of evening out; seams, pins and edges are held.
 - Read its log: `INSIDE ... at rest 0` and `arms out 0` are required.
 
 ## How each piece moves: `moves` in `parts.json`

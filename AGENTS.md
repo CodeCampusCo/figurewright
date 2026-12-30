@@ -2,7 +2,7 @@
 
 Figurewright makes VRM characters by script. The user is agents; the preview is for the person who judges the result. Before making or changing a character, read `.claude/skills/figurewright/SKILL.md`. For a new one it has the steps from the first drawing on: you lead, the person follows on the page.
 
-- When a person pastes a text that starts with `Figurewright:`, it answers the step shown, if it names one, and each numbered spot names its part: `characters/<character>/<part>.py` makes it, or `drape.py` for how cloth fell. Places are metres in the T-pose, x to the character's left, y up, z forward. A spot numbered `D` lies on a drawing, in pixels. Open the link to see what they saw.
+- When a person pastes a text that starts with `Figurewright:`, it answers the step shown, if it names one, and each numbered spot names its part: `characters/<character>/<part>.py` makes it. Places are metres in the T-pose, x to the character's left, y up, z forward. A spot numbered `D` lies on a drawing, in pixels. Open the link to see what they saw.
 - Build with `tool/build.sh <character> [part ...]`. The same sources give the same file, byte for byte: after a change that should change nothing, compare the hash.
 - Check your own work from every side and in motion before showing it. Checks need the preview server.
 - `characters/` belongs to whoever uses the tool and stays out of git, scripts, drawings and models alike. Nothing in the tool, the checks or the docs may need a particular character.
