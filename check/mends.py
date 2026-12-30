@@ -9,7 +9,7 @@ import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMPORTANT = "shoulder", "elbow", "waist", "neck", "thigh", "knee"
-TRIES, OTHERS, PART = 4, 2, 8      # tries for a fault in an important place, in any other, and for all faults of a part together: chosen, not measured
+TRIES, OTHERS, PART = 5, 2, 8      # tries for a fault in an important place, in any other, and for all faults of a part together: chosen, not measured
 
 
 def left(tries, part, place, fault):
