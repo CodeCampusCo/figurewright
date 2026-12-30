@@ -108,6 +108,9 @@ def comes_through():
             points = vrm.stand(swung[0])
             n = sum(len(vrm.through(points, yaw, pitch)[0]) for yaw in through.YAWS for pitch in through.PITCHES)
             if n < least or most is not None and n > most: yield f"{how}: {n} pixels of skin came through"
+        yield SEEN
+        apart = [p - [0, 0, .5] if skin else p for p, skin in zip(points, vrm.skin)]      # the body half a metre before its skirt
+        if n := len(vrm.through(apart, 0, 0)[0]): yield f"{n} pixels of skin that touches no cloth count as through it"
 
 
 def bends():
