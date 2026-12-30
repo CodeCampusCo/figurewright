@@ -91,6 +91,8 @@ def swings():
             most = max(most, far[tip])
             if far[bones].max() > pose.OFF: yield f"{id} at {t:.2f} s: a bone is {1000 * far[bones].max():.1f} mm away from where the player has it"
         if most < .05: yield "the hair hangs stiff"
+        first = {"motion": asked[0][0], "t": asked[0][1]}
+        if np.abs(pose.swung(file, [{"motion": "walk-forward", "t": .9, "caught": True}, first])[1] - swung[0]).max() > 1e-9: yield "what was asked before changes the answer"
 
 
 def bends():
