@@ -10,7 +10,7 @@ What you need is under "Needs" in the [README](README.md#needs); what each check
 
 - Test first, then open it. Say in it what you ran, on what, and what you did not run.
 - `characters/` is not in git, so nobody else has yours. Describe the kind of figure you tested on instead of naming it.
-- **A change that should change nothing**: build before and after, and compare the hashes. Build all parts both times, from the same sources, and write the first hash down before the second build overwrites the file. With the same Blender on the same system, the same sources give the same file, byte for byte.
+- **A change that should change nothing**: build before and after, and compare the hashes. Both times build all parts from the same sources into an empty `out/`, since what an earlier build left there can be read again, and write the first hash down before you empty it. With the same Blender on the same system, the same sources give the same file, byte for byte.
 - **A change that should change something**: compare before and after on the same input, and count the same things in both. If the change also shifts what a check looks at, hold that fixed.
 - **A new measure** counts only after it has caught a fault that you planted. Until then a reading of zero says nothing.
 - Look at pictures too. A build can pass every number and look wrong.
