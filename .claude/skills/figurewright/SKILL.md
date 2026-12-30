@@ -160,6 +160,6 @@ Keep the last good build to compare with. If two mends bring no clear gain, or b
 | Skirt kinks at the hip or legs cut through | it follows only the thighs, or only the hips | front on thighs, back on hips, chains below |
 | Legs come through only when walking somewhere | springs drag against the world | set `center` to the hips |
 | Hem crumples | too many joints or fat hit radii | 4 joints, smaller radii |
-| Waistband breaks when crouching | chains start above the hip joint | start them at the joint's height |
+| Waistband breaks when crouching | chains start too far above the hip joint | start them nearer to it; the runbook says under `hang` which heights to try |
 | Skin shows at the armpit | the sleeve or its weights do not follow the body | mend the cloth there; never hide the skin |
 | Short stray lines on cloth | small dents | even out |
