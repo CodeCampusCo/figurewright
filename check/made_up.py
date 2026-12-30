@@ -81,40 +81,56 @@ class Figure:
         open(file, "wb").write(b"glTF" + struct.pack("<II", 2, 28 + len(head) + len(self.data)) + struct.pack("<I", len(head)) + b"JSON" + head + struct.pack("<I", len(self.data)) + b"BIN\0" + self.data)
 
 
-def figure(start=.88, chains=14):
-    """start: the height at which the skirt's chains begin."""
+def wide_skirt(f, start, chains, fine, joints):
+    """A skirt to the ankle; each point goes with the two chains beside it."""
+    b = f.bone
+    levels, round_ = np.linspace(start, .1, joints), np.arange(chains) * 2 * np.pi / chains
+    wide = lambda y: .15 + .16 * (.96 - y) / .86
+    curtain = [f.chain(f"skirt{i}", "hips", [(wide(y) * np.sin(a), y, wide(y) * np.cos(a)) for y in levels], ["legs"], "hips", hitRadius=.012, stiffness=1.2, gravityPower=.5, dragForce=.5) for i, a in enumerate(round_)]
+    heights, across = np.linspace(.96, .1, 39 * fine + 1), 4 * chains * fine
+    points, out, weights = [], [], []
+    for y in heights:
+        for k in range(across):
+            a, i, s = k * 2 * np.pi / across, k // (4 * fine), k % (4 * fine) / 4 / fine
+            points.append((wide(y) * np.sin(a), y, wide(y) * np.cos(a)))
+            out.append((np.sin(a), 0, np.cos(a)))
+            d = (levels[0] - y) / (levels[0] - levels[1])
+            j, u = int(np.clip(np.floor(d), 0, joints - 2)), float(np.clip(d - np.clip(np.floor(d), 0, joints - 2), 0, 1))
+            weights.append({b["hips"]: 1} if d <= 0 else {n: w for c, q in ((i, 1 - s), ((i + 1) % chains, s)) for n, w in ((curtain[c][max(j - 1, 0)], q * (1 - u) * (j > 0)), (curtain[c][j], q * (u if j else 1))) if w > 0})
+    f.sheet("Clothes/skirt", np.array(points), np.array(out), weights, len(heights), across)
+
+
+def snug(f, how):
+    rows, a = np.linspace(.96, .5, 24), np.linspace(0, 2 * np.pi, 48, endpoint=False)
+    points = np.array([(.17 * np.sin(k), y, .1 * np.cos(k)) for y in rows for k in a])
+    weights = []
+    for x, y, _ in points:
+        leg, left = 0 if how == "stiff" else np.clip((.91 - y) / .1, 0, 1), np.clip(.5 + x / .1, 0, 1)
+        weights.append({f.bone["hips"]: 1 - leg, f.bone["leftUpperLeg"]: leg * left, f.bone["rightUpperLeg"]: leg * (1 - left)})
+    f.sheet("Clothes/skirt", points, np.array([(np.sin(k), 0, np.cos(k)) for _ in rows for k in a]), weights, len(rows), len(a))
+
+
+def figure(start=.88, chains=14, tight=None, fine=1, joints=7, wider=0):
+    """start: the height at which the skirt's chains begin. tight: instead a tight skirt to the knee without chains, that moves with the legs, or, "stiff", with the hips alone. fine: how many times finer skin and skirt are made. joints: of each chain of the skirt; wider: by how much what pushes it is wider than the legs."""
     f = Figure()
     b = f.bone
     f.push("head", "head", .1, (0, 1.52, 0))
     f.push("trunk", "chest", .11, (-.05, 1.25, 0), (.05, 1.25, 0))
     f.push("trunk", "hips", .12, (0, .92, 0))
     for side, x in (("left", .08), ("right", -.08)):
-        f.push("legs", side + "UpperLeg", .075, (x, .84, 0), (x, .47, 0))
-        f.push("legs", side + "LowerLeg", .055, (x, .47, 0), (x, .1, 0))
+        f.push("legs", side + "UpperLeg", .075 + wider, (x, .84, 0), (x, .47, 0))
+        f.push("legs", side + "LowerLeg", .055 + wider, (x, .47, 0), (x, .1, 0))
     # the body: trunk, head, legs, arms
     f.tube("Body/skin", [((0, y, 0), r, {b[n]: 1}) for y, r, n in ((.84, .13, "hips"), (.95, .115, "hips"), (1.05, .11, "spine"), (1.2, .12, "chest"), (1.33, .1, "chest"), (1.36, .045, "neck"), (1.42, .045, "neck"))])
     f.tube("Face/skin", [((0, 1.52 + .1 * np.cos(a), 0), .1 * np.sin(a) + 1e-4, {b["head"]: 1}) for a in np.linspace(0, np.pi, 9)][::-1])
     for side, x in (("left", .08), ("right", -.08)):
         rows = []
-        for y in np.linspace(.88, .06, 28):
+        for y in np.linspace(.88, .06, 27 * fine + 1):
             hip, knee, ankle = (np.clip((at + .05 - y) / .1, 0, 1) for at in (.86, .47, .08))
             rows.append(((x, y, 0), .045 + .03 * (y - .06) / .82, {b["hips"]: 1 - hip, b[side + "UpperLeg"]: hip * (1 - knee), b[side + "LowerLeg"]: knee * (1 - ankle), b[side + "Foot"]: ankle}))
-        f.tube("Body/skin", rows)
-    # a skirt to the ankle; each point goes with the two chains beside it
-    levels, round_ = np.linspace(start, .1, 7), np.arange(chains) * 2 * np.pi / chains
-    wide = lambda y: .15 + .16 * (.96 - y) / .86
-    curtain = [f.chain(f"skirt{i}", "hips", [(wide(y) * np.sin(a), y, wide(y) * np.cos(a)) for y in levels], ["legs"], "hips", hitRadius=.012, stiffness=1.2, gravityPower=.5, dragForce=.5) for i, a in enumerate(round_)]
-    heights, across = np.linspace(.96, .1, 40), 4 * chains
-    points, out, weights = [], [], []
-    for y in heights:
-        for k in range(across):
-            a, i, s = k * 2 * np.pi / across, k // 4, k % 4 / 4
-            points.append((wide(y) * np.sin(a), y, wide(y) * np.cos(a)))
-            out.append((np.sin(a), 0, np.cos(a)))
-            d = (levels[0] - y) / (levels[0] - levels[1])
-            j, u = int(np.clip(np.floor(d), 0, 5)), float(np.clip(d - np.clip(np.floor(d), 0, 5), 0, 1))
-            weights.append({b["hips"]: 1} if d <= 0 else {n: w for c, q in ((i, 1 - s), ((i + 1) % chains, s)) for n, w in ((curtain[c][max(j - 1, 0)], q * (1 - u) * (j > 0)), (curtain[c][j], q * (u if j else 1))) if w > 0})
-    f.sheet("Clothes/skirt", np.array(points), np.array(out), weights, len(heights), across)
+        f.tube("Body/skin", rows, 16 * fine)
+    if tight: snug(f, tight)
+    else: wide_skirt(f, start, chains, fine, joints)
     # hair to the hips, in strands behind and beside the head
     turned = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0.]])
     for i, a in enumerate(np.radians([90, 125, 160, 200, 235, 270])):
