@@ -214,7 +214,7 @@ From one pleated skirt to the knee on the same slim figure, its hip joint at .85
 - **Lay it over the body's hull**, of whole outlines, round and downwards. Followed direction by direction, the hollow between hip bone and seat made a corner at 45 degrees.
 - **Room**: 6 mm down to the hip joint, growing to 16 mm at .78, where the thigh pushes; with 6 mm all the way the outer thigh came through. Over a tucked shirt 5 mm.
 - **Close only down to where the flare's own slope takes over**, here from .94, then taut to the hem. Begun higher, the straight line ran past the belly. At the sides the drawn flare is needed from .82 down; at the back it would make a shelf.
-- In all motions about as much skin came through as with the loose skirt it replaced.
+- Skin through the cloth over 13 motions: 446 pixels, against 390 with the loose skirt it replaced. Most of it is a hole at the outer thigh in a twist (297 against 265), which the loose one had too; none on seat, belly and upper hips.
 
 ### Underwear
 
