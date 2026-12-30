@@ -32,7 +32,7 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers):
         wide = first(S["outline"], m["name"])
         toon = {"specVersion": "1.0", "transparentWithZWrite": False, "renderQueueOffsetNumber": 0, "shadeColorFactor": [min(1, b * r) for b, r in zip(base, ratio)],
                 "shadingShiftFactor": -first(S["edge"], m["name"]), "shadingToonyFactor": 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
-        if tex: toon["shadeMultiplyTexture"] = {"index": tex["index"]}
+        if tex: tex.pop("texCoord", None); toon["shadeMultiplyTexture"] = {"index": tex["index"]}   # one set of texture coordinates is all there is; Blender writes -1 for it when the mesh has been joined
         if wide: toon.update(outlineWidthFactor=wide, outlineColorFactor=[lin(l * 0.32) for l in light], outlineLightingMixFactor=0.0)
         m["extensions"] = {"VRMC_materials_mtoon": toon}; m.pop("extras", None)
     shape = lambda b, a, t, r: {"node": node[b], "shape": {"capsule": {"offset": gl(a - bones[b][1]), "tail": gl(t - bones[b][1]), "radius": r}} if t else {"sphere": {"offset": gl(a - bones[b][1]), "radius": r}}}

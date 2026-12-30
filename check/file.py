@@ -44,6 +44,9 @@ if not faults:   # the numbers can be read only when the indices hold
         m = g["meshes"][node["mesh"]]
         for k, p in enumerate(m["primitives"]):
             where = f"mesh {m.get('name')}[{k}]"; A = p["attributes"]; count = g["accessors"][A["POSITION"]]["count"]
+            paint = g["materials"][p["material"]] if isinstance(p.get("material"), int) and p["material"] < len(g.get("materials", [])) else {}
+            for t in [*paint.get("pbrMetallicRoughness", {}).values(), *paint.get("extensions", {}).get("VRMC_materials_mtoon", {}).values(), *paint.values()]:
+                if isinstance(t, dict) and "index" in t and f"TEXCOORD_{t.get('texCoord', 0)}" not in A: fault(where, "lacks the texture coordinates", t.get("texCoord", 0), "that", paint.get("name"), "asks for")
             for name, i in [*A.items(), *[(f"target {t} {n}", i) for t, T in enumerate(p.get("targets", [])) for n, i in T.items()]]:
                 if g["accessors"][i]["count"] != count: fault(where, name, "has", g["accessors"][i]["count"], "points, not", count)
                 if "bufferView" in g["accessors"][i] and g["accessors"][i]["componentType"] == 5126 and not all(map(math.isfinite, values(i)[1])): fault(where, name, "holds a number that is not finite")
