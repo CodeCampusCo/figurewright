@@ -98,7 +98,7 @@ Not made yet, so try small first: trousers, open jackets, hoods, braids, long sk
 
 ## Still tied to the first character
 
-Generalise these when the second character needs them, before building on them:
+Where a character needs more than these give, treat it as a gap in the tool ("Checking" in SKILL.md):
 
 | Where | What is fixed |
 |---|---|
@@ -121,7 +121,7 @@ One script for each layer in the character's folder: `upper.py`, `lower.py`, `sh
 8. A waistband must reach well above the hem that hides it, or a bend shows the body between them.
 
 9. **Folds**: the falling gives only soft ones. Those the drawing shows (armpit, elbow, crotch, above and round the boots) are strokes: `creases()` lays them on the finished garment at places read off the drawing, a dark line about 4 mm wide with a broader stroke in the shade colour beneath. For an arm drawn hanging, count along and across the arm from its joints. A soft light, as on metal, is a patch a millimetre above the surface run through `soften()`; stacked patches of rising brightness show as rings. A strap or edge the drawing shows from the front and from the back has to come round far enough to be seen in both.
-10. `bash check/beside.sh <character>` sets the drawing beside the character in the drawn pose, at the same size, and lays one over the other. Do not ask for a judgement before it agrees in outline, colour and folds, from the front, the side and the back. Go through it piece by piece, boots and small straps too: outline, ends, edges, lines, lights.
+10. `bash check/beside.sh <character>` sets the drawing beside the character in the drawn pose, at the same size, and lays one over the other. Go through it piece by piece from the front, the side and the back, boots and small straps too: outline, colour, folds, ends, edges, lines, lights. When you ask for a judgement, say where it still differs.
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
 
