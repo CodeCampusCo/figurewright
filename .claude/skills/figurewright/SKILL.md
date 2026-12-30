@@ -107,6 +107,7 @@ The test motions leave gaps: no arm goes overhead, and no elbow bends past about
 - Two readers of different makers, neither of whom built the figure, get the pictures, `form.md`, and the drawing of the dressed character. Where their words differ, the stricter one counts.
 - They mark first what the clothes will cover. On the bare body a covered place passes like a blind spot, which is what none of the eight sides shows. A fault of shape that would show through is noted and judged once the clothes are on. Of a dressed character, the dressed set counts.
 - Every other place gets `clean` (nothing wrong), `small` (seen only close) or `plain` (seen with the whole figure in the picture). Important are shoulder, elbow, waist, neck, thigh and knee: half-way they must be `clean`, in full `clean` or `small`. Elsewhere `small` passes. `plain` never does.
+- Skirts and long hair that swing hang stiff in these pictures. Legs or arms through them are no fault here and cost no try: judge them in the test motions, in the preview.
 - A stout figure whose limbs touch early cannot take every pose in full. The reader says so, and it is no fault.
 - The numbers that `stances.py` prints point to where to look; they decide nothing.
 - The test motions stay the last test. Do not tune to them.
