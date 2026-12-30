@@ -1,7 +1,7 @@
 """Parts of a character -> VRM 1.0. blender -b --factory-startup --python assemble.py -- parts.json out.vrm"""
 import bpy, json, os, re, sys, tempfile
 from mathutils import Vector
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, moves, sheet, vrm, weights
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, moves, sheet, trim, vrm, weights
 
 spec_path, out = sys.argv[sys.argv.index("--") + 1:]
 S = json.load(open(spec_path)); here = os.path.dirname(os.path.abspath(spec_path)); print("TERMS", json.dumps(vrm.terms(S), ensure_ascii=False))
@@ -56,6 +56,9 @@ for o in meshes:
         for b, w in row.items():
             if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([i], w, "REPLACE")
 
+release = S.get("release")
+if release: trim.mark(body, [bpy.data.objects[n] for n in own_ if re.search(moves.OWN, n)], [bpy.data.objects[n] for n, e, _ in order if e.get("with") == "skin" and "hang" not in e], .06 * U, release["margin"])
+
 # --- fewer meshes: the face with its shapes, the hair, the clothes. Only the shapes that an expression uses are kept.
 shapes = S.get("expressions") or {k.name: k.name for o in meshes if o.data.shape_keys for k in o.data.shape_keys.key_blocks[1:]}   # by default every shape the face has
 used = set(shapes.values())
@@ -76,6 +79,9 @@ joined["Hair"] = [o for o in meshes if is_hair(o)]
 joined["Clothes"] = [o for o in meshes if o not in joined["Face"] and not is_hair(o)]
 for name, group in joined.items():
     if group: join(name, group)
-tmp = os.path.join(tempfile.mkdtemp(), "body.glb")
-bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
-vrm.write(tmp, out, S, bones, humanoid, extras, shapes, *springs)
+def write(out):
+    tmp = os.path.join(tempfile.mkdtemp(), "body.glb")
+    bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
+    vrm.write(tmp, out, S, bones, humanoid, extras, shapes, *springs)
+write(out)
+if release: trim.cut(bpy.data.objects["Clothes"]); write(out[:-4] + "-release.vrm")

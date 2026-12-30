@@ -183,6 +183,7 @@ The hair still has keys of its own (`guides`, `ring`, below); these come before 
 - `authors`: one name or more; the build fails without. `terms`: what others may do, by VRM's names (`avatarPermission`, `commercialUsage`, `creditNotation`, `modification`, `allowRedistribution` and the rest: a wrong one prints the list). What is left out gets VRM's default, the strictest; the build prints them all.
 - Places (`bones`) are metres as everywhere else: x to its left, y up, z forward. What scripts write into `out/` (`hair.json`, `hands.json`) has Blender's axes instead: y to its back, z up.
 - `guides` (locks): `file`, `joints` 4, `from` (height), `closer`, `pull` .26, `drag` .6, `hit` [.003, .011]. They and `ring` are pushed by the colliders `head`, `neck`, `chest` and `arms`, which must be there.
+- `release`: `{"margin": .084}` also writes `out/<character>-release.vrm`, without the skin that lies for good under clothes that move `with: skin`. `margin` (metres) is how much more skin stays round all that can be seen at rest through a collar, a cuff or a hem: at least as far as the cloth slides over the skin. `bash check/apart.sh <character>` must then find 0 pixels. Under wide sleeves little goes, so look at what `TRIM` prints before giving it.
 - `ring` (hair mass): chains round the head, with a gap at the face.
 - `layers`: what the preview shows and hides together, by material name; the first that fits counts. Keep the names general (Upper wear, Lower wear), so that they hold for trousers and armour too.
 - `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name.
@@ -207,6 +208,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
 | Is it like the drawing, dressed? | `bash check/beside.sh <character>` |
 | Does skin show through the clothes in any motion? | `bash check/through.sh <character>` |
+| Does the release look like the whole character, to the pixel? | `bash check/apart.sh <character>` |
 | Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |
 | Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb` |
 
