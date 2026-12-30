@@ -53,7 +53,7 @@ const readAsk = async () => { const a = await found(`../characters/${current}/ou
 const pressed = {}, motionButtons = [];
 const playing = on => { stage.paused = !on; $("toggle").classList.toggle("paused", !on); $("toggle").setAttribute("aria-label", on ? "Pause" : "Play"); keep(); };
 const seek = t => { playing(false); stage.seek(t); keep(); }, arrive = t => { playing(false); stage.arrive(t); keep(); }, forward = () => { playing(false); for (let i = 0; i < 3; i++) stage.step(STEP / 3); keep(); }, backward = () => arrive(stage.time - STEP);
-async function play(id, how) { await stage.play(id, how); motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); document.body.classList.toggle("held", id === DRAWN.id); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
+async function play(id, how) { await stage.play(id, how); if (stage.motion?.id !== id) return; /* another was chosen meanwhile */ motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); document.body.classList.toggle("held", id === DRAWN.id); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
 
 const choice = m => { const b = make("button", {textContent: m.name, onclick: () => { if (stage.vrm) { showDrawing(false); play(m.id); } }}); motionButtons.push([b, m.id]); $("motions").append(b); };
 choice(DRAWN); for (const group of [...new Set(stage.motions.map(m => m.group))]) { $("motions").append(make("h2", {textContent: group})); stage.motions.filter(m => m.group === group).forEach(choice); }
