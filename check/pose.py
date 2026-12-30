@@ -1,8 +1,10 @@
 """How a character stands in a test motion, without a browser: where three-vrm, and so the preview, puts each bone.
 
+    python3 check/pose.py moments
     python3 check/pose.py model.vrm places.json
 
-compares every bone with the places that check/pose.sh took from the preview, and ends with 1 when one is off. Needs numpy.
+The first prints the moments of each motion that check/pose.sh asks the preview for; the second compares every bone with the places it got, and ends with 1 when one is off. Needs numpy. The points of the skin are not compared.
+Read is what tool/ writes. A file with a part that would come out wrong is refused: see Unread.
 Springs, constraints and the way that a walk covers are left out: skirts and long hair stay stiff on the bone they hang from."""
 import json, os, struct, sys
 import numpy as np
@@ -12,6 +14,10 @@ OFF = .0005      # metres a bone, or a point REACH away from it, may lie elsewhe
 REACH = .1
 KINDS = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+
+class Unread(ValueError):
+    """The file has something that is not read here."""
 
 
 class Glb:
@@ -28,19 +34,20 @@ class Glb:
         wide, kind, r = WIDTHS[a["type"]], KINDS[a["componentType"]], np.zeros((a["count"], WIDTHS[a["type"]]))
         def part(at, kind, count, wide=1):
             v = self.g["bufferViews"][at["bufferView"]]
-            if v.get("byteStride", 0) not in (0, wide * np.dtype(kind).itemsize): raise ValueError("points laid out in turns are not read")
+            if v.get("byteStride", 0) not in (0, wide * np.dtype(kind).itemsize): raise Unread("points laid out in turns")
             return np.frombuffer(self.data, kind, count * wide, v.get("byteOffset", 0) + at.get("byteOffset", 0)).reshape(count, wide)
         if "bufferView" in a: r[:] = part(a, kind, a["count"], wide)
         if "sparse" in a:
             s = a["sparse"]
             r[part(s["indices"], KINDS[s["indices"]["componentType"]], s["count"])[:, 0]] = part(s["values"], kind, s["count"], wide)
+        if a.get("normalized"): r /= np.iinfo(kind).max
         self.read[i] = r
         return r
 
     def own(self, i):
         """A node's place and turn in the node above it."""
         node, m = self.g["nodes"][i], np.eye(4)
-        if "matrix" in node: return np.reshape(node["matrix"], (4, 4)).T
+        if "matrix" in node: return np.reshape(np.array(node["matrix"], float), (4, 4)).T
         m[:3, :3] = matrix(np.array(node.get("rotation", [0, 0, 0, 1.]))) * node.get("scale", [1, 1, 1])
         m[:3, 3] = node.get("translation", [0, 0, 0])
         return m
@@ -64,7 +71,9 @@ def matrix(q):
 
 def turn(m):
     """A matrix without its scale."""
-    return m[:3, :3] / np.linalg.norm(m[:3, :3], axis=0)
+    r = m[:3, :3] / np.linalg.norm(m[:3, :3], axis=0)
+    if np.abs(r.T @ r - np.eye(3)).max() > 1e-3: raise Unread("a bone under a node that is scaled unevenly")
+    return r
 
 
 def between(times, values, t):
@@ -88,7 +97,7 @@ class Clip(Glb):
         a = self.g["animations"][0]
         for c in a["channels"]:
             s = a["samplers"][c["sampler"]]
-            if s.get("interpolation", "LINEAR") != "LINEAR": raise ValueError(f"{file}: only straight steps between keys are read")
+            if s.get("interpolation", "LINEAR") != "LINEAR": raise Unread(f"{file}: steps between keys that are not straight")
             if c["target"]["node"] in self.bones: self.keys[c["target"]["node"], c["target"]["path"]] = self.table(s["input"])[:, 0], self.table(s["output"])
         self.duration = max(times[-1] for times, _ in self.keys.values())
 
@@ -108,13 +117,28 @@ class Clip(Glb):
 def motions(): return {m["id"]: m for m in json.load(open(os.path.join(HERE, "../motions/motions.json")))}
 
 
+def clips(id):
+    """The files of a motion of motions.json, each with the seconds that it is played."""
+    return [(c, f.get("seconds", c.duration)) for f in motions()[id]["files"] for c in [Clip(os.path.join(HERE, "../motions", f["file"] + ".vrma"))]]
+
+
 def moment(id, t):
-    """What Clip.pose gives, for a motion of motions.json: its files one after another, the last pose held."""
-    clips = [(c, f.get("seconds", c.duration)) for f in motions()[id]["files"] for c in [Clip(os.path.join(HERE, "../motions", f["file"] + ".vrma"))]]
-    for c, long in clips:
-        if t <= long: break
+    """What Clip.pose gives, for a motion of motions.json: its files one after another. A loop begins again after its end; any other motion holds its last pose."""
+    parts = clips(id)
+    whole = sum(long for _, long in parts)
+    t = t % whole if motions()[id].get("loop") else min(max(t, 0), whole)
+    for c, long in parts:
+        if t <= long or c is parts[-1][0]: return c.pose(min(t, c.duration))
         t -= long
-    return c.pose(min(t, c.duration))
+
+
+def moments(id):
+    """Seconds to compare at: some in each file of a motion, close to both sides of each seam, and past the end."""
+    out, start = [], 0
+    for _, long in clips(id):
+        out += [start + long * k for k in (.07, .52, .78)] + [start + long - .01, start + long + .01]
+        start += long
+    return [*out, start + .4]
 
 
 def stand(vrm, turns, hips=None):
@@ -134,6 +158,7 @@ def stand(vrm, turns, hips=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["moments"]: sys.exit(print(json.dumps({id: moments(id) for id in motions()})))
     if len(sys.argv) != 3: sys.exit(__doc__)
     vrm, bad = Glb(sys.argv[1]), 0
     bones = vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]

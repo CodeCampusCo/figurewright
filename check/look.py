@@ -29,6 +29,8 @@ class Vrm(pose.Glb):
         self.parts, held = [], []
         for i, node in enumerate(self.g["nodes"]):
             if "mesh" not in node: continue
+            if any(self.g["meshes"][node["mesh"]].get("weights", [])): raise pose.Unread("a shape that is moved before any expression")
+            if "skin" in node and head not in self.g["skins"][node["skin"]]["joints"]: raise pose.Unread("a skin without the head bone")
             for p in self.g["meshes"][node["mesh"]]["primitives"]:
                 self.parts.append((i, p))
                 bone = self.g["skins"][node["skin"]]["joints"].index(head) if "skin" in node else -1
@@ -62,7 +64,8 @@ class Vrm(pose.Glb):
         if "skin" not in node: return stood[i][None]
         skin = self.g["skins"][node["skin"]]
         bones = stood[skin["joints"]] @ self.table(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
-        return np.einsum("pk,pkij->pij", self.table(p["attributes"]["WEIGHTS_0"]), bones[self.table(p["attributes"]["JOINTS_0"]).astype(int)])
+        weights = self.table(p["attributes"]["WEIGHTS_0"])
+        return np.einsum("pk,pkij->pij", weights / np.maximum(weights.sum(1, keepdims=True), 1e-9), bones[self.table(p["attributes"]["JOINTS_0"]).astype(int)])
 
     def face(self, given, yaw=0, pitch=0, stood=None):
         """The parts for draw.picture with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
@@ -84,6 +87,7 @@ class Vrm(pose.Glb):
             toon = m.get("extensions", {}).get("VRMC_materials_mtoon", {})
             light = m.get("pbrMetallicRoughness", {}).get("baseColorFactor", [1] * 4)[:3]
             out.append((points * [1, -1, -1], faces, shown(light), shown(toon.get("shadeColorFactor", light))))
+            if toon.get("outlineWidthMode") == "screenCoordinates": raise pose.Unread("an outline measured on the screen")
             if toon.get("outlineWidthMode", "none") != "none" and toon.get("outlineWidthFactor"):
                 hull = points + normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9) * toon["outlineWidthFactor"]
                 a, b, c = (hull[faces[:, k]] for k in range(3))
@@ -126,13 +130,16 @@ def around(vrm, stood, bone=None, size=400):
     return np.vstack([np.hstack([vrm.picture({}, yaw, centre, (CLOSE if bone else TALL) * tall, size, stood=stood) for yaw in row]) for row in SIDES])
 
 
-if __name__ == "__main__":
+def main():
     file, out, kind = (sys.argv[1:] + ["faces"])[:3]
     draw.LIGHT = np.array([-.12, -.35, .93])
     if kind in pose.motions() and len(sys.argv) in (5, 6):
+        try: t = float(sys.argv[4])
+        except ValueError: t = np.nan
+        if not np.isfinite(t): sys.exit(f"seconds as a number, not {sys.argv[4]}")
         vrm = Vrm(file)
         if sys.argv[5:] and sys.argv[5] not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]: sys.exit(f"no bone {sys.argv[5]}")
-        draw.save(around(vrm, pose.stand(vrm, *pose.moment(kind, float(sys.argv[4]))), *sys.argv[5:]), out)
+        draw.save(around(vrm, pose.stand(vrm, *pose.moment(kind, t)), *sys.argv[5:]), out)
         for row in SIDES: print(" | ".join(f"{kind} at {yaw}" for yaw in row))
         sys.exit()
     if kind not in ("faces", "near", "mouth", "wink", "under"): sys.exit(__doc__)
@@ -142,3 +149,8 @@ if __name__ == "__main__":
     pictures = [[vrm.picture(w, yaw, centre, span, wide, pitch=pitch) for _, w, yaw in row] + [np.full((wide, wide, 3), 255.)] * (across - len(row)) for row in rows]
     draw.save(np.vstack([np.hstack(r) for r in pictures]), out)
     for i, row in enumerate(rows): print(f"row {i + 1}:", " | ".join(n for n, *_ in row))
+
+
+if __name__ == "__main__":
+    try: main()
+    except (pose.Unread, KeyError) as e: sys.exit(f"{sys.argv[1]} cannot be read here: {f'no {e}' if isinstance(e, KeyError) else e}")
