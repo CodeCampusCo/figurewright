@@ -56,8 +56,12 @@ for o in meshes:
         for b, w in row.items():
             if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([i], w, "REPLACE")
 
-release = S.get("release")
-if release: trim.mark(body, [bpy.data.objects[n] for n in own_ if re.search(moves.OWN, n)], [bpy.data.objects[n] for n, e, _ in order if e.get("with") == "skin" and "hang" not in e], .06 * U, release["margin"])
+release = S.get("release", {})
+if "margin" in release: trim.mark(body, [bpy.data.objects[n] for n in own_ if re.search(moves.OWN, n)], [bpy.data.objects[n] for n, e, _ in order if e.get("with") == "skin" and "hang" not in e], .06 * U, release["margin"])
+
+if "off" in release:
+    names = [o.name for o in meshes]
+    for k, o in enumerate(meshes): o.data.attributes.new("piece", "INT", "FACE").data.foreach_set("value", [k] * len(o.data.polygons)); trim.border(o)
 
 # --- fewer meshes: the face with its shapes, the hair, the clothes. Only the shapes that an expression uses are kept.
 shapes = S.get("expressions") or {k.name: k.name for o in meshes if o.data.shape_keys for k in o.data.shape_keys.key_blocks[1:]}   # by default every shape the face has
@@ -84,4 +88,8 @@ def write(out):
     bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
     vrm.write(tmp, out, S, bones, humanoid, extras, shapes, *springs)
 write(out)
-if release: trim.cut(bpy.data.objects["Clothes"]); write(out[:-4] + "-release.vrm")
+if "margin" in release: trim.cut(bpy.data.objects["Clothes"])
+if "off" in release:   # not the face: its expressions would have to be thinned alike
+    for n in ("Clothes", "Hair"):
+        if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U, names, release.get("whole"))
+if release: write(out[:-4] + "-release.vrm")

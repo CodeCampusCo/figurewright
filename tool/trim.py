@@ -1,6 +1,7 @@
 """The skin that clothes cover for good, left out of the file that is given away."""
-import math
-from mathutils import Vector
+import math, re
+import numpy as np
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -22,3 +23,44 @@ def mark(body, skins, clothes, far, margin):
 def cut(o):
     import bmesh
     b = bmesh.new(); b.from_mesh(o.data); k = b.faces.layers.bool["trim"]; bmesh.ops.delete(b, geom=[f for f in b.faces if f[k]], context="FACES"); b.to_mesh(o.data); b.free()
+
+def border(o):
+    """Marks the points on open edges, on folds sharper than 60 degrees (the hem of a cloth with thickness) and between materials, with their neighbours: the outline tears first where these move."""
+    import bmesh
+    b = bmesh.new(); b.from_mesh(o.data); on = {v for e in b.edges if len(e.link_faces) != 2 or e.link_faces[0].material_index != e.link_faces[1].material_index or e.calc_face_angle() > math.pi / 3 for v in e.verts}
+    on |= {e.other_vert(v) for v in on for e in v.link_edges}; keep = [v in on for v in b.verts]; b.free(); o.data.attributes.new("border", "BOOLEAN", "POINT").data.foreach_set("value", keep)
+
+def bend(arm):
+    """One arm up, one down, one leg drawn up, elbows, knees and trunk bent: where cloth folds, a thinned one shows it."""
+    import bpy
+    for b, axis, deg in (("spine", "Z", 25), ("chest", "X", 15), ("leftUpperArm", "Y", -75), ("rightUpperArm", "Y", -70), ("leftLowerArm", "Z", 80), ("rightLowerArm", "Z", -80), ("leftUpperLeg", "X", 80), ("leftLowerLeg", "X", -90), ("rightLowerLeg", "X", -40), ("leftHand", "Y", 30), ("rightHand", "Y", 30)):
+        if p := arm.pose.bones.get(b): at = Matrix.Translation(p.head); p.matrix = at @ Matrix.Rotation(math.radians(deg), 4, axis) @ at.inverted() @ p.matrix; bpy.context.view_layer.update()
+
+def thin(o, far, names, whole, least=500):
+    """Fewer faces, piece by piece, as few as leave 99.5 % of the surface within `far` of where it was, at rest and bent. Pieces under `least` triangles, creases, nails and buttons, stay whole. So does what `whole` names. Points marked as border stay in place."""
+    import bmesh, bpy
+    arm = o.parent; bend(arm); at = lambda m: ([v.co.copy() for v in m.vertices], [p.vertices[:] for p in m.polygons])
+    def off(a, b):
+        d = [T.find_nearest(p)[3] for (P, F), (Q, G) in ((a, b), (b, a)) for T in [BVHTree.FromPolygons(Q, G)] for p in P + [sum((P[i] for i in f), Vector()) / len(f) for f in F]]; return sorted(d)[int(.995 * (len(d) - 1))]
+    kinds = np.zeros(len(o.data.polygons), int); o.data.attributes["piece"].data.foreach_get("value", kinds); made = []
+    for k in np.unique(kinds):
+        c = bpy.data.objects.new(f"{o.name}_{k}", o.data.copy()); bpy.context.collection.objects.link(c); made.append(c)
+        b = bmesh.new(); b.from_mesh(c.data); L = b.faces.layers.int["piece"]; bmesh.ops.delete(b, geom=[f for f in b.faces if f[L] != k], context="FACES"); b.to_mesh(c.data); b.free()
+        if len(c.data.polygons) < least or whole and re.search(whole, names[k]): continue
+        full = c.copy(); full.data = c.data.copy(); bpy.context.collection.objects.link(full); keep = [a.value for a in c.data.attributes["border"].data]
+        free = c.vertex_groups.new(name="free"); free.add([i for i, x in enumerate(keep) if not x], 1, "REPLACE"); m = c.modifiers.new("thin", "DECIMATE"); m.vertex_group = "free"; a = c.modifiers.new("arm", "ARMATURE"); a.object = arm
+        def both():
+            for on in (False, True): a.show_viewport = on; bpy.context.view_layer.update(); yield at(c.evaluated_get(bpy.context.evaluated_depsgraph_get()).data)
+        m.show_viewport = False; was = list(both()); m.show_viewport = True; lo, hi = .01, 1.0
+        for _ in range(7):
+            m.ratio = (lo * hi) ** .5; lo, hi = (lo, m.ratio) if all(off(x, y) <= far for x, y in zip(was, both())) else (m.ratio, hi)
+        m.ratio = hi; c.modifiers.remove(a); t = c.modifiers.new("normals", "DATA_TRANSFER"); t.object = full; t.use_loop_data = True; t.data_types_loops = {"CUSTOM_NORMAL"}; t.loop_mapping = "POLYINTERP_NEAREST"
+        e = c.evaluated_get(bpy.context.evaluated_depsgraph_get()); new = bpy.data.meshes.new_from_object(e, preserve_all_data_layers=True, depsgraph=bpy.context.evaluated_depsgraph_get()); c.modifiers.clear(); c.data = new; c.vertex_groups.remove(c.vertex_groups["free"])
+        there = KDTree(len(new.vertices)); [there.insert(v.co, i) for i, v in enumerate(new.vertices)]; there.balance(); gap = max((there.find(p)[2] for p, x in zip(was[0][0], keep) if x), default=0)
+        print("THIN", names[k], len(was[0][1]), "->", len(new.polygons), "border points", sum(keep), "moved by mm", round(1000 * gap, 3)); bpy.data.objects.remove(full)
+    name = o.data.name; o.data = made[0].data; bpy.ops.object.select_all(action="DESELECT")
+    for c in made[1:]: c.select_set(True)
+    bpy.data.objects.remove(made[0]); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.join() if len(made) > 1 else None
+    for p in arm.pose.bones: p.matrix_basis.identity()
+    if name in bpy.data.meshes: bpy.data.meshes[name].name += "_full"
+    o.data.name = name
