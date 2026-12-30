@@ -4,7 +4,7 @@
     python3 check/mends.py <character> try <part> <place> "<fault>" "<cause, and how it was made sure of>" "<what is changed>" "<what should be seen after it>"
     python3 check/mends.py <character> kept|undone "<what was seen>"
 
-The first shows every fault with the tries that are left. The second is written before a try, the third after it. Kept or undone, a try is spent. A place is a joint of motions/poses.json without its side, such as knee, or one of the others below: both sides are one fault. Give the same fault the same words each time: this list cannot tell that a new name means an old fault, so the tries of a whole part are limited as well. A fault that comes back after it was mended is not tried again either."""
+The first shows every fault with the tries that are left. The second is written before a try, the third after it. Kept or undone, a try is spent. A part is a step of the table in "Handing over" in SKILL.md, such as "head mouths", or a garment; always give it the same name. A place is a joint of motions/poses.json without its side, such as knee, or one of the others below: both sides are one fault. Give the same fault the same words each time: this list cannot tell that a new name means an old fault, so the tries of a whole part are limited as well. A fault that comes back after it was mended is not tried again either."""
 import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
