@@ -39,7 +39,7 @@ Commands and file forms: "A new character" in the runbook. Run `tool/ask.py <nam
 
 Each step gives the next one something real to rest on.
 
-1. **Drawings**: best one picture with everything in it, drawn from words alone in one go, so that all views agree: the master. The body in a T-pose, dressed and plain; the head with its hair and bald; every mood; the open mouth from the side ("Prompts for the drawings" in the runbook). Take every part from the master, never from a picture made after it: a drawing of a drawing drifts. When a part is refused, start it again from the master or the prompt, not from the refused part. Keep prompt, master and results in one folder.
+1. **Drawings**: best one picture with everything in it, drawn from words alone in one go, so that all views agree: the master. The body in a T-pose, dressed and plain; the head with its hair and bald; every mood; the open mouth from the side ("Prompts for the drawings" in the runbook). Take every part from the master, never from a picture made after it: a drawing of a drawing drifts. When a part is refused, start it again from the master or the prompt, not from the refused part. Before a master is accepted, lay its bald head beside that of any character given as an example of style, on one scale, and compare skull, jaw, chin, nose, ear and neck: it can come out as the same head, and a judge who sees only the new one finds nothing wrong. Keep prompt, master and results in one folder.
 2. **Frame file**: landmarks in `sheet.json`, then joints, and the place and size where parts meet. Every part maker reads it.
 3. **Body**: the whole body, plain and closed, also where clothes will cover it, in the size it is drawn without clothes. The neck belongs to it, as a closed piece of its own ("Neck" in the runbook).
 4. **Head and face**, judged bald and in clay before any hair, each checked against the drawings before the next: shape of the head from its own drawn lines, the three-quarter view, eyes and ears, mouths, then lids, brows and gaze, then the head alone as a VRM file in the preview. It is drawn with its neck, since jaw line and nape are read there, but joined to the body without it. Never bend a ready-made head into the character.
@@ -87,20 +87,40 @@ Each step gives the next one something real to rest on.
 
 ## Checking
 
-Check your own work before showing it, and show the first round, with its known faults; of a head, first mend what is plainly off (3, below). When something fails, find the cause first. Wrong data: mend it, twice at most for each fault. A gap in the tool: mend it at once if that adds no option, condition or exception and works at the first try; otherwise deliver the character and write down the fault, its cause and how the tool should be mended.
-
-Gaps go to `characters/<character>/gaps.md`.
+Check your own work before showing it, and show the first round, with its known faults; of a head, first mend what is plainly off (3, below). What fails goes through "Mending" below.
 
 Picture the finished file as a player shows it: with its outlines, and with expressions holding each other back. Pictures of the parts alone miss both.
 
 1. **Prove each measure**: put a known fault in and see it caught; measure a character already accepted, if there is one, for a reference value. A reading of zero from an unproven measure means nothing.
 2. **Measure, then look**: numbers in every test motion, always including a walk on the spot and one that travels (big strides and moving through space show faults that standing motions hide), then pictures at the worst moments and the undrawn angles. A build can pass every number and look wrong. Look at the head from below too, mouth shut and open (`check/look.py`, `under`), and count the skin's open edges (`check/edges.py`): a hole under the chin shows from no other side.
-3. **Go through the head by name.** Brow, eye, nose, mouth, ear, cheek, jaw line, chin, neck: each in every drawn view, front, turned and side, against the drawing on one scale (`check/overlay.py`; for small things the drawing enlarged beside the model). Write a verdict for each: `as drawn`, `off, small` or `plainly off`, with what is off. Mend what is plainly off before you show the head: named as a known fault, it is still plainly off. After two failed mends it may go forward, with the cause. Outlines compared height by height, or one look at the whole, pass over an ear that is wrong.
+3. **Go through the head by name.** Brow, eye, nose, mouth, ear, cheek, jaw line, chin, neck: each in every drawn view, front, turned and side, against the drawing on one scale (`check/overlay.py`; for small things the drawing enlarged beside the model). Write a verdict for each: `as drawn`, `off, small` or `plainly off`, with what is off. Mend what is plainly off before you show the head: named as a known fault, it is still plainly off. With its tries spent it may go forward, with the cause. Outlines compared height by height, or one look at the whole, pass over an ear that is wrong.
 4. **Swing is judged over time**: in moments one after another, not in one picture.
 5. **No drawing for it?** A fresh reader names the place and direction; build several strengths at once; other fresh readers choose blind.
 6. After any change, rerun the checks of everything that rests on it: new cloth means hair again.
 
-A part is good when it is closed, its measures are no worse than those of a character already accepted (without one, the readings under "Checks" in the runbook), and it looks right from all round, standing and in motion. What falls short after two mends is a known fault: say so and go on.
+A part is good when it is closed, its measures are no worse than those of a character already accepted (without one, the readings under "Checks" in the runbook), and it looks right from all round, standing and in motion. What still falls short when its tries are spent is a known fault: say so and go on.
+
+### Do the joints hold?
+
+The test motions leave gaps: no arm goes overhead, and no elbow bends past about 104 degrees. So the finished body, and again the dressed figure, stand in the eleven poses of `motions/poses.json`: `check/stances.py` pictures them half-way and in full, and writes `form.md`.
+
+- Two readers of different makers, neither of whom built the figure, get the pictures, `form.md`, and the drawing of the dressed character. Where their words differ, the stricter one counts.
+- They mark first what the clothes will cover. On the bare body a covered place passes like a blind spot, which is what none of the eight sides shows. A fault of shape that would show through is noted and judged once the clothes are on. Of a dressed character, the dressed set counts.
+- Every other place gets `clean` (nothing wrong), `small` (seen only close) or `plain` (seen with the whole figure in the picture). Important are shoulder, elbow, waist, neck, thigh and knee: half-way they must be `clean`, in full `clean` or `small`. Elsewhere `small` passes. `plain` never does.
+- A stout figure whose limbs touch early cannot take every pose in full. The reader says so, and it is no fault.
+- The numbers that `stances.py` prints point to where to look; they decide nothing.
+- The test motions stay the last test. Do not tune to them.
+
+**A judge who fills in a table writes "clean" everywhere.** So ask every judge, of anything, also for the three weakest points, in every case, even when all of it passes.
+
+## Mending
+
+1. **Find the cause first**, and make sure of it. A try without a cause is a try wasted: look further, or report the fault as it is.
+2. **A gap in the tool** is no fault of the character. Mend it at once if that adds no option, condition or exception and works at the first try; otherwise deliver the character and write the fault, its cause and how the tool should be mended into `gaps.md`. The width of the bend at elbow and knee is such a thing: it is the same for every character.
+3. **Every fault of the character has a fixed number of tries**: 4 in an important place, 2 anywhere else, 8 for all faults of a part together. The numbers are choices. `check/mends.py` counts them and shows what is left. Before each try write down the cause, the change, and what should be seen after it; afterwards what was seen, and whether it was kept.
+4. **Keep a mend only if its fault got better and nothing else got a worse word.** Otherwise undo it at once. Kept or undone, the try is spent, and a new name for the fault gives no new ones.
+5. **Stop** when the tries are spent, when two in a row were undone, or when a mended fault comes back. The best build so far stays.
+6. **Report what is left** in `handoff.md`, what is most visible first: pose or view, place, picture at the start and now, cause, what was tried and whether it was kept, character or tool, and what the person should decide. Below it the small faults let pass, and what was not checked.
 
 ## Handing over
 
@@ -121,7 +141,7 @@ It says:
 2. The files that count, the command that builds, and the hash of the result.
 3. Where the part meets others: point to `frame.md`, and say what in it is new or not yet tried.
 4. What may not change.
-5. The list from "Checking" and the known faults, each with its cause if known.
+5. The list from "Checking" and the known faults, reported as "Mending" says.
 6. What was tried and failed, and why.
 7. Advice: what you would do first, and what to look out for.
 
@@ -134,12 +154,13 @@ Everything about a character lives in its own folder, and each thing stands in o
 - `sheet.json`: height and landmarks, in pixels of the drawings.
 - `frame.md`: what all parts share: size, joints, the places where parts meet, colours, outline.
 - `handoff.md`: where the work stands, for the next session.
+- `mends.json`: the tries at each fault, written by `check/mends.py`.
 - `gaps.md`: what the tool or these docs lacked. Faults of the character itself go into `handoff.md`.
 - `sheets/`: the master and its prompt.
 
 ## When it goes wrong
 
-Keep the last good build to compare with. If two mends bring no clear gain, or bring a new fault, undo them and stop changing numbers: the cause is in the structure, what it is made of, what carries it, or the order. Write that down. The table helps to find the cause before the first mend.
+Keep the last good build to compare with. When tries are undone, stop changing numbers: the cause is in the structure, what it is made of, what carries it, or the order. Write that down. The table helps to find the cause before the first mend.
 
 | Seen | Usual cause | Change |
 |---|---|---|
