@@ -23,17 +23,17 @@ def save(g, rest, out):
     open(out, "wb").write(struct.pack("<III", 0x46546C67, 2, size) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(rest), 0x004E4942) + rest); return size
 def toon(g, S, extras):
     """The materials that Blender wrote become toon materials. extras: material name -> its light and shade colours."""
-    first = lambda table, name: next(v for r, v in table if re.search(r, name))
+    first = lambda table, name: next(row[1:] for row in table if re.search(row[0], name))
     lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
     for m in g["materials"]:
         x = extras.get(m["name"], {}); pbr = m["pbrMetallicRoughness"]; tex = pbr.get("baseColorTexture"); base = pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]
         light, shade = x.get("light", [1, 1, 1]), x.get("shade", [1, 1, 1]); unlit = re.search(S["unlit"], m["name"])
         ratio = [1, 1, 1] if unlit else [lin(l * s) / max(lin(l), 1e-4) for l, s in zip(light, shade)]
-        wide = first(S["outline"], m["name"])
+        wide, *line = first(S["outline"], m["name"])   # line: the drawn line's own colour, if one is given
         toon = {"specVersion": "1.0", "transparentWithZWrite": False, "renderQueueOffsetNumber": 0, "shadeColorFactor": [min(1, b * r) for b, r in zip(base, ratio)],
-                "shadingShiftFactor": -first(S["edge"], m["name"]), "shadingToonyFactor": 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
+                "shadingShiftFactor": -first(S["edge"], m["name"])[0], "shadingToonyFactor": 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
         if tex: tex.pop("texCoord", None); toon["shadeMultiplyTexture"] = {"index": tex["index"]}   # one set of texture coordinates is all there is; Blender writes -1 for it when the mesh has been joined
-        if wide: toon.update(outlineWidthFactor=wide, outlineColorFactor=[lin(l * 0.32) for l in light], outlineLightingMixFactor=0.0)
+        if wide: toon.update(outlineWidthFactor=wide, outlineColorFactor=[lin(c) for c in (line[0] if line else [l * 0.32 for l in light])], outlineLightingMixFactor=0.0)
         m["extensions"] = {"VRMC_materials_mtoon": toon}; m.pop("extras", None)
     g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_materials_mtoon"})
 def grip(e, bones):
