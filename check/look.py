@@ -123,8 +123,8 @@ def sheet(vrm, kind):
     return [[(name(w, yaw), w, yaw) for w, yaw in row] for row in rows], centre, span, wide, pitch
 
 
-def around(vrm, stood, bone=None, size=400):
-    """The figure as it stands (from pose.stand) from eight sides, or close to a bone's joint. It is in the middle wherever it has gone, at its own height over the floor; where it reaches out of the picture, the picture takes in more."""
+def row(vrm, stood, sides, bone=None, size=400):
+    """The figure as it stands (from pose.stand) from these sides, or close to a bone's joint. It is in the middle wherever it has gone, at its own height over the floor; where it reaches out of the picture, the picture takes in more."""
     joint = lambda name: stood[vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"][name]["node"]][:3, 3] * [1, -1, -1]
     tall = vrm.box(np.vstack([vrm.table(p["attributes"]["POSITION"]) for _, p in vrm.parts]))[1][1]
     centre = joint(bone) if bone else joint("hips") * [1, 0, 1] - [0, MIDDLE * tall, 0]
@@ -132,7 +132,7 @@ def around(vrm, stood, bone=None, size=400):
     if not bone:
         away = np.vstack([points for points, *_ in vrm.face({}, 0, 0, stood)]) - centre
         span = max(span, 2.04 * max(np.hypot(away[:, 0], away[:, 2]).max(), np.abs(away[:, 1]).max()))
-    return np.vstack([np.hstack([vrm.picture({}, yaw, centre, span, size, stood=stood) for yaw in row]) for row in SIDES])
+    return np.hstack([vrm.picture({}, yaw, centre, span, size, stood=stood) for yaw in sides])
 
 
 def main():
@@ -144,16 +144,17 @@ def main():
         if not np.isfinite(t): sys.exit(f"seconds as a number, not {sys.argv[4]}")
         vrm = Vrm(file)
         if sys.argv[5:] and sys.argv[5] not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]: sys.exit(f"no bone {sys.argv[5]}")
-        draw.save(around(vrm, pose.stand(vrm, *pose.moment(kind, t)), *sys.argv[5:]), out)
-        for row in SIDES: print(" | ".join(f"{kind} at {yaw}" for yaw in row))
+        stood = pose.stand(vrm, *pose.moment(kind, t))
+        draw.save(np.vstack([row(vrm, stood, sides, *sys.argv[5:]) for sides in SIDES]), out)
+        for sides in SIDES: print(" | ".join(f"{kind} at {yaw}" for yaw in sides))
         sys.exit()
     if kind not in ("faces", "near", "mouth", "wink", "under"): sys.exit(__doc__)
     vrm = Vrm(file)
     rows, centre, span, wide, pitch = sheet(vrm, kind)
     across = max(map(len, rows))
-    pictures = [[vrm.picture(w, yaw, centre, span, wide, pitch=pitch) for _, w, yaw in row] + [np.full((wide, wide, 3), 255.)] * (across - len(row)) for row in rows]
+    pictures = [[vrm.picture(w, yaw, centre, span, wide, pitch=pitch) for _, w, yaw in line] + [np.full((wide, wide, 3), 255.)] * (across - len(line)) for line in rows]
     draw.save(np.vstack([np.hstack(r) for r in pictures]), out)
-    for i, row in enumerate(rows): print(f"row {i + 1}:", " | ".join(n for n, *_ in row))
+    for i, line in enumerate(rows): print(f"row {i + 1}:", " | ".join(n for n, *_ in line))
 
 
 if __name__ == "__main__":
