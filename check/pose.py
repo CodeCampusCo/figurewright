@@ -6,7 +6,7 @@
 The first prints the moments of each motion that check/pose.sh asks the preview for; the second compares every bone with the places it got, and ends with 1 when one is off; with two more files, also everything on springs, held at each moment and caught in the swing. Needs numpy. The points of the skin are not compared.
 Read is what tool/ writes. A file with a part that would come out wrong is refused: see Unread.
 Here springs, constraints and the way that a walk covers are left out. What swings is worked out by check/swing.mjs, which needs node: see swung."""
-import json, os, re, shutil, struct, subprocess, sys
+import json, os, shutil, struct, subprocess, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -186,7 +186,7 @@ if __name__ == "__main__":
         d, b, t = max(far)
         bad += d > OFF
         print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
-    names = {re.sub(r"[\[\].:/]", "", re.sub(r"\s", "_", n.get("name", ""))): i for i, n in enumerate(vrm.g["nodes"])}      # as three.js writes them
+    names = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}
     for how, file in zip(("held", "caught"), sys.argv[3:]):
         there = json.load(open(file))
         here = swung(sys.argv[1], [{"motion": id, "t": t, "caught": how == "caught"} for id, all_ in there.items() for t, _ in all_])

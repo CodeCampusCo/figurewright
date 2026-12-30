@@ -2,7 +2,7 @@
 
     python3 check/made_up.py out.vrm
 
-A skirt to the ankle on 14 chains, hair to the hips without a centre, a ponytail on one heavy chain whose joints are turned, an earring, and a band that hardly comes to rest; spheres and capsules push them. To compare it with the preview, put it into characters/<name>/out/<name>.vrm beside a parts.json of {"layers": {}, "unlit": "."}, and run check/pose.sh <name>. Needs numpy."""
+A skirt to the ankle on 14 chains, hair to the hips without a centre, a ponytail on one heavy chain whose joints are turned, an earring, and a band that hardly comes to rest; spheres and capsules push them. To compare it with the preview, save it as characters/<name>/out/<name>.vrm, write {"layers": {}, "unlit": "."} into characters/<name>/parts.json and the name into the list in characters/index.json, and run check/pose.sh <name>. Needs numpy."""
 import json, struct, sys
 import numpy as np
 

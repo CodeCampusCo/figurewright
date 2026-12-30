@@ -4,7 +4,7 @@
     python3 check/look.py model.vrm out.png <motion> <seconds> [<bone>] [caught]
 
 faces: every expression, then some mixed and turned; near: the head large from front, 45 degrees and side; mouth: the open mouths from the side; wink: the winks with gaze and blinks on top; under: the head from below, shut and in aa.
-A motion of motions/motions.json, such as walk .4: the whole figure at that moment from eight sides; with a bone by VRM's name, such as leftLowerArm, the same sides close to its joint. Skirts and long hair hang as in the preview after holding that moment, or, with caught, as they are in the middle of the swing; that needs node.
+A motion of motions/motions.json, such as walk .4: the whole figure at that moment from eight sides; with a bone by VRM's name, such as leftLowerArm, the same sides close to its joint. Skirts and long hair hang as in the preview after holding that moment for a second, or, with caught, as they are in the middle of the swing; that needs node.
 The names of the pictures are printed, row by row. Needs numpy (Blender's own python has it, or any python3 with numpy). Where to look is read from the file: the head from the points that hang on the head bone, mouth and eyes from what aa and blink move.
 Not shown: images on materials, materials that let light through (BLEND) and perspective. Without node skirts and long hair stay stiff on the bone they hang from."""
 import os, sys
