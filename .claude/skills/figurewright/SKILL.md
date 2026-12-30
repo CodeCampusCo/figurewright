@@ -66,7 +66,7 @@ Each step gives the next one something real to rest on.
 - Cut it roughly, let it fall on the body once at build time, and keep the rest shape. The player never simulates cloth; it only moves the result. Drop sleeves with the arms part-way down, then turn them back to the T-pose.
 - Even out dents smaller than a fold: with drawn outlines, each one becomes a stray mark.
 - The body keeps the size of its drawing, so that it can be checked against it. Clothes get their room outwards, and may come out larger than the dressed figure is drawn.
-- Keep the whole body under the clothes, in the model too. Where it comes through, the cloth is at fault and has to be seen. The plain underlayer is part of the body, not a garment.
+- Make the whole body under the clothes, and keep its source whole. Fit the cloth first and look at it in every motion with all the skin there: where skin comes through, the cloth is at fault and has to be seen. Only then leave out of the finished file what a garment always covers (`under` in the runbook). The plain underlayer is part of the body, not a garment.
 
 **Weights**
 - Parts carry none. One field over space gives them, so layers lying on each other move alike.

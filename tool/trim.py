@@ -1,28 +1,44 @@
-"""The skin that clothes cover for good, left out of the file that is given away."""
+"""The skin that clothes cover for good, left out: of the finished file what the maker names, of the file that is given away also what the tool finds."""
 import math, re
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
+WAYS = [Vector((math.sqrt(1 - z * z) * math.cos(k * 2.39996), math.sqrt(1 - z * z) * math.sin(k * 2.39996), z)) for n in [2000] for k in range(n) for z in [1 - (2 * k + 1) / n]]   # evenly over a sphere
+
+def tree(L):
+    P, F = [], []
+    for o in L: n = len(P); P += [v.co[:] for v in o.data.vertices]; F += [[n + i for i in p.vertices] for p in o.data.polygons]
+    return BVHTree.FromPolygons(P, F)
+
+def spots(P):
+    near = KDTree(len(P)); [near.insert(p, i) for i, p in enumerate(P)]; near.balance(); return near
+
+def under(name, skins, clothes, all_, far, low, high, margin):
+    """Marks the faces of the skins, between the heights low and high, that have the clothes over each corner, no more than `far` above it, and lie more than `margin` from all skin that has not."""
+    over, seen = tree(clothes), tree(all_)
+    on = [[over.ray_cast(v.co, v.normal, far)[0] is not None for v in o.data.vertices] for o in skins]; bare = [v.co for o, c in zip(skins, on) for v, x in zip(o.data.vertices, c) if not x]; near = spots(bare); all_faces = left = 0; open_ = []
+    for o, c in zip(skins, on):
+        deep = [x and low <= v.co.z <= high and (not bare or near.find(v.co)[2] > margin) for v, x in zip(o.data.vertices, c)]; gone = [all(deep[i] for i in p.vertices) for p in o.data.polygons]
+        a = o.data.attributes.get("under") or o.data.attributes.new("under", "BOOLEAN", "FACE"); a.data.foreach_set("value", [x or y.value for x, y in zip(gone, a.data)]); left += sum(gone); all_faces += len(gone)
+        for i in {i for p, x in zip(o.data.polygons, gone) if x for i in p.vertices}: v = o.data.vertices[i]; ways = [d for d in WAYS[::10] if d.dot(v.normal) > .02]; open_.append(sum(not seen.ray_cast(v.co + v.normal * 1e-4, d)[0] for d in ways) / len(ways))
+    print("TRIM", name, "NOTHING left out:" if not left else "EVERYTHING left out:" if left == all_faces else "left out:", left, "of", all_faces, "faces, margin mm", round(1000 * margin, 1), "at rest it could be looked at from", f"{100 * sum(open_) / max(len(open_), 1):.1f} % of all directions, where most from {100 * max(open_, default=0):.0f} %")
+
 def mark(body, skins, clothes, far, margin):
     """Marks the faces of the body with clothes over each corner, no more than `far` above it, that nobody can look at through a collar, a cuff or a hem, with a `margin` round what can be seen: as far as the cloth slides. clothes: only what moves with the skin; what swings or is rigid uncovers it."""
-    def tree(L):
-        P, F = [], []
-        for o in L: n = len(P); P += [v.co[:] for v in o.data.vertices]; F += [[n + i for i in p.vertices] for p in o.data.polygons]
-        return BVHTree.FromPolygons(P, F)
-    over, all_ = tree(clothes), tree([*clothes, *skins]); n = 2000; ways = [Vector((math.sqrt(1 - z * z) * math.cos(k * 2.39996), math.sqrt(1 - z * z) * math.sin(k * 2.39996), z)) for k in range(n) for z in [1 - (2 * k + 1) / n]]   # evenly over a sphere
+    over, all_ = tree(clothes), tree([*clothes, *skins])
     def covered(v):
         hit = over.ray_cast(v.co, v.normal, far)
-        return hit[0] is not None and hit[1].dot(v.normal) < 0 and all(d.dot(v.normal) < .02 or all_.ray_cast(v.co + v.normal * 1e-4, d)[0] for d in ways)
+        return hit[0] is not None and hit[1].dot(v.normal) < 0 and all(d.dot(v.normal) < .02 or all_.ray_cast(v.co + v.normal * 1e-4, d)[0] for d in WAYS)
     on = [covered(v) for v in body.data.vertices]; bare = [v.co for v, c in zip(body.data.vertices, on) if not c] + [v.co for o in skins if o is not body for v in o.data.vertices if not covered(v)]
-    near = KDTree(len(bare)); [near.insert(p, i) for i, p in enumerate(bare)]; near.balance()
+    near = spots(bare)
     deep = [c and (not bare or near.find(v.co)[2] > margin) for v, c in zip(body.data.vertices, on)]; gone = [all(deep[i] for i in p.vertices) for p in body.data.polygons]
     body.data.attributes.new("trim", "BOOLEAN", "FACE").data.foreach_set("value", gone); print("TRIM", sum(gone), "of", len(gone), "faces of the body, margin mm", round(1000 * margin, 1), "points that can be seen or lie bare", len(on) - sum(on), "of", len(on))
 
-def cut(o):
+def cut(o, mark):
     import bmesh
-    b = bmesh.new(); b.from_mesh(o.data); k = b.faces.layers.bool["trim"]; bmesh.ops.delete(b, geom=[f for f in b.faces if f[k]], context="FACES"); b.to_mesh(o.data); b.free()
+    b = bmesh.new(); b.from_mesh(o.data); k = b.faces.layers.bool[mark]; bmesh.ops.delete(b, geom=[f for f in b.faces if f[k]], context="FACES"); b.to_mesh(o.data); b.free()
 
 def border(o):
     """Marks the points on open edges, on folds sharper than 60 degrees (the hem of a cloth with thickness) and between materials, with their neighbours: the outline tears first where these move."""

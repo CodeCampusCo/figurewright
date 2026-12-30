@@ -53,6 +53,10 @@ for o in meshes:
         for b, w in row.items():
             if w > 1e-4: groups.setdefault(b, o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([i], w, "REPLACE")
 
+for e in S.get("under", []):   # skin that the maker says a garment always covers
+    pick = lambda key: [o for o in meshes if re.search(e[key], o.name)]; skins, clothes = pick("skin"), pick("cloth")
+    moves.fail([f'"under": no piece is named {e[k]}' for k, found in (("skin", skins), ("cloth", clothes)) if not found] + [f'"under": {o.name} belongs to the head or the hair, or is held: nothing is left out there' for o in skins if face(o) or re.search("^Hair|^ArtHair", o.name) or any("grip" in m and n == o.name for n, m, _ in order)] + [f'"under": {o.name} is both skin and cloth' for o in skins if o in clothes])
+    trim.under(f"{e['skin']} under {e['cloth']}", skins, clothes, meshes, .06 * U, e.get("from", -1e9), e.get("to", 1e9), e.get("margin", .02))
 release = S.get("release", {})
 if "margin" in release: trim.mark(body, [bpy.data.objects[n] for n in own_ if re.search(moves.OWN, n)], [bpy.data.objects[n] for n, e, _ in order if e.get("with") == "skin" and "hang" not in e], .06 * U, release["margin"])
 
@@ -89,9 +93,10 @@ def export(**only):
     bpy.ops.export_scene.gltf(**only, filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
     return tmp
 def write(out): vrm.write(export(), out, S, bones, humanoid, extras, shapes, *springs, [(e, place) for e, place, _ in held])
+if S.get("under"): write(out[:-4] + "-whole.vrm"); trim.cut(bpy.data.objects["Clothes"], "under")
 write(out)
 for e, place, o in held: bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); vrm.thing(export(use_selection=True), f"{out[:-4]}-{o.name}", S, extras, e, place)
-if "margin" in release: trim.cut(bpy.data.objects["Clothes"])
+if "margin" in release: trim.cut(bpy.data.objects["Clothes"], "trim")
 if "off" in release:
     for n in ("Clothes", "Hair", "Face"):
         if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U / (2 if n == "Face" else 1), names, release.get("whole"))
