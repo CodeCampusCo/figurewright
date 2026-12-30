@@ -44,9 +44,13 @@ def turned(turns):
 
 
 def stance(id, share=1):
-    """bone -> its turn, that share of the way from standing."""
-    a, b = poses()["stand"]["turns"], poses()[id]["turns"]
-    return {bone: pose.matrix(pose.between(np.array([0, 1.]), np.array([turned(a.get(bone, [])), turned(b.get(bone, []))]), share)) for bone in {**a, **b}}
+    """bone -> its turn, that share of the way from standing. Each turn is shared out by its own degrees: sharing out the finished rotation would bend an elbow sideways on the way."""
+    a, b, out = poses()["stand"]["turns"], poses()[id]["turns"], {}
+    for bone in {**a, **b}:
+        start, turns = dict(a.get(bone, [])), b.get(bone, [])
+        turns = [[axis, 0] for axis in start if axis not in dict(turns)] + turns
+        out[bone] = pose.matrix(turned([(axis, (1 - share) * start.pop(axis, 0) + share * degrees) for axis, degrees in turns]))
+    return out
 
 
 def grounded(vrm, turns):
@@ -63,12 +67,17 @@ if __name__ == "__main__":
     draw.LIGHT = np.array([-.12, -.35, .93])
     vrm, form = look.Vrm(file), FORM
     os.makedirs(out, exist_ok=True)
+    note = os.path.join(out, "form.md")
+    if os.path.exists(note): os.remove(note)      # it would stand beside pictures of another build if this run stopped half-way
     for id in wanted:
         p = poses()[id]
         stood = [grounded(vrm, stance(id, share)) for share in (.5, 1)]
         for place, bone in {"": None, **p["look"]}.items():
+            if bone and bone not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]:
+                form += f"| {p['name']} | {place} | | | not there | not there | the figure has no {bone} |\n"
+                continue
             name = "-".join([id, *place.split()]) + ".png"
             draw.save(np.vstack([look.row(vrm, s, sides, bone) for s in stood for sides in look.SIDES]), os.path.join(out, name))
             if place: form += f"| {p['name']} | {place} | {'yes' if place.split()[-1] in IMPORTANT else ''} | | | | |\n"
         print(id, flush=True)
-    open(os.path.join(out, "form.md"), "w").write(form)
+    open(note, "w").write(form)
