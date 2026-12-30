@@ -78,18 +78,26 @@ def join(name, group):
     o = bpy.context.view_layer.objects.active; o.name = o.data.name = name; o.parent = arm
     o.modifiers.new("Armature", "ARMATURE").object = arm; return o
 is_hair = lambda o: re.search("^Hair|^ArtHair", o.name)
+held = []   # what a hand holds stays apart, with its origin at the grip
+for e in [e for e in S.get("moves", []) if "grip" in e]:
+    if group := [bpy.data.objects[n] for n, entry, _ in order if entry is e]:
+        frame, place = vrm.grip(e, bones); o = join(e["grip"]["name"], group); o.parent = None; o.modifiers.clear(); o.vertex_groups.clear(); o.data.transform(frame.inverted()); held.append((e, place, o)); meshes = [m for m in meshes if m not in group]
 joined = {"Face": [o for o in meshes if face(o)]}
 joined["Hair"] = [o for o in meshes if is_hair(o)]
 joined["Clothes"] = [o for o in meshes if o not in joined["Face"] and not is_hair(o)]
 for name, group in joined.items():
     if group: join(name, group)
-def write(out):
+def export(**only):
     tmp = os.path.join(tempfile.mkdtemp(), "body.glb")
-    bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
-    vrm.write(tmp, out, S, bones, humanoid, extras, shapes, *springs)
+    bpy.ops.export_scene.gltf(**only, filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
+    return tmp
+def write(out): vrm.write(export(), out, S, bones, humanoid, extras, shapes, *springs, [(e, place) for e, place, _ in held])
 write(out)
+for e, place, o in held: bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); vrm.thing(export(use_selection=True), f"{out[:-4]}-{o.name}", S, extras, e, place)
 if "margin" in release: trim.cut(bpy.data.objects["Clothes"])
 if "off" in release:
     for n in ("Clothes", "Hair", "Face"):
         if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U / (2 if n == "Face" else 1), names, release.get("whole"))
+for e, _, o in held:
+    if release and not e.get("release", True): bpy.data.objects.remove(o)
 if release: write(out[:-4] + "-release.vrm")

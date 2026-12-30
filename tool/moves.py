@@ -1,5 +1,5 @@
 """How each piece moves: reads "moves" in parts.json. The first entry that fits a piece counts, and a piece that none fits fails the build."""
-import re, sys
+import math, re, sys
 
 OWN = "^(Body$|Neck$|Hand_|Finger_)"   # the names that the tool's own part makers give: these need no entry
 GONE = "whole wear stiff legs body digits skirt own_chains".split()
@@ -21,6 +21,15 @@ def hang(K, say, S, bones):
     if K.get("chains") == 2 and not K.get("gap"): say("a curtain closed all round needs 3 chains or more")
     for k in K.get("pushed_by", []) if HANG["pushed_by"](K.get("pushed_by", [])) else []:
         if k not in S.get("colliders", {}): say(f'pushed_by: "colliders" has no "{k}"')
+def grip(e, say, bones):
+    """Where a hand holds the piece: "name", "at" (the middle of the grasp), "up" (along the handle), "front" (the side that strikes)."""
+    G = e["grip"]
+    if e.get("with") not in ("leftHand", "rightHand") or "hang" in e: say('"grip" needs "with": "leftHand" or "rightHand", and no "hang"')
+    if not isinstance(G, dict) or G.keys() != {"name", "at", "up", "front"} or not all(triple(G[k]) for k in ("at", "up", "front")): return say('"grip" needs "name", "at", "up" and "front", the last three of three numbers each')
+    if not HANG["name"](G["name"]) or G["name"] in (*bones, "Face", "Hair", "Clothes", "Armature"): say(f'"grip" cannot have the name {G["name"]!r}: letters only, and not what the file calls something else')
+    long = [math.hypot(*G[k]) for k in ("up", "front")]
+    if not all(long): say('"up" and "front" need a direction, not three zeros')
+    elif abs(sum(a * b for a, b in zip(G["up"], G["front"]))) > .001 * long[0] * long[1]: say('"up" and "front" do not stand at right angles')
 FITS = {"chest": {"fit", "over", "count"}, "upperArms": {"fit", "over"}, "legs": {"fit", "over"}}
 def colliders(S, bones):
     wrong = []
@@ -38,15 +47,19 @@ def sort(S, names, others, bones):
     for i, e in enumerate(moves):
         say = lambda what: wrong.append(f"entry {i + 1} ({e.get('parts')}): {what}")
         for k in e:
-            if k not in ("parts", "with", "like", "hang"): say(f'there is no key "{k}"')
+            if k not in ("parts", "with", "like", "hang", "grip", "release"): say(f'there is no key "{k}"')
         if "parts" not in e: say('"parts" is missing')
-        if len(e.keys() & {"with", "like", "hang"}) != 1 and e.keys() != {"parts", "with", "hang"}: say('give "with", "like" or "hang"; only "with" and "hang" go together')
+        if len(e.keys() & {"with", "like", "hang"}) != 1 and e.keys() & {"with", "like", "hang"} != {"with", "hang"}: say('give "with", "like" or "hang"; only "with" and "hang" go together')
         if "hang" in e: hang(e["hang"], say, S, bones)
+        if "grip" in e: grip(e, say, bones)
+        if "release" in e and ("grip" not in e or type(e["release"]) is not bool): say('"release" is true or false, and goes with "grip"')
         if "with" in e and e["with"] not in ("skin", "trunk", *bones): say(f'"with" is skin, trunk or a bone, and there is no bone "{e["with"]}"')
         for k in ("parts", "like"):
             try: re.compile(e.get(k, ""))
             except re.error as x: say(f'"{k}" is not a pattern: {x}')
-    fail(wrong); mine = {}
+    fail(wrong); mine = {}; held = [e for e in moves if "grip" in e]
+    for what, of in (("the hand", lambda e: e["with"]), ("the name", lambda e: e["grip"]["name"])):
+        for one in sorted({x for x in map(of, held) if [*map(of, held)].count(x) > 1}): wrong.append(f"two things have a grip with {what} {one}: a hand holds one thing, and each has a name of its own")
     for i, e in enumerate(moves):
         fits = [n for n in names if re.search(e["parts"], n)]; took = [n for n in fits if n not in mine]; mine.update((n, e) for n in took)
         if fits and not took: wrong.append(f"entry {i + 1} ({e['parts']}) never counts: entries before it take {', '.join(fits[:4])}")
@@ -58,6 +71,7 @@ def sort(S, names, others, bones):
                 if c.get("over") and re.search(c["over"], n): wrong.append(f"{n} hangs and is pushed by {k}, which is fitted over it")
     like = {n: [m for m in (*names, *others) if m != n and re.search(e["like"], m)] for n, e in mine.items() if "like" in e}
     wrong += [f"{n} is like {mine[n]['like']}, which names no other piece" for n, near in like.items() if not near]
+    wrong += [f'{n} is like {m}, which a hand holds: let the entry with "grip" name it too' for n, near in like.items() for m in near if "grip" in mine.get(m, {})]
     done = []
     def visit(n, way):
         if n in way: fail(["these are like each other in a loop: " + ", ".join([*way[way.index(n):], n])])

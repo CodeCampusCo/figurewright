@@ -1,4 +1,4 @@
-"""Is a VRM 1.0 file whole? Required fields, and every index pointing at something that exists. python3 -I file.py model.vrm: a FAULT line for each fault and exit 1, or OK."""
+"""Is a VRM 1.0 file whole, or the .glb of a thing that a hand holds? Required fields, and every index pointing at something that exists. python3 -I file.py model.vrm: a FAULT line for each fault and exit 1, or OK."""
 import json, math, struct, sys
 from array import array
 
@@ -66,6 +66,12 @@ def names(d):
     elif isinstance(d, list): [names(v) for v in d]
 names({k: v for k, v in g.items() if k != "extensions"})
 for n in sorted(found - used): fault("extension", n, "is not in extensionsUsed")
+if sys.argv[1].endswith(".glb"):
+    for i in g["scenes"][g.get("scene", 0)]["nodes"]:
+        if N[i].keys() & {"translation", "rotation", "scale", "matrix"}: fault("node", said(i), "is moved or turned, so the origin is not its grip")
+    for f in faults: print("FAULT", f)
+    if faults: sys.exit(1)
+    print("OK", len(N), "nodes,", len(g.get("materials", [])), "materials"); sys.exit()
 if not V: fault("no VRMC_vrm part")
 need("VRMC_vrm", V, "specVersion", "meta", "humanoid"); M = V.get("meta", {}); need("meta", M, "name", "authors", "licenseUrl"); index("meta.thumbnailImage", M.get("thumbnailImage"), g.get("images", []), "images")
 if any(not isinstance(a, str) or not a.strip() for a in M.get("authors") or []): fault("meta.authors holds an empty name")

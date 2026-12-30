@@ -147,10 +147,36 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 |---|---|---|
 | `"with": "skin"` | moves like the skin nearest to it | shirts, trousers, boots |
 | `"with": "trunk"` | bends with the trunk, without arms and legs | a breastplate, a belt |
-| `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` |
+| `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
 | `"like": "<pattern>"` | takes the weights of the nearest surface among the pieces it names | folds, lines, shine, buttons: they stay on what they lie on. It may name a piece that is itself `like` another; a loop fails |
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
+
+### What a hand holds: `grip`
+
+Model the thing in place, in the T-pose, and say where the hand has it:
+
+    {"parts": "^Hammer", "with": "rightHand",
+     "grip": {"name": "hammer", "at": [-0.654, 1.189, -0.01], "up": [0, 0, 1], "front": [-1, 0, 0]}}
+
+| Key | Meaning |
+|---|---|
+| `name` | what the thing is called in the files, letters only |
+| `at` | the middle of the grasp: metres, x to the character's left, y up, z forward. The palm looks down in the T-pose, so it lies under the roots of the fingers |
+| `up`, `front` | directions at right angles: along the handle to the head or the tip, and to the striking side or the edge, which mostly looks away from the arm |
+| `"release": false` | beside `grip`: the release leaves the thing out and keeps the empty grip node |
+
+One thing in each hand at most. The things keep all their triangles in the release. The build writes:
+
+- in the `.vrm`: `rightHand` > `rightHandGrip` > `hammer`, a mesh without a skin. A program that knows nothing shows it; one that knows hides or swaps what is under the grip node.
+- `out/<character>-hammer.glb`: the thing alone, origin at the grip, +Y along the handle, +Z the striking side, metres.
+- `out/<character>-hammer.json`, for characters without a grip node: `{"version": 1, "bone": "rightHand", "translation": [x, y, z], "rotation": [x, y, z, w]}`, from the hand joint, in the character's axes in the T-pose (glTF: metres, right-handed, +Y up, facing +Z), rotation first.
+
+To hang the `.glb` by these numbers, use the raw bone, not the normalized one. If the raw bone has a rest rotation R in the character's space, its translation is R⁻¹ t and its rotation R⁻¹ q; characters made here have none, so the numbers go in as they are. The thing takes the scale of the character. On another figure the place in the palm has to be fitted by eye.
+
+Tested only in three-vrm, in this preview. UniVRM and all other players are untested. For Unity, the documentation of UniVRM (vrm.dev, not tried here) says that it turns VRM 1.0 by X and a plain `.glb` by Z unless told otherwise: load the `.glb` with the VRM 1.0 way too.
+
+The fingers follow the motion: where a motion opens the hand, the thing stays in the palm and the fingers let go of it.
 
 ### What hangs: `hang`
 

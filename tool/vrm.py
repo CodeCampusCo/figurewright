@@ -1,6 +1,6 @@
 """The VRM part of the file: bones, expressions, toon materials and springs, written into the .glb that Blender made."""
 import bpy, json, re, struct, sys
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 PRESET = "happy angry sad relaxed surprised aa ih ou ee oh blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight neutral".split()   # the names VRM knows; any other is the character's own
 NO = (False, True); TERMS = {"avatarPermission": ("onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"), "commercialUsage": ("personalNonProfit", "personalProfit", "corporation"), "creditNotation": ("required", "unnecessary"), "modification": ("prohibited", "allowModification", "allowModificationRedistribution"),
@@ -17,12 +17,12 @@ def read_glb(path):
     d = open(path, "rb").read(); n = struct.unpack("<I", d[12:16])[0]
     return json.loads(d[20:20 + n]), d[20 + n + 8:]
 
-def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers):
-    """extras: material name -> its light and shade colours. shapes: expression -> shape name. springs, pushers: what Chains.springs gives."""
-    g, rest = read_glb(made); node = {x["name"]: i for i, x in enumerate(g["nodes"])}
-    gl = lambda v: [v[0], v[2], -v[1]]
-    face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
-    expressions = {e: {"morphTargetBinds": [{"node": face_node, "index": targets.index(k), "weight": 1.0}], "isBinary": False, "overrideBlink": "none", "overrideLookAt": "none", "overrideMouth": "none"} for e, k in shapes.items() if k in targets}
+def save(g, rest, out):
+    j = json.dumps(g, ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
+    size = 12 + 8 + len(j) + 8 + len(rest)
+    open(out, "wb").write(struct.pack("<III", 0x46546C67, 2, size) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(rest), 0x004E4942) + rest); return size
+def toon(g, S, extras):
+    """The materials that Blender wrote become toon materials. extras: material name -> its light and shade colours."""
     first = lambda table, name: next(v for r, v in table if re.search(r, name))
     lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
     for m in g["materials"]:
@@ -35,11 +35,29 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers):
         if tex: tex.pop("texCoord", None); toon["shadeMultiplyTexture"] = {"index": tex["index"]}   # one set of texture coordinates is all there is; Blender writes -1 for it when the mesh has been joined
         if wide: toon.update(outlineWidthFactor=wide, outlineColorFactor=[lin(l * 0.32) for l in light], outlineLightingMixFactor=0.0)
         m["extensions"] = {"VRMC_materials_mtoon": toon}; m.pop("extras", None)
+    g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_materials_mtoon"})
+def grip(e, bones):
+    """Where the thing sits: the grip's frame in Blender's axes, and its place from the hand joint as a file says it: metres, y up, z forward, quaternion x, y, z, w."""
+    G = e["grip"]; up, front, at = Vector(G["up"]).normalized(), Vector(G["front"]).normalized(), Vector(G["at"]); turn = Matrix((up.cross(front), up, front)).transposed(); q = turn.to_quaternion(); x, y, z = bones[e["with"]][1]
+    gl = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
+    return gl.inverted() @ Matrix.Translation(at) @ turn.to_4x4() @ gl, {"translation": [round(v, 6) for v in at - Vector((x, z, -y))], "rotation": [round(v, 7) for v in (q.x, q.y, q.z, q.w)]}
+def thing(made, out, S, extras, e, place):
+    """The held thing as a file of its own, and beside it where a hand holds it."""
+    g, rest = read_glb(made); toon(g, S, extras); save(g, rest, out + ".glb")
+    open(out + ".json", "w").write(json.dumps({"version": 1, "bone": e["with"], **place}) + "\n")
+
+def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=()):
+    """extras: material name -> its light and shade colours. shapes: expression -> shape name. springs, pushers: what Chains.springs gives. held: (entry, place) of each thing in a hand."""
+    g, rest = read_glb(made); node = {x["name"]: i for i, x in enumerate(g["nodes"])}
+    gl = lambda v: [v[0], v[2], -v[1]]
+    face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
+    expressions = {e: {"morphTargetBinds": [{"node": face_node, "index": targets.index(k), "weight": 1.0}], "isBinary": False, "overrideBlink": "none", "overrideLookAt": "none", "overrideMouth": "none"} for e, k in shapes.items() if k in targets}
+    toon(g, S, extras)
     shape = lambda b, a, t, r: {"node": node[b], "shape": {"capsule": {"offset": gl(a - bones[b][1]), "tail": gl(t - bones[b][1]), "radius": r}} if t else {"sphere": {"offset": gl(a - bones[b][1]), "radius": r}}}
     colliders = [shape(*c) for L in pushers.values() for c in L]; groups, n = [], 0
     for name, L in pushers.items(): groups.append({"name": name, "colliders": list(range(n, n + len(L)))}); n += len(L)
     swinging = [{"name": c, **({"center": node[centre]} if centre else {}), **({"colliderGroups": [list(pushers).index(k) for k in by]} if by else {}), "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, by, joints in springs]
-    g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_vrm", "VRMC_materials_mtoon"} | ({"VRMC_springBone"} if springs else set()))
+    g["extensionsUsed"] = sorted({*g["extensionsUsed"], "VRMC_vrm"} | ({"VRMC_springBone"} if springs else set()))
     LOOKS = ("lookLeft", "lookRight", "lookUp", "lookDown"); gaze = {}
     if all(n in expressions for n in LOOKS):   # the eyes can turn: tell a player from where they look and at how many degrees they have gone all the way
         whites = [o.matrix_world @ o.data.vertices[i].co for o in [bpy.data.objects["Face"]] for f in o.data.polygons if o.material_slots[f.material_index].name.startswith("eye_white") for i in f.vertices]; side, up, down = S.get("gaze", [40, 30, 30]); far = lambda d: {"inputMaxValue": d, "outputScale": 1.0}
@@ -50,7 +68,8 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers):
         "VRMC_vrm": {"specVersion": "1.0", **gaze, "meta": {"name": S["name"], **terms(S)},
                      "humanoid": {"humanBones": {b: {"node": node[b]} for b in humanoid}}, "expressions": {"preset": {e: x for e, x in expressions.items() if e in PRESET}, **({"custom": own} if (own := {e: x for e, x in expressions.items() if e not in PRESET}) else {})}}})
     if springs: g["extensions"]["VRMC_springBone"] = {"specVersion": "1.0", **({"colliders": colliders, "colliderGroups": groups} if groups else {}), "springs": swinging}
-    j = json.dumps(g, ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
-    size = 12 + 8 + len(j) + 8 + len(rest)
-    open(out, "wb").write(struct.pack("<III", 0x46546C67, 2, size) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(rest), 0x004E4942) + rest)
+    for e, place in held:   # hand > grip > thing, without a skin: a program can hide or swap what the grip carries
+        name = e["grip"]["name"]; g["nodes"].append({"name": e["with"] + "Grip", **place}); g["nodes"][node[e["with"]]].setdefault("children", []).append(len(g["nodes"]) - 1)
+        if name in node: g["nodes"][-1]["children"] = [node[name]]; [x["nodes"].remove(node[name]) for x in g["scenes"]]
+    size = save(g, rest, out)
     print("REPORT", size // 1024, "KB", len(g["materials"]), "materials", len(humanoid), "humanoid bones", len(springs), "chains", targets)
