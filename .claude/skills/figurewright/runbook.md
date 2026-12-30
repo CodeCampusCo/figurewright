@@ -207,6 +207,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
 | Is it like the drawing, dressed? | `bash check/beside.sh <character>` |
 | Does skin show through the clothes in any motion? | `bash check/through.sh <character>` |
+| Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |
 | Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb` |
 
 Add a moment worth looking at to `check/sheets.json`.
