@@ -34,7 +34,7 @@ def field(S, bones, U):
         side = "left" if p.x > 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
         return {side + "UpperLeg": 1 - low, side + "LowerLeg": low * (1 - foot), side + "Foot": low * foot}
     def whole_weight(p):   # trunk, arms and legs in one skin: the hips pass into the thighs round the hip joint
-        s = smooth((bones["leftUpperLeg"][1].z + .04 * U - p.z) / (.17 * U)); w = {b: v * (1 - s) for b, v in body_weight(p).items()}; l = smooth(p.x / (S.get("crotch", .03) * U) + .5)   # "crotch": over what width the left leg passes into the right
+        s = smooth((bones["leftUpperLeg"][1].z + .10 * U - p.z) / (.30 * U)); w = {b: v * (1 - s) for b, v in body_weight(p).items()}; l = smooth(p.x / (S.get("crotch", .03) * U) + .5)   # "crotch": over what width the left leg passes into the right
         for q, k in ((Vector((abs(p.x), p.y, p.z)), l), (Vector((-abs(p.x) - 1e-6, p.y, p.z)), 1 - l)):
             for b, v in leg_weight(q).items(): w[b] = w.get(b, 0) + v * k * s
         return w
