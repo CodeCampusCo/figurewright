@@ -56,7 +56,7 @@ for o in meshes:
 for e in S.get("under", []):   # skin that the maker says a garment always covers
     pick = lambda key: [o for o in meshes if re.search(e[key], o.name)]; skins, clothes = pick("skin"), pick("cloth")
     moves.fail([f'"under": no piece is named {e[k]}' for k, found in (("skin", skins), ("cloth", clothes)) if not found] + [f'"under": {o.name} belongs to the head or the hair, or is held: nothing is left out there' for o in skins if face(o) or re.search("^Hair|^ArtHair", o.name) or any("grip" in m and n == o.name for n, m, _ in order)] + [f'"under": {o.name} is both skin and cloth' for o in skins if o in clothes])
-    trim.under(f"{e['skin']} under {e['cloth']}", skins, clothes, meshes, .06 * U, e.get("from", -1e9), e.get("to", 1e9), e.get("margin", .02))
+    trim.under(f"{e['skin']} under {e['cloth']}", skins, clothes, meshes, .06 * U, e.get("from", -1e9), e.get("to", 1e9), e.get("margin", .084))
 release = S.get("release", {})
 if "margin" in release: trim.mark(body, [bpy.data.objects[n] for n in own_ if re.search(moves.OWN, n)], [bpy.data.objects[n] for n, e, _ in order if e.get("with") == "skin" and "hang" not in e], .06 * U, release["margin"])
 
