@@ -190,7 +190,7 @@ The hair still has keys of its own (`guides`, `ring`, below); these come before 
 - `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
 - `expressions`: expression name to shape name. Names VRM does not know become the character's own, so one character can have several smiles.
-- Expressions: an override other than `none` weakens blinking, gaze or speech while that expression shows. `assemble.py` sets it only for closed eyes (`shut`), never for the mouth.
+- Expressions: an override other than `none` weakens blinking, gaze or speech while that expression shows. The tool sets it only for closed eyes (`shut`), never for the mouth. Name every expression that closes the eyes there, or a player that blinks by itself pushes the lids past each other. It writes `blend`: blinking fades as the expression grows, so at half strength half a blink still comes through and the two together just close the eyes. Players that know only all or nothing leave the blink out.
 
 Hair of characters made by others, for reference: 3 to 7 joints, 4 to 7 cm a bone, stiffness .4 to .85, drag .4, gravity about 0.
 
