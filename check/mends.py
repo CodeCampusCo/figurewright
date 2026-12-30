@@ -4,7 +4,7 @@
     python3 check/mends.py <character> try <part> <place> "<fault>" "<cause, and how it was made sure of>" "<what is changed>" "<what should be seen after it>"
     python3 check/mends.py <character> kept|undone "<what was seen>"
 
-The first shows every fault with the tries that are left. The second is written before a try, the third after it. Kept or undone, a try is spent. A part is a step of the table in "Handing over" in SKILL.md, such as "head mouths", or a garment; always give it the same name. A place is a joint of motions/poses.json without its side, such as knee, or one of the others below: both sides are one fault. Give the same fault the same words each time: this list cannot tell that a new name means an old fault, so the tries of a whole part are limited as well. A fault that comes back after it was mended is not tried again either."""
+The first shows every fault with the tries that are left. The second is written before a try, the third after it. Kept or undone, a try is spent. A part is a step of the table in "Handing over" in SKILL.md, such as "head mouths", or a garment; always give it the same name. A place is a joint of motions/poses.json without its side, such as knee, or one of the others below: both sides are one fault. Give the same fault the same words each time: this list cannot tell that a new name means an old fault, so the tries of a whole part are limited as well. A fault that comes back after it was kept as mended is not tried again either: this list cannot see that, so whoever reads it has to."""
 import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,23 +32,25 @@ def show(tries):
 
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
-    folder, what, rest = os.path.join(HERE, "../characters", sys.argv[1]), sys.argv[2:3], sys.argv[3:]
+    folder, what, rest = os.path.join(HERE, "../characters", sys.argv[1]), sys.argv[2:3], [text.strip() for text in sys.argv[3:]]
     if not os.path.isdir(folder): sys.exit(f"no character {sys.argv[1]}")
     file = os.path.join(folder, "mends.json")
     tries = json.load(open(file)) if os.path.exists(file) else []
     is_open = bool(tries) and not tries[-1]["end"]
-    if what == ["try"] and len(rest) == 6 and all(map(str.strip, rest)):
+    if what == ["try"] and len(rest) == 6 and all(rest):
         part, place, fault = rest[:3]
         places = {place.split()[-1] for p in json.load(open(os.path.join(HERE, "../motions/poses.json"))) for place in p["look"]} | set(MORE)
         if place not in places: sys.exit(f"no place {place}; there are: {', '.join(sorted(places))}")
         if is_open: sys.exit("the last try is still open: say kept or undone first")
         if stop := left(tries, part, place, fault)[3]: sys.exit(f"STOP, {stop}: keep the best build and report the fault")
         tries.append(dict(zip(("part", "place", "fault", "cause", "change", "expected"), rest), end="", seen=""))
-    elif what in (["kept"], ["undone"]) and len(rest) == 1 and rest[0].strip():
+    elif what in (["kept"], ["undone"]) and len(rest) == 1 and rest[0]:
         if not is_open: sys.exit("no try is open")
         tries[-1].update(end=what[0], seen=rest[0])
     elif what: sys.exit(__doc__)
-    if what: json.dump(tries, open(file, "w"), indent=1, ensure_ascii=False)
+    if what:
+        with open(file + ".new", "w") as new: json.dump(tries, new, indent=1, ensure_ascii=False)
+        os.replace(file + ".new", file)
     show(tries)
 
 
