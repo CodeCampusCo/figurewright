@@ -28,7 +28,7 @@ Tell your agent that you want a new character. It first talks with you about who
 
 ## Preview
 
-Pick a motion, turn the character, and click where something should change. **Copy for agent** gives a text like this, which names the exact part and opens the same view again:
+The page opens with the character standing as drawn, arms stretched out. Pick a motion, turn the character, and click where something should change. **Copy for agent** gives a text like this, which names the exact part and opens the same view again:
 
 ```
 Figurewright: mira, build 7eee2bf1
