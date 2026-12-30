@@ -153,15 +153,38 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
 
-What hangs still has keys of its own (`skirt`, `ring`, `guides`, below); these come before `moves`.
+### What hangs: `hang`
+
+    {"parts": "^Skirt", "hang": {"name": "skirt", "from": "hips", "thighs": 101.5, "centre": "hips", "chains": 28, "joints": 4,
+      "start": 0.82, "pull": 0.2, "gravity": 0.5, "drag": 0.6, "pushed_by": ["legs"], "hit": [0.006, 0.035]}}
+
+With `chains` it is a curtain, with `along` each piece follows a curve, with neither all the pieces share one chain. The last joint is only the tip. Above `start` a piece is rigid on `from`, or moves as a `with` beside `hang` says.
+
+| Key | Meaning |
+|---|---|
+| `name` | what its joints are called, letters only; curves take the names in their file |
+| `from`, `joints` | the bone it hangs from; joints of each chain, 2 or more |
+| `pull`, `gravity`, `drag` | the way back to rest, gravity as a share of that pull, how fast a swing dies |
+| `pushed_by`, `hit` | names in `colliders`, `[]` for none; least and most thickness of a joint, metres |
+| `start`, `end` | heights of the first joint and the tip; left out, the ends of the piece |
+| `centre` | the bone it swings relative to; without it, the world |
+| `chains`, `gap`, `axis` | curtain: how many, the whole opening in front in degrees, the [x, z] it goes round (the bone's place if left out) |
+| `thighs` | curtain: chains up to this many degrees from straight ahead hang from the thigh on their side |
+| `along`, `closer` | a file in the character's folder with a curve for each name a piece begins with; how much shorter the bones get toward the tip |
+| `up` | one chain that stands instead of hanging, such as an ear |
+
+A skirt that starts too high lets the hip through beside the waist, one that starts too low lets the thigh through: try heights 2 cm apart round the hip joint and measure. Fewer than 20 chains let the legs through. A tight skirt needs no chains: `with: skin`.
+
+`colliders` gives names to what pushes: a list of `{"bone", "at", "radius"}`, with `"to"` for a capsule, or one that is fitted: `{"fit": "chest", "over": "^Blouse", "count": 48}`, `{"fit": "upperArms", "over": "^Blouse"}`, `{"fit": "legs"}` (with `"over"` for trousers). `over` names the clothes that lie between.
+
+The hair still has keys of its own (`guides`, `ring`, below); these come before `moves`.
 
 ## `parts.json`
 
 - `authors`: one name or more; the build fails without. `terms`: what others may do, by VRM's names (`avatarPermission`, `commercialUsage`, `creditNotation`, `modification`, `allowRedistribution` and the rest: a wrong one prints the list). What is left out gets VRM's default, the strictest; the build prints them all.
 - Places (`bones`) are metres as everywhere else: x to its left, y up, z forward. What scripts write into `out/` (`hair.json`, `hands.json`) has Blender's axes instead: y to its back, z up.
-- `guides` (locks): `joints` 4, `pull` .26, `drag` .6, `hit` [.003, .011], `colliders` 48 fitted, mirrored after.
+- `guides` (locks): `file`, `joints` 4, `from` (height), `closer`, `pull` .26, `drag` .6, `hit` [.003, .011]. They and `ring` are pushed by the colliders `head`, `neck`, `chest` and `arms`, which must be there.
 - `ring` (hair mass): chains round the head, with a gap at the face.
-- `skirt`: `centre` hips (it swings relative to them), `chains` 28, `joints` 4, `pull` .2, `drag` .6, `gravity` .5 (share of the pull), `hit` [.006, .035], `from` = the hip joint's height or a little above, `follow` -.2 (chains whose direction has a cosine above this hang from the thigh on their side; 1 is straight ahead, -1 behind). A skirt without chains is `with: skin`.
 - `layers`: what the preview shows and hides together, by material name; the first that fits counts. Keep the names general (Upper wear, Lower wear), so that they hold for trousers and armour too.
 - `outline`, `edge`, `unlit`: line width in metres (read it off the drawing: a bold cartoon line is about three times a fine one), shade edge and which materials take no light, by material name.
 - stiffness = `pull` * bone length * 60, so `pull` is the share of the way back per step at 60 frames a second.
@@ -179,7 +202,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | One part, in clay, and is it closed? | `check/part.sh <character> head` (`Art`, `Eye` and `Brow` pieces are open by design); `check/part.sh <character> hair _L` for some pieces |
 | Like the drawings? | `check/like.sh <character>`, against `limits.json`; expressions: `check/drawn.sh <character>` |
 | How does it look? | `check/sheet.sh <character> round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
-| Hair under the clothes, legs through the skirt, jelly? | `check/measure.sh <character> [sunk, through or swing] [motion,...]`, as listed in `checks.json` |
+| Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` |
 | Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
@@ -191,7 +214,7 @@ Add a moment worth looking at to `check/sheets.json`.
 
 Known traps: a hand in front of a lock counts as sunk, and so does a lock that swung behind the shoulder: look at the worst moment before mending. Over 40 mm apart is the far side of the garment or the body and is not counted. A wider limit counts bare legs under the hem as coming through.
 
-Readings of the first character, mean over a motion. Body through the skirt: stand and walk .3%, dance .8%, run 2.6%, sit 3.7%, bend and jump 7%, twist 7%, crouch 15%; at the hips it shows from the first step on. Front locks sunk: stand and walk under 1%, walk forward 3%, dance 4%. Waves of the front hair: walk .16, dance .30. The skirt is not yet good enough for running, jumping, sitting and crouching.
+Readings of the first character, mean over a motion. Body through the skirt: stand and walk .3%, dance .9%, run 2%, sit 4%, bend and jump 6%, twist 7%, crouch 13%. Its edges stretched by half or more: stand 2%, walk 3%, others up to 10%. Front locks sunk: stand and walk under 1%, walk forward 3%, dance 4%. Waves of the front hair: walk .16, dance .30. The skirt is not yet good enough for running, jumping, sitting and crouching.
 
 ## Who does what
 

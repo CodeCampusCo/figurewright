@@ -60,6 +60,11 @@ def field(S, bones, U):
         return whole_weight if name == "Body" else neck_weight if name == "Neck" else body_weight if name.startswith("Hand_") else lambda p: {"head": 1.0}
     return own, trunk_weight, skin
 
+def mix(swinging, base):
+    """What hangs: its share None goes to what it hangs from, spread as base says."""
+    w = {b: x for b, x in swinging.items() if b is not None}
+    for b, x in base.items(): w[b] = w.get(b, 0) + x * swinging.get(None, 0)
+    return w
 def tree(pieces):
     """The surface of some pieces, and for each of its faces the piece and the points it has there."""
     P, F, of = [], [], []

@@ -52,3 +52,16 @@ export async function swing({chains: filter, about}, motions) {
     out[id] = `swing ${(100 * far / n).toFixed(0)}% of its length, shake ${(100 * Math.sqrt(fast / whole)).toFixed(0)}%, waves ${(waves / n).toFixed(3)}`;
   } return out;
 }
+/// Cloth that a pose spoils: edges more than half as long again as at rest, and neighbouring faces folded onto each other that at rest were not. Shares of all edges and of all pairs of neighbours.
+export async function stretch({cloth}, motions) {
+  const list = stage.meshes.filter(o => new RegExp(cloth).test(o.userData.name)); if (!list.length) return {error: "no such cloth"};
+  const at = new Map(), pts = [], faces = [];
+  for (const o of list) { const P = o.geometry.attributes.position, I = o.geometry.index, id = i => { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(x => x.toFixed(5)).join(); if (!at.has(k)) { at.set(k, pts.length); pts.push([o, i, V().fromBufferAttribute(P, i)]); } return at.get(k); }; for (let t = 0; t < I.count; t += 3) { const f = [0, 1, 2].map(k => id(I.getX(t + k))); if (new Set(f).size === 3) faces.push(f); } }
+  const edges = new Map(); faces.forEach((f, n) => f.forEach((a, k) => { const b = f[(k + 1) % 3], key = Math.min(a, b) + "," + Math.max(a, b); if (!edges.has(key)) edges.set(key, {a, b, of: []}); edges.get(key).of.push(n); }));
+  const normals = P => faces.map(([a, b, c]) => P[b].clone().sub(P[a]).cross(P[c].clone().sub(P[a])).normalize()), rest = pts.map(p => p[2]), N0 = normals(rest), E = [...edges.values()].map(e => ({...e, long: rest[e.a].distanceTo(rest[e.b])})), pairs = E.filter(e => e.of.length === 2 && N0[e.of[0]].dot(N0[e.of[1]]) > 0.3), out = {};
+  for (const id of motions) {
+    await stage.play(id, {fresh: true}); for (let i = 0; i < FPS; i++) stage.step(1 / FPS); let n = 0, long = 0, fold = 0, worst = 0, when = 0, most = 0;
+    for (let f = 0; f < 4 * FPS; f++) { stage.step(1 / FPS); if (f % 12) continue; stage.scene.updateMatrixWorld(true); const P = pts.map(place), N = normals(P); let l = 0; for (const e of E) { const r = P[e.a].distanceTo(P[e.b]) / e.long; l += r > 1.5; if (e.long > 0.002) most = Math.max(most, r); } const d = pairs.filter(e => N[e.of[0]].dot(N[e.of[1]]) < -0.3).length / pairs.length; l /= E.length; n++; long += l; fold += d; if (l + d > worst) { worst = l + d; when = stage.time; } }
+    out[id] = `stretched ${pc(long / n)}, folded ${(100 * fold / n).toFixed(2)}%, worst together ${pc(worst)} at ${when.toFixed(2)} s, longest ${most.toFixed(1)} times`;
+  } return out;
+}

@@ -2,19 +2,46 @@
 import re, sys
 
 OWN = "^(Body$|Neck$|Hand_|Finger_)"   # the names that the tool's own part makers give: these need no entry
-GONE = "whole wear stiff legs body digits".split()
+GONE = "whole wear stiff legs body digits skirt own_chains".split()
+number = lambda least, most: lambda v: type(v) in (int, float) and least <= v <= most
+whole = lambda least: lambda v: type(v) is int and v >= least
+triple = lambda v: isinstance(v, list) and len(v) == 3 and all(map(number(-10, 10), v))
+HANG = {"name": lambda v: isinstance(v, str) and re.fullmatch("[A-Za-z]+", v), "from": None, "joints": whole(2), "chains": whole(2), "along": lambda v: isinstance(v, str), "start": number(-10, 10), "end": number(-10, 10), "up": lambda v: v is True, "gap": number(0, 359), "axis": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(-10, 10), v)),
+    "thighs": number(0, 180), "closer": number(0, .99), "centre": None, "pull": number(0, 10), "gravity": number(0, 100), "drag": number(0, 1), "pushed_by": lambda v: isinstance(v, list) and all(isinstance(k, str) for k in v), "hit": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(0, 1), v)) and v[0] <= v[1]}   # None: a bone
+def hang(K, say, S, bones):
+    if not isinstance(K, dict): return say('"hang" holds keys and values')
+    for k, v in K.items():
+        if k not in HANG: say(f'"hang" has no key "{k}"; it has {", ".join(HANG)}')
+        elif HANG[k] is None and v not in bones: say(f'"{k}": there is no bone {v!r}')
+        elif HANG[k] and not HANG[k](v): say(f'"{k}" cannot be {v!r}')
+    for k in ("from", "joints", "pull", "gravity", "drag", "pushed_by", *([] if "along" in K else ["name"]), *(["hit"] if K.get("pushed_by") else [])):
+        if k not in K: say(f'"hang" needs "{k}"')
+    for k, ok in (("along", not K.keys() & {"chains", "name", "end", "up"}), ("gap", "chains" in K), ("axis", "chains" in K), ("thighs", "chains" in K), ("up", "chains" not in K), ("closer", "along" in K and K.get("joints", 0) > 2)):
+        if k in K and not ok: say(f'"{k}" does not go with the other keys: a curtain has "chains", with "gap", "axis" and "thighs"; curves have "along", with "closer" from 3 joints on; one chain has neither')
+    if K.get("chains") == 2 and not K.get("gap"): say("a curtain closed all round needs 3 chains or more")
+    for k in K.get("pushed_by", []) if HANG["pushed_by"](K.get("pushed_by", [])) else []:
+        if k not in S.get("colliders", {}): say(f'pushed_by: "colliders" has no "{k}"')
+FITS = {"chest": {"fit", "over", "count"}, "upperArms": {"fit", "over"}, "legs": {"fit", "over"}}
+def colliders(S, bones):
+    wrong = []
+    for name, L in S.get("colliders", {}).items():
+        for c in L if isinstance(L, list) else [L]:
+            good = isinstance(c, dict) and (c.get("fit") in FITS and FITS[c["fit"]] - ({"over"} if c["fit"] == "legs" else set()) <= c.keys() <= FITS[c["fit"]] if "fit" in c else {"bone", "at", "radius"} <= c.keys() <= {"bone", "at", "to", "radius"} and c["bone"] in bones and triple(c["at"]) and triple(c.get("to", c["at"])) and number(.001, 2)(c["radius"]))
+            if not good: wrong.append(f'collider {name}: {c} is neither {{"bone", "at", "to", "radius"}} with a bone there is, nor {{"fit": "chest", "over", "count"}}, {{"fit": "upperArms", "over"}} or {{"fit": "legs"}} with or without "over"')
+    return wrong
 def fail(wrong):
     if wrong: sys.exit("\n".join("MOVES " + w for w in wrong))
 
 def sort(S, names, others, bones):
     """names: the pieces that need an entry. others: those that have their weights already. Gives (piece, its entry, the pieces it is like), each after those it is like."""
-    moves = S.get("moves", []); wrong = [f'"{k}" is no longer read: say it in "moves"' for k in GONE if k in S]
+    moves = S.get("moves", []); wrong = colliders(S, bones) + [f'"{k}" is no longer read: say it in "moves"' for k in GONE if k in S]
     for i, e in enumerate(moves):
         say = lambda what: wrong.append(f"entry {i + 1} ({e.get('parts')}): {what}")
         for k in e:
-            if k not in ("parts", "with", "like"): say(f'there is no key "{k}"')
+            if k not in ("parts", "with", "like", "hang"): say(f'there is no key "{k}"')
         if "parts" not in e: say('"parts" is missing')
-        if ("with" in e) == ("like" in e): say('give either "with" or "like"')
+        if len(e.keys() & {"with", "like", "hang"}) != 1 and e.keys() != {"parts", "with", "hang"}: say('give "with", "like" or "hang"; only "with" and "hang" go together')
+        if "hang" in e: hang(e["hang"], say, S, bones)
         if "with" in e and e["with"] not in ("skin", "trunk", *bones): say(f'"with" is skin, trunk or a bone, and there is no bone "{e["with"]}"')
         for k in ("parts", "like"):
             try: re.compile(e.get(k, ""))
@@ -23,8 +50,12 @@ def sort(S, names, others, bones):
     for i, e in enumerate(moves):
         fits = [n for n in names if re.search(e["parts"], n)]; took = [n for n in fits if n not in mine]; mine.update((n, e) for n in took)
         if fits and not took: wrong.append(f"entry {i + 1} ({e['parts']}) never counts: entries before it take {', '.join(fits[:4])}")
-        print("MOVES", i + 1, *(f"{k} {e[k]}," for k in ("with", "like") if k in e), *([len(took), "pieces:", *took] if took else ["WARNING: no piece fits", e["parts"]]))
-    wrong += [f'no entry fits {n}: add one with "with" (skin, trunk or a bone) or "like" (another piece)' for n in names if n not in mine]
+        print("MOVES", i + 1, *(f"{k} {e[k]}," for k in ("with", "like", "hang") if k in e), *([len(took), "pieces:", *took] if took else ["WARNING: no piece fits", e["parts"]]))
+    wrong += [f'no entry fits {n}: add one with "with" (skin, trunk or a bone), "like" (another piece) or "hang"' for n in names if n not in mine]
+    for n, e in mine.items():
+        for k in e.get("hang", {}).get("pushed_by", []):
+            for c in (lambda c: c if isinstance(c, list) else [c])(S["colliders"][k]):
+                if c.get("over") and re.search(c["over"], n): wrong.append(f"{n} hangs and is pushed by {k}, which is fitted over it")
     like = {n: [m for m in (*names, *others) if m != n and re.search(e["like"], m)] for n, e in mine.items() if "like" in e}
     wrong += [f"{n} is like {mine[n]['like']}, which names no other piece" for n, near in like.items() if not near]
     done = []

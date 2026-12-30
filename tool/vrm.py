@@ -17,9 +17,8 @@ def read_glb(path):
     d = open(path, "rb").read(); n = struct.unpack("<I", d[12:16])[0]
     return json.loads(d[20:20 + n]), d[20 + n + 8:]
 
-def write(made, out, S, bones, humanoid, extras, shapes, hanging):
-    """extras: material name -> its light and shade colours. shapes: expression -> shape name. hanging: what chains.hang gives."""
-    springs, table, groups = hanging
+def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers):
+    """extras: material name -> its light and shade colours. shapes: expression -> shape name. springs, pushers: what Chains.springs gives."""
     g, rest = read_glb(made); node = {x["name"]: i for i, x in enumerate(g["nodes"])}
     gl = lambda v: [v[0], v[2], -v[1]]
     face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
@@ -36,8 +35,10 @@ def write(made, out, S, bones, humanoid, extras, shapes, hanging):
         if tex: toon["shadeMultiplyTexture"] = {"index": tex["index"]}
         if wide: toon.update(outlineWidthFactor=wide, outlineColorFactor=[lin(l * 0.32) for l in light], outlineLightingMixFactor=0.0)
         m["extensions"] = {"VRMC_materials_mtoon": toon}; m.pop("extras", None)
-    colliders = [{"node": node[b], "shape": {"capsule": {"offset": gl(Vector(a) - bones[b][1]), "tail": gl(Vector(t) - bones[b][1]), "radius": r}} if t else {"sphere": {"offset": gl(Vector(a) - bones[b][1]), "radius": r}}} for b, a, t, r in table]
-    swinging = [{"name": c, **({"center": node[centre]} if centre else {}), "colliderGroups": [k], "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, k, joints in springs]
+    shape = lambda b, a, t, r: {"node": node[b], "shape": {"capsule": {"offset": gl(a - bones[b][1]), "tail": gl(t - bones[b][1]), "radius": r}} if t else {"sphere": {"offset": gl(a - bones[b][1]), "radius": r}}}
+    colliders = [shape(*c) for L in pushers.values() for c in L]; groups, n = [], 0
+    for name, L in pushers.items(): groups.append({"name": name, "colliders": list(range(n, n + len(L)))}); n += len(L)
+    swinging = [{"name": c, **({"center": node[centre]} if centre else {}), **({"colliderGroups": [list(pushers).index(k) for k in by]} if by else {}), "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, by, joints in springs]
     g["extensionsUsed"] = sorted((set(g.get("extensionsUsed", [])) - {"KHR_materials_specular"}) | {"VRMC_vrm", "VRMC_materials_mtoon"} | ({"VRMC_springBone"} if springs else set()))
     LOOKS = ("lookLeft", "lookRight", "lookUp", "lookDown"); gaze = {}
     if all(n in expressions for n in LOOKS):   # the eyes can turn: tell a player from where they look and at how many degrees they have gone all the way
@@ -48,7 +49,7 @@ def write(made, out, S, bones, humanoid, extras, shapes, hanging):
     g.setdefault("extensions", {}).update({
         "VRMC_vrm": {"specVersion": "1.0", **gaze, "meta": {"name": S["name"], **terms(S)},
                      "humanoid": {"humanBones": {b: {"node": node[b]} for b in humanoid}}, "expressions": {"preset": {e: x for e, x in expressions.items() if e in PRESET}, **({"custom": own} if (own := {e: x for e, x in expressions.items() if e not in PRESET}) else {})}}})
-    if springs: g["extensions"]["VRMC_springBone"] = {"specVersion": "1.0", "colliders": colliders, "colliderGroups": [{"name": n, "colliders": list(c)} for n, c in groups], "springs": swinging}
+    if springs: g["extensions"]["VRMC_springBone"] = {"specVersion": "1.0", **({"colliders": colliders, "colliderGroups": groups} if groups else {}), "springs": swinging}
     j = json.dumps(g, ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
     size = 12 + 8 + len(j) + 8 + len(rest)
     open(out, "wb").write(struct.pack("<III", 0x46546C67, 2, size) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(rest), 0x004E4942) + rest)

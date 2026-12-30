@@ -25,7 +25,13 @@ bones = {k: (p, Vector(v)) for k, (p, v) in placed.items()}
 for k, (p, v) in list(bones.items()):
     if k.startswith("left"): bones["right" + k[4:]] = (p.replace("left", "right"), Vector((-v.x, v.y, v.z)))
 humanoid = list(bones); U = round(bones["head"][1].z / 1.335, 4)   # the lengths below were found on a figure whose head joint is that high
-*swings, hung = chains.hang(S, here, meshes, bones)
+body = bpy.data.objects.get("Body"); face = lambda o: re.search(S["face"], o.name)
+moves.fail([f'{o.name} has shapes, but "face" does not name it: they would be lost' for o in meshes if o.data.shape_keys and not face(o)])
+hung = chains.Chains(S, here, meshes, bones); chains.old_hair(S, meshes, hung); own_ = [o.name for o in meshes if o.name in hung.weights or face(o) or re.search(moves.OWN, o.name)]
+order = moves.sort(S, [o.name for o in meshes if o.name not in own_], own_, humanoid)
+for i, e in enumerate(S.get("moves", [])):
+    if pieces := [bpy.data.objects[n] for n, entry, _ in order if entry is e and "hang" in e]: hung.hang(e["hang"], pieces)
+springs = hung.springs()
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature")); bpy.context.collection.objects.link(arm)
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="EDIT")
@@ -34,19 +40,16 @@ for k, (p, v) in bones.items():
 for k, (p, v) in bones.items():
     if p: arm.data.edit_bones[k].parent = arm.data.edit_bones[p]
 bpy.ops.object.mode_set(mode="OBJECT")
-body = bpy.data.objects.get("Body"); face = lambda o: re.search(S["face"], o.name)
 if body:   # where cloth covers the skin, the skin draws back a little, so that it cannot show in a bend
     outward = [v.normal.copy() for v in body.data.vertices]
     for v, d in zip(body.data.vertices, outward): v.co -= d * .004 * U * weights.smooth((v.co.z - .56 * U) / (.08 * U)) * (1 - weights.smooth((v.co.z - 1.235 * U) / (.02 * U)) * (abs(v.co.x) < .09 * U))
-moves.fail([f'{o.name} has shapes, but "face" does not name it: they would be lost' for o in meshes if o.data.shape_keys and not face(o)])
-own, trunk, skin = weights.field(S, bones, U); have = {}; need = []
-for o in meshes:
-    if o.name in hung or face(o) or re.search(moves.OWN, o.name): f = hung.get(o.name) or own(o.name); have[o.name] = [f(v.co) for v in o.data.vertices]
-    else: need.append(o.name)
-for name, entry, near in moves.sort(S, need, list(have), humanoid):
-    o = bpy.data.objects[name]; how = entry.get("with")
+own, trunk, skin = weights.field(S, bones, U); have = {}
+for name, entry, near in [*((n, {}, []) for n in own_), *order]:
+    o = bpy.data.objects[name]; how = entry.get("with"); P = [v.co for v in o.data.vertices]
     if how == "skin" and not body: moves.fail([f"{name} moves with the skin, and there is no Body"])
-    have[name] = skin(o, body) if how == "skin" else weights.like(o, [bpy.data.objects[n] for n in near], have) if near else [trunk(v.co) if how == "trunk" else {how: 1.0} for v in o.data.vertices]
+    if near: have[name] = weights.like(o, [bpy.data.objects[n] for n in near], have); continue
+    rows = skin(o, body) if how == "skin" else [trunk(p) for p in P] if how == "trunk" else [{how: 1.0}] * len(P) if how else [{entry["hang"]["from"] if entry else "head": 1.0}] * len(P) if name in hung.weights else [own(name)(p) for p in P]
+    have[name] = [weights.mix(hung.weights[name](p), row) for p, row in zip(P, rows)] if name in hung.weights else rows
 for o in meshes:
     o.vertex_groups.clear(); groups = {}
     for i, row in enumerate(have[o.name]):
@@ -75,4 +78,4 @@ for name, group in joined.items():
     if group: join(name, group)
 tmp = os.path.join(tempfile.mkdtemp(), "body.glb")
 bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)
-vrm.write(tmp, out, S, bones, humanoid, extras, shapes, swings)
+vrm.write(tmp, out, S, bones, humanoid, extras, shapes, *springs)
