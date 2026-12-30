@@ -252,8 +252,8 @@ The fingers follow the motion: where a motion opens the hand, the thing stays in
 
 ### What hangs: `hang`
 
-    {"parts": "^Skirt", "hang": {"name": "skirt", "from": "hips", "thighs": 101.5, "centre": "hips", "chains": 28, "joints": 4,
-      "start": 0.82, "pull": 0.2, "gravity": 0.5, "drag": 0.6, "pushed_by": ["legs"], "hit": [0.006, 0.035]}}
+    {"parts": "^Skirt", "with": "trunk", "hang": {"name": "skirt", "from": "hips", "thighs": 101.5, "centre": "hips", "chains": 28, "joints": 4,
+      "start": 0.87, "pull": 0.2, "gravity": 0.3, "drag": 0.6, "pushed_by": ["legs"], "hit": [0.006, 0.035]}}
 
 With `chains` it is a curtain, with `along` each piece follows a curve, with neither all the pieces share one chain. The last joint is only the tip. Above `start` a piece is rigid on `from`, or moves as a `with` beside `hang` says.
 
@@ -270,7 +270,7 @@ With `chains` it is a curtain, with `along` each piece follows a curve, with nei
 | `along`, `closer` | a file in the character's folder with a curve for each name a piece begins with; how much shorter the bones get toward the tip |
 | `up` | one chain that stands instead of hanging, such as an ear |
 
-A skirt that starts too high lets the hip through beside the waist, one that starts too low lets the thigh through: try heights 2 cm apart round the hip joint and measure. Fewer than 20 chains let the legs through. A tight skirt needs no chains: `with: skin`.
+A skirt that starts too high lets the hip through beside the waist, one that starts too low lets the thigh through: try heights 2 cm apart round the hip joint and measure with `check/through.sh`. The example is a pleated skirt to the knee on one slim figure, with the hip joint at .855: there starts from .5 to 2.5 cm above the joint were about equally good, 4.5 cm above let three times as much skin through, and 3.5 cm under it a hundred times. On another figure, tried every 2 cm from 2 cm under the joint to 10 cm above it, the joint's own height was best and each step up was worse. So try it on yours. The count is not all: look at `check/sheet.sh <character> legs` too, above all at sitting, where a `gravity` of .5 pulled the front into the lifted thighs and .3 did not. Fewer than 20 chains let the legs through. A tight skirt needs no chains: `with: skin`.
 
 `colliders` gives names to what pushes: a list of `{"bone", "at", "radius"}`, with `"to"` for a capsule, or one that is fitted: `{"fit": "chest", "over": "^Blouse", "count": 48}`, `{"fit": "upperArms", "over": "^Blouse"}`, `{"fit": "legs"}` (with `"over"` for trousers). `over` names the clothes that lie between.
 
@@ -303,7 +303,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | How does it look? | `check/sheet.sh <character> round,head,faces,moves,upper,legs`; third argument `'{"clay":true,"hide":["hair"]}'` for clay or a bare head |
 | The head alone, without browser or Blender: every expression, near, open mouths from the side, winks, from below? | `python3 check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`): prints the names row by row. Images on materials are not drawn |
 | How does it stand in a motion, without a browser? | `python3 check/look.py model.vrm out.png walk .4`: the whole figure from eight sides, at that second of a motion in `motions/motions.json`; with a bone at the end, such as `leftLowerArm`, the same sides close to its joint. Skirts and long hair do not swing in it, they stay stiff on the bone they hang from: judge those in the preview |
-| Do the joints hold? | `python3 check/stances.py model.vrm folder`: the eleven poses of `motions/poses.json`, half-way and in full, whole and close to each joint they test, and `form.md` for the one who judges. A pose's name at the end draws that one alone. All of them take about two minutes for a bald figure of 190,000 triangles, six for a dressed one of 590,000 |
+| Do the joints hold? | `python3 check/stances.py model.vrm folder`: the eleven poses of `motions/poses.json`, half-way and in full, whole and close to each joint they test, and `form.md` for the one who judges. Skirts and long hair that swing hang stiff here as well, so legs may pass through them: judge those in the preview. A pose's name at the end draws that one alone. All of them take about two minutes for a bald figure of 190,000 triangles, six for a dressed one of 590,000 |
 | How many tries are left for a fault? | `python3 check/mends.py <character>`; its first lines say how to note a try before and after it |
 | Does that picture stand as the preview does? | `check/pose.sh <character>`: `OK` or `OFF` for each motion. It compares the bones, not the points of the skin. Needs numpy as well; `PYTHON` names a python that has it |
 | Do its lines lie on the drawn ones? | `python3 check/overlay.py <character> out.png [expression]`: red the outline, blue the edges inside it. For each view it needs `"over"` in `sheet.json`: `{"yaw": 45, "at": [x, y], "height": metres, "metre": metres in a pixel}`; `at` is the pixel where the file's own middle (x 0, depth 0) shows at that height. It reads only PNG with 8 bits a channel, no palette, not interlaced: save a JPEG sheet as such first |
@@ -313,7 +313,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
-| Is it like the drawing, dressed? | `bash check/beside.sh <character>` |
+| Is it like the drawing, dressed? | `bash check/beside.sh <character>`. It takes the views `dressed front`, `dressed side` and `dressed back` of `sheet.json` where they are there. One without `points` of its own has to stand on the same rows of the picture as `front` |
 | Does skin show through the clothes in any motion? | `bash check/through.sh <character>` |
 | Does the release look like the whole character, to the pixel? | `bash check/apart.sh <character>` |
 | Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |

@@ -2,7 +2,7 @@
 
     python3 check/stances.py model.vrm folder [pose ...]
 
-For each pose one picture of the whole figure, <pose>.png, and one close to each joint that it tests, <pose>-<place>.png: from eight sides, half-way into the pose in the two rows above, fully in it in the two below. form.md is for the one who judges them. Needs numpy. Springs are not shown."""
+For each pose one picture of the whole figure, <pose>.png, and one close to each joint that it tests, <pose>-<place>.png: from eight sides, half-way into the pose in the two rows above, fully in it in the two below. form.md is for the one who judges them. Needs numpy. Springs are left out: a skirt or long hair that swings hangs stiff here, so legs may pass through it. Judge those in the preview's motions."""
 import json, os, sys
 import numpy as np
 import look, pose
@@ -19,7 +19,7 @@ First mark the places that the clothes will cover, with a yes under Covered, so 
 - `small`: a fault that shows only in the close picture, not in the picture of the whole figure.
 - `plain`: a fault that shows with the whole figure in the picture: a tear, a hole, skin through cloth, a spike, a dark fleck, a limb pinched thin.
 
-An important place passes half-way when `clean`, and in full when `clean` or `small`. Other places pass with `clean` or `small`. `plain` never passes. What none of the eight sides shows is a blind spot, and is not judged here. Say what you see and from which side. Skirts and long hair hang stiff here: leave them out.
+An important place passes half-way when `clean`, and in full when `clean` or `small`. Other places pass with `clean` or `small`. `plain` never passes. What none of the eight sides shows is a blind spot, and is not judged here. Say what you see and from which side. Skirts and long hair that swing hang stiff here, so legs and arms may pass through them: that is no fault, and is judged in the motions of the preview instead.
 
 A covered place on the bare body passes like a blind spot. If its shape would show through the clothes, as a pit or a break in the outline does, note it with its word: it is not mended now but judged again on the dressed figure, because the clothes move as the skin under them does. Once the character is dressed the whole set is judged again, and that counts.
 
