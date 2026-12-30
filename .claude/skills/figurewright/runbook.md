@@ -60,7 +60,7 @@ VRM's LookAt: a player says where to look, the file says how the eyes get there.
 - In `E_`: `"lookLeft": dict(gx=11)`, `"lookRight": dict(gx=-11)`, `"lookUp": dict(gy=-8, brow=3)`, `"lookDown": dict(gy=9, lid=.14)`: how far the iris goes; at the side it should touch the corner. With all four there, `assemble.py` writes the LookAt part.
 - `eye()` in `tool/eyes.py` makes white, iris, glint and lids from the opening's two edges and the iris's place; only the lashes are drawn in the character's `head.py`. Its `lids()` lays skin over the iris above and below the opening, so that lids hide it whatever expression is added. Cut the iris by the opening only where the eye closes. From the face outwards: white, iris, glint, lids, lash, brow and blush, each at least .4 mm above the last.
 - Expressions add up. Let a look move the iris and as little else as possible: a lid that two of them move goes wrong when they meet.
-- `parts.json`: `"shut"` names the expressions with closed eyes (gaze and blinking fade out in them), `"gaze": [40, 30, 30]` the degrees to the side, up and down at which the iris has gone all the way.
+- `parts.json`: `"shut"` names the expressions with closed eyes (gaze and blinking fade out in them; winks belong in it too: they hold back the gaze, but not blinking, since a player counts them as blinks, so do not blink during a wink), `"gaze": [40, 30, 30]` the degrees to the side, up and down at which the iris has gone all the way.
 - Blinking is VRM's too: `blink`, and `blinkLeft`, `blinkRight` for winks (`lidL`, `lidR`). When to blink is the player's business.
 - Check: `check/sheet.sh <name> gaze`, and in the preview Look, Eyes look: Pointer.
 
@@ -71,6 +71,13 @@ VRM's LookAt: a player says where to look, the file says how the eyes get there.
 3. Write them into `REST` and `E_` in `base.py` (`tool/mouth.py` explains the mouth's numbers), build the head, compare again. The first pass gets sizes right, the second the feel.
 
 Use `Lips` in `tool/mouth.py`: the lips are a slit in the head's own skin, with a hollow, teeth and a tongue behind, so an open mouth is right from every side. `mouth()` only draws one on the face, and looks pasted on from the side.
+
+What decides whether a mouth is the drawn one:
+
+- Take its outline out of the drawing by machine (OpenCV), and measure drawing and model in the same way. By eye one is off by enough to change the mood: a corner a little too blunt or too sharp is already another feeling.
+- The depth of the corners needs a drawing of the open mouth from the side. Without one, add an even share of the opening's height to the face's own curve, and let the person choose among three strengths; about a fifth was right on one head, twice that far too deep.
+- The line round an open mouth is thin and fades into the skin. Too wide, it reads as dark lips.
+- Left and right wink may be drawn differently, one a blink, one a smile: compare each with its own drawing.
 
 Worth looking for: how much the upper lip rises (`rise`), whether the closed line is broken in the middle (`gap`), how full the tongue is, how far the inner brow drops in anger.
 
