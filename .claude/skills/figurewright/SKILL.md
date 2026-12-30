@@ -105,23 +105,28 @@ A part is good when it is closed, its measures are no worse than those of a char
 The test motions leave gaps: no arm goes overhead, and no elbow bends past about 104 degrees. So the finished body, and again the dressed figure, stand in the eleven poses of `motions/poses.json`: `check/stances.py` pictures them half-way and in full, and writes `form.md`.
 
 - Two readers of different makers, neither of whom built the figure, get the pictures, `form.md`, and the drawing of the dressed character. Where their words differ, the stricter one counts.
-- They mark first what the clothes will cover. On the bare body a covered place passes like a blind spot, which is what none of the eight sides shows. A fault of shape that would show through is noted and judged once the clothes are on. Of a dressed character, the dressed set counts.
+- They mark first what the clothes will cover; the garments' edges, read off the drawings and drawn over the model, show it. On the bare body a covered place passes like a blind spot, which is what none of the eight sides shows. A fault of shape that would show through is noted and judged once the clothes are on. Of a dressed character, the dressed set counts.
 - Every other place gets `clean` (nothing wrong), `small` (seen only close) or `plain` (seen with the whole figure in the picture). Important are shoulder, elbow, waist, neck, thigh and knee: half-way they must be `clean`, in full `clean` or `small`. Elsewhere `small` passes. `plain` never does.
-- Skirts and long hair that swing hang stiff in these pictures. Legs or arms through them are no fault here and cost no try: judge them in the test motions, in the preview.
+- How skirts and long hair swing is judged in the test motions, not in these pictures.
 - A stout figure whose limbs touch early cannot take every pose in full. The reader says so, and it is no fault.
-- The numbers that `stances.py` prints point to where to look; they decide nothing.
 - The test motions stay the last test. Do not tune to them.
 
-**A judge who fills in a table writes "clean" everywhere.** So ask every judge, of anything, also for the three weakest points, in every case, even when all of it passes.
+### Asking a judge
+
+A judge who only fills in a table writes "clean" everywhere: two did so where the builder's own list had faults.
+
+- Ask for each named place first what is seen there, then the word, and at the end the three weakest points, in every case. Say where to look, not what you saw.
+- A verdict holds for the build it was given on; a later change needs a new look. While a judge reads, build in a copy and leave the pictures alone.
+- After a mend ask the same judge again, also for what became worse.
 
 ## Mending
 
-1. **Find the cause first**, and make sure of it. A try without a cause is a try wasted: look further, or report the fault as it is.
-2. **A gap in the tool** is no fault of the character. Mend it at once if that adds no option, condition or exception and works at the first try; otherwise deliver the character and write the fault, its cause and how the tool should be mended into `gaps.md`. The width of the bend at elbow and knee is such a thing: it is the same for every character.
-3. **Every fault of the character has a fixed number of tries**: 4 in an important place, 2 anywhere else, 8 for all faults of a part together. A part is here a step of the table in "Handing over", such as the mouths of a head; of the clothes, each garment is one. The numbers are choices. `check/mends.py` counts them and shows what is left. Before each try write down the cause, the change, and what should be seen after it; afterwards what was seen, and whether it was kept.
+1. **Find the cause first**, and make sure of it. A try without a cause is a try wasted: look further, or report the fault as it is. Cast a line through a gap: one took two tries and was only air between chin and chest. Look for a bad join by how sharply the surface turns, since an outline does not tell a corner from a curve. Switch things off in a copy of the built file, one at a time, then in pairs.
+2. **A gap in the tool** is no fault of the character. Mend it at once if that adds no option, condition or exception and works at the first try; otherwise deliver the character and write the fault, its cause and how the tool should be mended into `gaps.md`.
+3. **Every fault of the character has a fixed number of tries**: 4 in an important place, 2 anywhere else, 8 for all faults of a part together. A part is here a step of the table in "Handing over", such as the mouths of a head; of the clothes, each garment is one. The numbers are choices. `check/mends.py` counts them and shows what is left. Before each build write down the cause, the change, and what must be seen for the try to stay; after it what was seen, and whether it stayed. Never write both at once. Drafts before the first state that is shown are no tries, but write down how many there were and what each taught.
 4. **Keep a mend only if its fault got better and nothing else got a worse word.** Otherwise undo it at once. Kept or undone, the try is spent, and a new name for the fault gives no new ones.
-5. **Stop** when the tries are spent, when two in a row were undone, or when a mended fault comes back. The best build so far stays.
-6. **Report what is left** in `handoff.md`, what is most visible first: pose or view, place, picture at the start and now, cause, what was tried and whether it was kept, character or tool, and what the person should decide. Below it the small faults let pass, and what was not checked.
+5. **Stop** when the tries are spent, when two in a row were undone, or when a mended fault comes back. The best build so far stays. If an important place or a feature of the face is still plainly wrong, begin that step anew, once: from the drawing, not from the failed state, with fresh tries, and the old state kept to compare. Done once, for eyes and ears of one head, it came out clearly better.
+6. **Report what is left** in `handoff.md`, what is most visible first: pose or view, place, picture at the start and now, cause or that it is not known, the measure at hand, what was tried and whether it was kept, character or tool, and what the person should decide. Below it the small faults let pass, and what was not checked.
 
 ## Handing over
 
@@ -139,7 +144,7 @@ A step is something that can be looked at and that nobody wants to do twice:
 
 It says:
 1. State: which step is done, who accepted it, and the next step.
-2. The files that count, the command that builds, and the hash of the result.
+2. The files that count, the command that builds, the order in which the character's own scripts run, and the hash of the result.
 3. Where the part meets others: point to `frame.md`, and say what in it is new or not yet tried.
 4. What may not change.
 5. The list from "Checking" and the known faults, reported as "Mending" says.
