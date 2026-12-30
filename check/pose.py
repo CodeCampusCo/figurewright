@@ -1,0 +1,175 @@
+"""How a character stands in a test motion, without a browser: where three-vrm, and so the preview, puts each bone.
+
+    python3 check/pose.py moments
+    python3 check/pose.py model.vrm places.json
+
+The first prints the moments of each motion that check/pose.sh asks the preview for; the second compares every bone with the places it got, and ends with 1 when one is off. Needs numpy. The points of the skin are not compared.
+Read is what tool/ writes. A file with a part that would come out wrong is refused: see Unread.
+Springs, constraints and the way that a walk covers are left out: skirts and long hair stay stiff on the bone they hang from."""
+import json, os, struct, sys
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OFF = .0005      # metres a bone, or a point REACH away from it, may lie elsewhere than in the preview: far under a pixel, far over rounding
+REACH = .1
+KINDS = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+
+class Unread(ValueError):
+    """The file has something that is not read here."""
+
+
+class Glb:
+    """A binary glTF file and its tables of numbers."""
+    def __init__(self, file):
+        b = open(file, "rb").read()
+        n = struct.unpack("<I", b[12:16])[0]
+        self.g, self.data, self.read = json.loads(b[20:20 + n]), b[28 + n:], {}
+        self.above = {c: i for i, node in enumerate(self.g["nodes"]) for c in node.get("children", [])}
+
+    def table(self, i):
+        if i in self.read: return self.read[i]
+        a = self.g["accessors"][i]
+        wide, kind, r = WIDTHS[a["type"]], KINDS[a["componentType"]], np.zeros((a["count"], WIDTHS[a["type"]]))
+        def part(at, kind, count, wide=1):
+            v = self.g["bufferViews"][at["bufferView"]]
+            if v.get("byteStride", 0) not in (0, wide * np.dtype(kind).itemsize): raise Unread("points laid out in turns")
+            return np.frombuffer(self.data, kind, count * wide, v.get("byteOffset", 0) + at.get("byteOffset", 0)).reshape(count, wide)
+        if "bufferView" in a: r[:] = part(a, kind, a["count"], wide)
+        if "sparse" in a:
+            s = a["sparse"]
+            r[part(s["indices"], KINDS[s["indices"]["componentType"]], s["count"])[:, 0]] = part(s["values"], kind, s["count"], wide)
+        if a.get("normalized"): r /= np.iinfo(kind).max
+        self.read[i] = r
+        return r
+
+    def own(self, i):
+        """A node's place and turn in the node above it."""
+        node, m = self.g["nodes"][i], np.eye(4)
+        if "matrix" in node: return np.reshape(np.array(node["matrix"], float), (4, 4)).T
+        m[:3, :3] = matrix(np.array(node.get("rotation", [0, 0, 0, 1.]))) * node.get("scale", [1, 1, 1])
+        m[:3, 3] = node.get("translation", [0, 0, 0])
+        return m
+
+    def worlds(self, changed={}):
+        """Every node's place and turn in the world; changed: node -> another place and turn than its own."""
+        out = {}
+        def world(i):
+            if i not in out:
+                m = changed[i] if i in changed else self.own(i)
+                out[i] = world(self.above[i]) @ m if i in self.above else m
+            return out[i]
+        return np.array([world(i) for i in range(len(self.g["nodes"]))])
+
+
+def matrix(q):
+    """The turn of a quaternion x, y, z, w."""
+    x, y, z, w = q / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def turn(m):
+    """A matrix without its scale."""
+    r = m[:3, :3] / np.linalg.norm(m[:3, :3], axis=0)
+    if np.abs(r.T @ r - np.eye(3)).max() > 1e-3: raise Unread("a bone under a node that is scaled unevenly")
+    return r
+
+
+def between(times, values, t):
+    """The value at t: straight between two keys, a quaternion along the shorter arc."""
+    t = np.clip(t, times[0], times[-1])
+    i = min(max(np.searchsorted(times, t, "right") - 1, 0), max(len(times) - 2, 0))
+    if len(times) == 1: return values[0]
+    a, b, s = values[i], values[i + 1], (t - times[i]) / (times[i + 1] - times[i])
+    if len(a) == 3: return a + (b - a) * s
+    if a @ b < 0: b = -b
+    angle = np.arccos(min(a @ b / np.linalg.norm(a) / np.linalg.norm(b), 1))
+    return a + (b - a) * s if angle < 1e-4 else (np.sin((1 - s) * angle) * a + np.sin(s * angle) * b) / np.sin(angle)
+
+
+class Clip(Glb):
+    """A .vrma file: turns told from the T-pose, in the world's axes, so that they fit any character."""
+    def __init__(self, file):
+        super().__init__(file)
+        self.bones = {b["node"]: name for name, b in self.g["extensions"]["VRMC_vrm_animation"]["humanoid"]["humanBones"].items()}
+        self.rest, self.keys = self.worlds(), {}
+        a = self.g["animations"][0]
+        for c in a["channels"]:
+            s = a["samplers"][c["sampler"]]
+            if s.get("interpolation", "LINEAR") != "LINEAR": raise Unread(f"{file}: steps between keys that are not straight")
+            if c["target"]["node"] in self.bones: self.keys[c["target"]["node"], c["target"]["path"]] = self.table(s["input"])[:, 0], self.table(s["output"])
+        self.duration = max(times[-1] for times, _ in self.keys.values())
+
+    def pose(self, t):
+        """bone -> its turn; and the place of the hips, in hip heights."""
+        turns, hips = {}, None
+        for (i, path), (times, values) in self.keys.items():
+            v, name, up = between(times, values, t), self.bones[i], self.above.get(i)
+            if path == "rotation":
+                while up is not None and up not in self.bones and name != "hips": up = self.above.get(up)
+                over = turn(self.rest[up]) if up is not None else np.eye(3)
+                turns[name] = over @ matrix(v) @ turn(self.rest[i]).T
+            elif name == "hips": hips = ((self.rest[up] if up is not None else np.eye(4)) @ [*v, 1])[:3] / self.rest[i][1, 3]
+        return turns, hips
+
+
+def motions(): return {m["id"]: m for m in json.load(open(os.path.join(HERE, "../motions/motions.json")))}
+
+
+def clips(id):
+    """The files of a motion of motions.json, each with the seconds that it is played."""
+    return [(c, f.get("seconds", c.duration)) for f in motions()[id]["files"] for c in [Clip(os.path.join(HERE, "../motions", f["file"] + ".vrma"))]]
+
+
+def moment(id, t):
+    """What Clip.pose gives, for a motion of motions.json: its files one after another. A loop begins again after its end; any other motion holds its last pose."""
+    parts = clips(id)
+    whole = sum(long for _, long in parts)
+    t = t % whole if motions()[id].get("loop") else min(max(t, 0), whole)
+    for c, long in parts:
+        if t <= long or c is parts[-1][0]: return c.pose(min(t, c.duration))
+        t -= long
+
+
+def moments(id):
+    """Seconds to compare at: some in each file of a motion, close to both sides of each seam, and past the end."""
+    out, start = [], 0
+    for _, long in clips(id):
+        out += [start + long * k for k in (.07, .52, .78)] + [start + long - .01, start + long + .01]
+        start += long
+    return [*out, start + .4]
+
+
+def stand(vrm, turns, hips=None):
+    """Every node's place and turn in the world, with the bones turned as in Clip.pose."""
+    bones, rest, changed = {k: b["node"] for k, b in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].items()}, vrm.worlds(), {}
+    for name, r in turns.items():
+        if name not in bones: continue
+        i, m = bones[name], vrm.own(bones[name])
+        over = turn(rest[vrm.above[i]]) if i in vrm.above else np.eye(3)
+        m[:3, :3] = over.T @ r @ over @ m[:3, :3]
+        changed[i] = m
+    if hips is not None:
+        i = bones["hips"]
+        m = changed.setdefault(i, vrm.own(i))
+        m[:3, 3] = (np.linalg.inv(rest[vrm.above[i]] if i in vrm.above else np.eye(4)) @ [*(hips * rest[i][1, 3]), 1])[:3]
+    return vrm.worlds(changed)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["moments"]: sys.exit(print(json.dumps({id: moments(id) for id in motions()})))
+    if len(sys.argv) != 3: sys.exit(__doc__)
+    vrm, bad = Glb(sys.argv[1]), 0
+    bones = vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]
+    for id, moments in json.load(open(sys.argv[2])).items():
+        far = []
+        for t, places in moments:
+            now = stand(vrm, *moment(id, t))
+            for b, m in places.items():      # a turn shows only beside the bone
+                d = (now[bones[b]["node"]] - np.reshape(m, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T
+                far.append((float(np.linalg.norm(d, axis=0).max()), b, t))
+        d, b, t = max(far)
+        bad += d > OFF
+        print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
+    sys.exit(bad > 0)
