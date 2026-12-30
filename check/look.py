@@ -1,28 +1,28 @@
-"""Pictures of the head out of a finished VRM file, without a browser: outline and expressions as a player shows them.
+"""Pictures out of a finished VRM file, without a browser: outline, expressions and test motions as a player shows them.
 
     python3 check/look.py model.vrm out.png [faces|near|mouth|wink|under]
+    python3 check/look.py model.vrm out.png <motion> <seconds> [<bone>]
 
 faces: every expression, then some mixed and turned; near: the head large from front, 45 degrees and side; mouth: the open mouths from the side; wink: the winks with gaze and blinks on top; under: the head from below, shut and in aa.
+A motion of motions/motions.json, such as walk .4: the whole figure at that moment from eight sides; with a bone by VRM's name, such as leftLowerArm, the same sides close to its joint.
 The names of the pictures are printed, row by row. Needs numpy (Blender's own python has it, or any python3 with numpy). Where to look is read from the file: the head from the points that hang on the head bone, mouth and eyes from what aa and blink move.
-Not shown: images on materials, bones that move, springs."""
-import json, os, struct, sys
+Not shown: images on materials, perspective, and springs: skirts and long hair stay stiff on the bone they hang from."""
+import os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool"))
-import draw
+import draw, pose
 
 BLINKS, LOOKS = ("blink", "blinkLeft", "blinkRight"), ("lookUp", "lookDown", "lookLeft", "lookRight")
+SIDES = ((0, 45, 90, 135), (180, 225, 270, 315))
+TALL, MIDDLE, CLOSE = 1.3, .6, .3      # shares of the height: what a picture of the figure takes in, how high its middle lies, and what one of a joint takes in. Chosen so that a raised arm fits
 OPEN = ("happy", "aa", "oh", "surprised", "ee", "ih")
-KINDS = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
-WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 shown = lambda c: np.array([12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055 for v in c])      # colours in the file are linear
 
 
-class Vrm:
+class Vrm(pose.Glb):
     """Places are metres as a picture has them: x to the character's left (the picture's right), y down, z backwards."""
     def __init__(self, file):
-        b = open(file, "rb").read()
-        n = struct.unpack("<I", b[12:16])[0]
-        self.g, self.data, self.read = json.loads(b[20:20 + n]), b[28 + n:], {}
+        super().__init__(file)
         x = self.g["extensions"]["VRMC_vrm"]
         self.expressions = {k: e for table in ("preset", "custom") for k, e in x["expressions"].get(table, {}).items()}
         head = x["humanoid"]["humanBones"]["head"]["node"]
@@ -36,21 +36,6 @@ class Vrm:
                     share = (self.table(p["attributes"]["WEIGHTS_0"]) * (self.table(p["attributes"]["JOINTS_0"]) == bone)).sum(1)
                     held.append(self.table(p["attributes"]["POSITION"])[share > .5])
         self.head = self.box(np.vstack(held))
-
-    def table(self, i):
-        if i in self.read: return self.read[i]
-        a = self.g["accessors"][i]
-        wide, kind, r = WIDTHS[a["type"]], KINDS[a["componentType"]], np.zeros((a["count"], WIDTHS[a["type"]]))
-        def part(at, kind, count, wide=1):
-            v = self.g["bufferViews"][at["bufferView"]]
-            if v.get("byteStride", 0) not in (0, wide * np.dtype(kind).itemsize): raise ValueError("points laid out in turns are not read")
-            return np.frombuffer(self.data, kind, count * wide, v.get("byteOffset", 0) + at.get("byteOffset", 0)).reshape(count, wide)
-        if "bufferView" in a: r[:] = part(a, kind, a["count"], wide)
-        if "sparse" in a:
-            s = a["sparse"]
-            r[part(s["indices"], KINDS[s["indices"]["componentType"]], s["count"])[:, 0]] = part(s["values"], kind, s["count"], wide)
-        self.read[i] = r
-        return r
 
     @staticmethod
     def box(points):
@@ -71,8 +56,16 @@ class Vrm:
         blink, look = left("overrideBlink"), left("overrideLookAt")
         return {e: k * (blink if e in BLINKS else look if e in LOOKS else 1) for e, k in given.items()}
 
-    def face(self, given, yaw=0, pitch=0):
-        """The parts for draw.picture with these expressions, and round them the outline: grown along the normals, its far side only."""
+    def held(self, i, p, stood):
+        """For every point of a part how it is moved, in the world, when the nodes are where stood has them."""
+        node = self.g["nodes"][i]
+        if "skin" not in node: return stood[i][None]
+        skin = self.g["skins"][node["skin"]]
+        bones = stood[skin["joints"]] @ self.table(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+        return np.einsum("pk,pkij->pij", self.table(p["attributes"]["WEIGHTS_0"]), bones[self.table(p["attributes"]["JOINTS_0"]).astype(int)])
+
+    def face(self, given, yaw=0, pitch=0, stood=None):
+        """The parts for draw.picture with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
         out, w = [], self.weights(given)
         towards = draw.axes(yaw, pitch)[2] * [1, -1, -1]
         for i, p in self.parts:
@@ -83,6 +76,9 @@ class Vrm:
                     t = p["targets"][m["index"]]
                     points += self.table(t["POSITION"]) * k * m["weight"]
                     if "NORMAL" in t: normals += self.table(t["NORMAL"]) * k * m["weight"]
+            if stood is not None:
+                m = self.held(i, p, stood)
+                points, normals = np.einsum("pij,pj->pi", m[:, :3, :3], points) + m[:, :3, 3], np.einsum("pij,pj->pi", m[:, :3, :3], normals)
             faces = self.table(p["indices"])[:, 0].astype(int).reshape(-1, 3)
             m = self.g["materials"][p["material"]]
             toon = m.get("extensions", {}).get("VRMC_materials_mtoon", {})
@@ -95,8 +91,8 @@ class Vrm:
                 out.append((hull * [1, -1, -1], faces[np.cross(b - a, c - a) @ towards < 0], line, line))
         return out
 
-    def picture(self, given, yaw, centre, span, size, fine=2, pitch=0):
-        return draw.picture(self.face(given, yaw, pitch), yaw, pitch, centre, span, size, fine)[0]
+    def picture(self, given, yaw, centre, span, size, fine=2, pitch=0, stood=None):
+        return draw.picture(self.face(given, yaw, pitch, stood), yaw, pitch, centre, span, size, fine)[0]
 
 
 def sheet(vrm, kind):
@@ -122,10 +118,24 @@ def sheet(vrm, kind):
     return [[(name(w, yaw), w, yaw) for w, yaw in row] for row in rows], centre, span, wide, pitch
 
 
+def around(vrm, stood, bone=None, size=400):
+    """The figure as it stands (from pose.stand) from eight sides, or close to a bone's joint. It is in the middle wherever it has gone, at its own height over the floor."""
+    joint = lambda name: stood[vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"][name]["node"]][:3, 3] * [1, -1, -1]
+    tall = vrm.box(np.vstack([vrm.table(p["attributes"]["POSITION"]) for _, p in vrm.parts]))[1][1]
+    centre = joint(bone) if bone else joint("hips") * [1, 0, 1] - [0, MIDDLE * tall, 0]
+    return np.vstack([np.hstack([vrm.picture({}, yaw, centre, (CLOSE if bone else TALL) * tall, size, stood=stood) for yaw in row]) for row in SIDES])
+
+
 if __name__ == "__main__":
     file, out, kind = (sys.argv[1:] + ["faces"])[:3]
-    if kind not in ("faces", "near", "mouth", "wink", "under"): sys.exit(__doc__)
     draw.LIGHT = np.array([-.12, -.35, .93])
+    if kind in pose.motions() and len(sys.argv) in (5, 6):
+        vrm = Vrm(file)
+        if sys.argv[5:] and sys.argv[5] not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]: sys.exit(f"no bone {sys.argv[5]}")
+        draw.save(around(vrm, pose.stand(vrm, *pose.moment(kind, float(sys.argv[4]))), *sys.argv[5:]), out)
+        for row in SIDES: print(" | ".join(f"{kind} at {yaw}" for yaw in row))
+        sys.exit()
+    if kind not in ("faces", "near", "mouth", "wink", "under"): sys.exit(__doc__)
     vrm = Vrm(file)
     rows, centre, span, wide, pitch = sheet(vrm, kind)
     across = max(map(len, rows))
