@@ -62,7 +62,7 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=
     if all(n in expressions for n in LOOKS):   # the eyes can turn: tell a player from where they look and at how many degrees they have gone all the way
         whites = [o.matrix_world @ o.data.vertices[i].co for o in [bpy.data.objects["Face"]] for f in o.data.polygons if o.material_slots[f.material_index].name.startswith("eye_white") for i in f.vertices]; side, up, down = S.get("gaze", [40, 30, 30]); far = lambda d: {"inputMaxValue": d, "outputScale": 1.0}
         gaze = {"lookAt": {"type": "expression", "offsetFromHeadBone": gl(Vector((0, sum(v.y for v in whites) / len(whites), sum(v.z for v in whites) / len(whites))) - bones["head"][1]), "rangeMapHorizontalInner": far(side), "rangeMapHorizontalOuter": far(side), "rangeMapVerticalUp": far(up), "rangeMapVerticalDown": far(down)}}
-    for n in S.get("shut", ["blink"] if "blink" in expressions else []): expressions[n].update({**({"overrideLookAt": "blend"} if gaze else {}), **({} if n == "blink" else {"overrideBlink": "blend"})})   # closed eyes neither turn nor close again
+    for n in S.get("shut", ["blink"] if "blink" in expressions else []): expressions[n].update({**({"overrideLookAt": "blend"} if gaze else {}), **({} if n in ("blink", "blinkLeft", "blinkRight") else {"overrideBlink": "blend"})})   # closed eyes neither turn nor close again; a blink or wink that held blinking back would hold back itself
     if lacking := [n for n in PRESET[:11] if n not in expressions]: print("LACKING expressions that every player asks for:", *lacking)
     g.setdefault("extensions", {}).update({
         "VRMC_vrm": {"specVersion": "1.0", **gaze, "meta": {"name": S["name"], **terms(S)},
