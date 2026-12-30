@@ -1,12 +1,12 @@
 """How a character stands in a test motion, without a browser: where three-vrm, and so the preview, puts each bone.
 
     python3 check/pose.py moments
-    python3 check/pose.py model.vrm places.json
+    python3 check/pose.py model.vrm places.json [held.json caught.json]
 
-The first prints the moments of each motion that check/pose.sh asks the preview for; the second compares every bone with the places it got, and ends with 1 when one is off. Needs numpy. The points of the skin are not compared.
+The first prints the moments of each motion that check/pose.sh asks the preview for; the second compares every bone with the places it got, and ends with 1 when one is off; with two more files, also everything on springs, held at each moment and caught in the swing. Needs numpy. The points of the skin are not compared.
 Read is what tool/ writes. A file with a part that would come out wrong is refused: see Unread.
-Springs, constraints and the way that a walk covers are left out: skirts and long hair stay stiff on the bone they hang from."""
-import json, os, struct, sys
+Here springs, constraints and the way that a walk covers are left out. What swings is worked out by check/swing.mjs, which needs node: see swung."""
+import json, os, re, shutil, struct, subprocess, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -157,9 +157,21 @@ def stand(vrm, turns, hips=None):
     return vrm.worlds(changed)
 
 
+def swung(file, asked):
+    """What stand gives, with everything on springs hanging or swinging as in the preview, for each thing asked of check/swing.mjs. None where that cannot be had; it says why."""
+    if not Glb(file).g["extensions"].get("VRMC_springBone", {}).get("springs"): why = "the file has no springs"
+    elif not shutil.which("node"): why = "node is not on PATH"
+    else:
+        r = subprocess.run(["node", os.path.join(HERE, "swing.mjs"), file], input=json.dumps(asked), capture_output=True, text=True)
+        if r.returncode == 0: return np.array(json.loads(r.stdout)).reshape(len(asked), -1, 4, 4).transpose(0, 1, 3, 2)
+        if r.returncode != 3: sys.exit(f"check/swing.mjs failed: {r.stderr.strip()[-600:]}")
+        why = r.stderr.strip()
+    print(f"Skirts and long hair do not swing here: {why}")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["moments"]: sys.exit(print(json.dumps({id: moments(id) for id in motions()})))
-    if len(sys.argv) != 3: sys.exit(__doc__)
+    if len(sys.argv) not in (3, 5): sys.exit(__doc__)
     vrm, bad = Glb(sys.argv[1]), 0
     bones = vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]
     for id, moments in json.load(open(sys.argv[2])).items():
@@ -172,4 +184,15 @@ if __name__ == "__main__":
         d, b, t = max(far)
         bad += d > OFF
         print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
+    names = {re.sub(r"[\[\].:/]", "", re.sub(r"\s", "_", n.get("name", ""))): i for i, n in enumerate(vrm.g["nodes"])}      # as three.js writes them
+    for how, file in zip(("held", "caught"), sys.argv[3:]):
+        there = json.load(open(file))
+        here = swung(sys.argv[1], [{"motion": id, "t": t, "caught": how == "caught"} for id, all_ in there.items() for t, _ in all_])
+        if here is None: break
+        here = iter(here)
+        for id, all_ in there.items():
+            far = [(float(np.linalg.norm(now[names[n]][:3, 3] - at)), n, t) for (t, places), now in zip(all_, here) for n, at in places.items()]
+            d, n, t = max(far)
+            bad += d > OFF
+            print("OFF" if d > OFF else "OK", f"{id}, {how}: {len(all_)} moments, {len(far)} places on springs, at most {1000 * d:.3f} mm, {n} at {t:.2f} s")
     sys.exit(bad > 0)

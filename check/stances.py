@@ -53,9 +53,8 @@ def stance(id, share=1):
     return out
 
 
-def grounded(vrm, turns):
-    """Every node's place in the world, with the lowest point of the figure on the floor."""
-    stood = pose.stand(vrm, turns)
+def grounded(vrm, stood):
+    """The same places in the world, with the lowest point of the figure on the floor."""
     stood[:, 1, 3] += max(points[:, 1].max() for points, *_ in vrm.face({}, 0, 0, stood))
     return stood
 
@@ -69,9 +68,11 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     note = os.path.join(out, "form.md")
     if os.path.exists(note): os.remove(note)      # it would stand beside pictures of another build if this run stopped half-way
-    for id in wanted:
-        p = poses()[id]
-        stood = [grounded(vrm, stance(id, share)) for share in (.5, 1)]
+    turns = [stance(id, share) for id in wanted for share in (.5, 1)]
+    swung = pose.swung(file, [{"turns": {bone: m.ravel().tolist() for bone, m in t.items()}} for t in turns])
+    if swung is None: swung = [pose.stand(vrm, t) for t in turns]
+    for k, id in enumerate(wanted):
+        p, stood = poses()[id], [grounded(vrm, s) for s in swung[2 * k:2 * k + 2]]
         for place, bone in {"": None, **p["look"]}.items():
             if bone and bone not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]:
                 form += f"| {p['name']} | {place} | | | not there | not there | the figure has no {bone} |\n"
