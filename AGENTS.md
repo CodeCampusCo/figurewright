@@ -8,4 +8,5 @@ Figurewright makes VRM characters by script. The user is agents; the preview is 
 - `characters/` belongs to whoever uses the tool and stays out of git, scripts, drawings and models alike. Nothing in the tool, the checks or the docs may need a particular character.
 - Test motions are CC0 files. Add others only with a licence that lets anyone reuse them, and note it in `motions/README.md`.
 - The preview plays files as they are: mend a fault in the character, not in the page.
+- Changing the tool, the checks or the docs: [CONTRIBUTING.md](CONTRIBUTING.md) has a way of checking your own work.
 - All text in the repo and the page is English.
