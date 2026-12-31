@@ -73,7 +73,7 @@ Each step gives the next one something real to rest on.
 - Say of every piece how it moves, never what it is: with the skin, with the trunk, rigid on a bone, or like the piece it lies on (`moves` in `parts.json`). What lies on something, a fold, a button, a shine, is `like` that.
 
 **What swings**
-- Give a hanging thing the parent that pushes it: the front and sides of a skirt or coat are carried by the thighs, the back by the hips. Colliders alone let legs through between chains.
+- Give a hanging thing the parent that pushes it: the front and sides of a skirt or coat are carried by the thighs, the back by the hips. Colliders alone let legs through between chains. In a short skirt let each chain take a share of both thighs' turns (`shares` in the runbook), or it tears beside a raised leg.
 - Use few, long joints; 4 to a hanging part is the start. In three-vrm the pull per step is `stiffness * dt / bone length`, so short bones snap back and many of them pass it on as a wave: that is the jelly look. Set stiffness from bone length, never one value for all.
 - Make a skirt or coat swing relative to the hips (the spring's `center`), not to the world. Otherwise walking somewhere drags it back like a strong wind and the legs come through. Hair may keep the world's drag; it reads as wind.
 - Fit colliders to the clothed surface by measurement. No joint may start inside one.
@@ -181,7 +181,7 @@ Keep the last good build to compare with. When two tries in a row were undone, s
 | Hair sinks into clothes | colliders follow the body, not the cloth | fit to the clothed surface; push the guide out at build time |
 | Sideways push opens a collar or parting | wrong direction | push straight away from the body |
 | Tips wobble like jelly | many short joints, one stiffness | fewer joints, stiffness by length |
-| Skirt kinks at the hip or legs cut through | it follows only the thighs, or only the hips | front on thighs, back on hips, chains below |
+| Skirt kinks at the hip or legs cut through | it follows only the thighs, or only the hips | front on thighs, back on hips, chains below; a short skirt with `shares` |
 | Legs come through only when walking somewhere | springs drag against the world | set `center` to the hips |
 | Hem crumples | too many joints or fat hit radii | 4 joints, smaller radii |
 | Waistband breaks when crouching | chains start too far above the hip joint | start them nearer to it; the runbook says under `hang` which heights to try |

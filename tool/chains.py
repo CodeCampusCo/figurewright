@@ -13,8 +13,8 @@ def along(at, d, ease=clamp):
     i = next((i for i in range(len(at) - 1) if d < at[i + 1]), len(at) - 2); t = ease(min((d - at[i]) / (at[i + 1] - at[i]), 1)); return {(i - 1 if i else None): 1 - t, i: t}
 
 class Chains:
-    """Adds joints to bones. weights: piece -> the shares of the joints at a place, None for what the piece hangs from. front: curtain with "thighs" -> how far a place goes with the chains on them."""
-    def __init__(self, S, here, meshes, bones): self.S, self.here, self.meshes, self.bones = S, here, meshes, bones; self.made, self.weights, self.front, self.pushers = [], {}, {}, {}
+    """Adds joints to bones. weights: piece -> the shares of the joints at a place, None for what the piece hangs from. front: curtain with "thighs" -> how far a place goes with the chains on them. turning: the joints that "shares" puts above the chains, as weights.rolls gives its own."""
+    def __init__(self, S, here, meshes, bones): self.S, self.here, self.meshes, self.bones = S, here, meshes, bones; self.made, self.weights, self.front, self.pushers, self.turning = [], {}, {}, {}, {}
     def add(self, name, points, root, K):
         names = [f"{name}_{i}" for i in range(len(points))]
         if names[0] in self.bones: fail([f"two chains are named {name}"])
@@ -24,6 +24,13 @@ class Chains:
         """One entry: its pieces share one chain, or a curtain of chains, or each goes along a curve of its own."""
         (self.curves if "along" in K else self.curtain if "chains" in K else self.single)(K, pieces, ease)
 
+    def shared(self, name, K, d, p):
+        """What a chain at d degrees to the left of straight ahead hangs from: one joint for each thigh of whose turn it takes a share, at the chain's own first place, so that the cloth bends there and not round the hip joint. Neighbours take nearly the same, so none parts from the next."""
+        root = K["from"]
+        for side, a in (("right", -d), ("left", d)):
+            s = next((x + (y - x) * (a - u) / (v - u) for (u, x), (v, y) in zip(K["shares"], K["shares"][1:]) if u <= a <= v), 0)
+            if s > 0: b = f"{name}_{side}"; self.bones[b] = (root, p); self.turning[b] = (root, p, side + "UpperLeg", round(s, 4), False); root = b
+        return root
     def heights(self, K, P):
         ends = [max(p.z for p in P), min(p.z for p in P)]; ends = ends[::-1] if K.get("up") else ends; a, b = K.get("start", ends[0]), K.get("end", ends[1]); n = K["joints"]; way = -1 if b < a else 1
         return [a + (b - a) * i / (n - 1) for i in range(n)], way
@@ -66,12 +73,14 @@ class Chains:
                 p = Vector((cx, cy, z)) + out * r
                 while clear and fit.room(p, clear) < .006: p = p + out * .002   # clear of what it is tested against
                 line.append(p)
-            side = math.degrees(min(a, 2 * math.pi - a)) <= K.get("thighs", -1) + 1e-6; sides.append(side); self.add(f"{name}{i}", line, K["from"] if not side else "leftUpperLeg" if a < math.pi else "rightUpperLeg", K)   # what the thighs push they carry too
+            side = math.degrees(min(a, 2 * math.pi - a)) <= K.get("thighs", -1) + 1e-6; sides.append(side); self.add(f"{name}{i}", line, self.shared(f"{name}{i}", K, (math.degrees(a) + 180) % 360 - 180, line[0]) if "shares" in K else K["from"] if not side else "leftUpperLeg" if a < math.pi else "rightUpperLeg", K)   # what the thighs push they carry too
         at = [z * way for z in Z]
         def weight(p):
             f = (turn(p) - first) / step; f = max(0, min(f, n - 1)) if gap else f % n
             i = min(int(f), n - 2 if gap else n - 1); t = f - i; w = {}
-            for k, s in along(at, p.z * way, ease).items():
+            d = p.z * way
+            if "shares" in K and at[0] < d < at[1]: d = min(at[0] + 3 * (d - at[0]), at[1])      # with the first joint from a third of the way on (chosen): bent slowly, the cloth would cut through the groin
+            for k, s in along(at, d, ease).items():
                 for j, q in ((i, 1 - t), ((i + 1) % n, t)): b = k if k is None else f"{name}{j}_{k}"; w[b] = w.get(b, 0) + s * q
             return w
         for o in pieces:
