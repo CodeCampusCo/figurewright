@@ -1,4 +1,4 @@
-"""Does the skin of an arm turn gradually when the hand or the forearm rolls, and does what is on the arm go along? Puts a made-up figure together with tool/assemble.py and moves the file that comes out.
+"""Does the skin of an arm turn gradually when the hand or the forearm rolls, does what is on the arm go along, and does a bent elbow keep its point? Puts a made-up figure together with tool/assemble.py and moves the file that comes out.
 
     blender -b --factory-startup --python-exit-code 1 --python check/rolls.py
 
@@ -17,6 +17,8 @@ RING, CHARM = .34, .55      # places along the arm: a stiff ring on the upper on
 ROLL = 90      # degrees that hand and forearm are rolled by
 FULL = .93      # chosen: what is left of the arm's thickness at its thinnest. Where all of the roll sits at one place, .71 is left
 BESIDE = 25      # degrees, chosen: how far the ring may turn against the skin under it
+BENT = 150      # degrees that the elbow is bent by
+POINT, LOST = .9, .5      # chosen: how far the skin behind the elbow stays from the joint, as a share of its distance at rest. With "elbow" it keeps all of it, without it .26 is left
 CROWDED = [.35, .11, .05]
 STILL = 2e-5      # metres that rounding makes in a file
 
@@ -34,7 +36,7 @@ def tube(name, a, b, r, rows=60, across=24, slope=0):
     return o
 
 
-def figure(home, slope=0, crowded=False):
+def figure(home, slope=0, crowded=False, elbow=None):
     """The file that the tool makes, and what it said. crowded: the trunk's bones reach so far into the arm that more than four move a point."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     arms = [tube("Body", s * SHOULDER, s * .7, THICK, slope=slope) for s in (1, -1)]
@@ -53,11 +55,16 @@ def figure(home, slope=0, crowded=False):
              "leftUpperLeg": ["hips", [.08, .86, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]],
              "leftUpperArm": ["chest", [SHOULDER, HIGH, 0]], "leftLowerArm": ["leftUpperArm", [ELBOW, down(ELBOW), 0]], "leftHand": ["leftLowerArm", [WRIST, down(WRIST), 0]]}
     moves = [{"parts": "^(Ring|Buckle)$", "with": "rightUpperArm"}, {"parts": "^Sleeve$", "with": "skin"}, {"parts": "^Charm$", "hang": {"name": "Charm", "from": "leftLowerArm", "joints": 3, "pushed_by": [], "pull": 1, "gravity": 1, "drag": .5}}]
-    json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": bones, "moves": moves, **({"armpit": CROWDED} if crowded else {})}, open(os.path.join(home, "parts.json"), "w"))
+    json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": bones, "moves": moves, **({"armpit": CROWDED} if crowded else {}), **({"elbow": elbow} if elbow else {})}, open(os.path.join(home, "parts.json"), "w"))
     file = os.path.join(home, "made-up.vrm")
     r = subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(HERE, "../tool/assemble.py"), "--", os.path.join(home, "parts.json"), file], capture_output=True, text=True)
     if r.returncode: sys.exit("FAULT the figure does not go together: " + (r.stdout + r.stderr)[-1500:])
     return file, r.stdout
+
+
+def about_y(degrees):
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
 
 def about_x(degrees):
@@ -152,11 +159,29 @@ def four_bones():
         if far > .002: yield f"a bone has {far:.3f} more or less of a point than without the joints"
 
 
-def ordinary(file):
+def pointed(plain, more):
+    """Bent far, the skin right behind the elbow stays as far from the joint as at rest, on a line half-way between both bones. A forearm that only rolls leaves no notch there. more: the figure with "elbow"; plain, without, has to be seen to lose its point."""
+    for side, way in (("left", 1), ("right", -1)):
+        joint = np.array([way * ELBOW, HIGH, 0])
+        def behind(vrm, turn):
+            m = Moved(vrm, {side + "LowerArm": turn})
+            i = np.linalg.norm(m.rest - (joint - (0, 0, THICK)), axis=1).argmin()
+            return (m.now[i] - joint) / THICK
+        lost, kept = behind(look.Vrm(plain), about_y(-way * BENT)), behind(look.Vrm(more), about_y(-way * BENT))
+        if np.linalg.norm(lost) > LOST: yield f"without the setting the {side} elbow keeps {np.linalg.norm(lost):.2f} of its point: this check sees nothing"
+        if np.linalg.norm(kept) < POINT: yield f"the {side} elbow keeps only {np.linalg.norm(kept):.2f} of its point"
+        off = np.degrees(np.arccos(np.clip(kept @ about_y(-way * BENT / 2) @ (0, 0, -1) / np.linalg.norm(kept), -1, 1)))
+        if off > 5: yield f"the {side} elbow points {off:.0f} degrees beside the middle"
+        now = Moved(look.Vrm(more), {side + "LowerArm": about_x(ROLL)})
+        thin = min(now.ring(way * (ELBOW + d), THICK)[0] for d in (-.03, -.015, 0, .015, .03))
+        if thin < FULL: yield f"the {side} elbow is only {thin:.2f} as thick as at rest when the forearm rolls"
+
+
+def ordinary(file, many=8):
     """The new joints are no bones of a person, and the file is whole."""
     g = pose.Glb(file).g
     rolling = {i for i, n in enumerate(g["nodes"]) if "VRMC_node_constraint" in n.get("extensions", {})}
-    if len(rolling) != 8: yield f"{len(rolling)} joints roll, not two in each half of each arm"
+    if len(rolling) != many: yield f"{len(rolling)} joints turn with another, not {many}: two in each half of each arm, and with \"elbow\" one in each elbow"
     if wrong := [b for b, n in g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].items() if n["node"] in rolling]: yield f"they are bones of the person: {wrong}"
     r = subprocess.run([sys.executable if "python" in os.path.basename(sys.executable) else "python3", "-I", os.path.join(HERE, "file.py"), file], capture_output=True, text=True)
     if r.returncode: yield (r.stdout + r.stderr)[-300:]
@@ -171,10 +196,11 @@ def sloping():
 
 
 bad = 0
-with tempfile.TemporaryDirectory() as home:
+with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other:
     file, _ = figure(home)
+    more, _ = figure(other, elbow=[.04, .02])
     for question, faults in (("the arm turns gradually and stays full", gradually(look.Vrm(file))), ("a sleeve, a stiff ring and what hangs go along", goes_along(look.Vrm(file))), ("without the constraints all stands as if there were no such joints", as_without(look.Vrm(file))),
-                             ("each bone keeps its share where four move a point", four_bones()), ("they are no bones of a person", ordinary(file)), ("sloping arms get none", sloping())):
+                             ("each bone keeps its share where four move a point", four_bones()), ("a bent elbow keeps its point", pointed(file, more)), ("they are no bones of a person", [*ordinary(file), *ordinary(more, 10)]), ("sloping arms get none", sloping())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))

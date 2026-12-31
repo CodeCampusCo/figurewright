@@ -41,10 +41,10 @@ class Figure:
         self.springs.append({"name": name, "joints": [{"node": n, "gravityDir": [0, -1, 0], **set_} for n in made], **({"colliderGroups": [list(self.groups).index(g) for g in pushed_by]} if pushed_by else {}), **({"center": self.bone[centre]} if centre else {})})
         return made
 
-    def roll(self, name, bone, at, source, share):
-        """A joint that turns with a share of another bone's roll."""
+    def roll(self, name, bone, at, source, share, kind="roll"):
+        """A joint that turns with a share of another bone's roll, or with kind "rotation" of its whole turn."""
         i = self.node(name, self.bone[bone], at)
-        self.nodes[i]["extensions"] = {"VRMC_node_constraint": {"specVersion": "1.0", "constraint": {"roll": {"source": self.bone[source], "rollAxis": "X", "weight": share}}}}
+        self.nodes[i]["extensions"] = {"VRMC_node_constraint": {"specVersion": "1.0", "constraint": {kind: {"source": self.bone[source], "weight": share, **({"rollAxis": "X"} if kind == "roll" else {})}}}}
         return i
 
     def tube(self, mesh, rows, across=16):

@@ -95,6 +95,7 @@ def swings():
         file = os.path.join(home, "made-up.vrm")
         figure = made_up.figure()
         rolls = [figure.roll(f"{side}{bone}Twist", side + bone, (way * x, 1.3, 0), side + end, share) for side, way in (("left", 1), ("right", -1)) for bone, end, x, share in (("UpperArm", "LowerArm", .3, .4), ("LowerArm", "Hand", .5, .8))]
+        rolls += [figure.roll(side + "LowerArmBend", side + "UpperArm", (way * .4, 1.3, 0), side + "LowerArm", .5, "rotation") for side, way in (("left", 1), ("right", -1))]
         figure.bone["roll"] = rolls[1]
         figure.chain("tassel", "roll", [(.5, 1.3 - .05 * i, 0) for i in range(5)], hitRadius=.01, stiffness=.1, gravityPower=.2, dragForce=.05)      # swings long, so a wrong beginning is still seen at the end
         del figure.bone["roll"]
@@ -118,10 +119,11 @@ def swings():
         about = lambda axis, degrees: pose.matrix(np.array([*(np.eye(3)[axis] * np.sin(np.radians(degrees / 2))), np.cos(np.radians(degrees / 2))]))
         for before in ({"motion": "walk-forward", "t": .9, "caught": True}, {"turns": {"leftHand": about(0, 120).ravel().tolist()}}):
             if np.abs(swung(file, [before, first])[1] - hung[0]).max() > 1e-9: yield f"what was asked before changes the answer: {list(before)[0]}"
-        over = [{"leftHand": about(2, 180) @ about(0, more), "rightHand": about(1, 180) @ about(0, more)} for more in (0, 30, -100)]      # tipped right over, where the roll could be told in many ways
+        bent = [{"leftLowerArm": about(1, -b) @ about(0, r), "rightLowerArm": about(0, r) @ about(2, b)} for b, r in ((150, 0), (100, 80), (170, 170))]
+        over = [{"leftHand": about(2, 180) @ about(0, more), "rightHand": about(1, 180) @ about(0, more)} for more in (0, 30, -100)] + bent      # hands tipped right over, where the roll could be told in many ways
         for turns, now in zip(over, swung(file, [{"turns": {b: m.ravel().tolist() for b, m in t.items()}} for t in over])):
             here = pose.stand(vrm, turns)
-            if (off := max(angle(now[i][:3, :3].T @ here[i][:3, :3]) for i in rolls)) > .2: yield f"with a hand tipped right over a joint is turned {off:.1f} degrees from where the player has it"
+            if (off := max(angle(now[i][:3, :3].T @ here[i][:3, :3]) for i in rolls)) > .2: yield f"with a hand tipped right over or an elbow bent far a joint is turned {off:.1f} degrees from where the player has it"
 
 
 def refused():

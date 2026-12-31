@@ -41,7 +41,12 @@ def field(S, bones, U):
             (wide, under, lean, out), (near, far, fade) = S["bare_shoulder"]["line"], S["bare_shoulder"]["slope"]; J = at("UpperArm"); deep = max(0, J.z - z)
             arm_ = step(x, abs(J.x) + out * U + lean * deep, (wide + (under - wide) * smooth(deep / (.03 * U))) * U) * smooth((.16 * U - deep) / (.05 * U)); lifted = smooth((x - near * U) / ((far - near) * U)) * smooth((z - J.z + fade * U) / (fade * U))
         low, hand = step(x, abs(at("LowerArm").x), .035 * U), step(x, abs(at("Hand").x), .012 * U)
-        give(side + "UpperArm", arm_ * (1 - low)); give(side + "LowerArm", arm_ * low * (1 - hand)); give(side + "Hand", arm_ * low * hand); give(side + "Shoulder", (1 - arm_) * lifted); rest = (1 - arm_) * (1 - lifted)
+        give(side + "UpperArm", arm_ * (1 - low)); give(side + "LowerArm", arm_ * low * (1 - hand)); give(side + "Hand", arm_ * low * hand)
+        if "elbow" in S:   # the skin over the elbow's point goes with the joint that turns half as far. Over what half length along the arm, and how far behind the joint it goes wholly with it
+            (long, deep), J = S["elbow"], at("LowerArm"); tip = (1 - smooth(abs(x - abs(J.x)) / (long * U))) * smooth((p.y - J.y) / (deep * U))
+            for b in ("UpperArm", "LowerArm"): w[side + b] = w.get(side + b, 0) * (1 - tip)
+            give(side + "LowerArmBend", arm_ * (1 - hand) * tip)
+        give(side + "Shoulder", (1 - arm_) * lifted); rest = (1 - arm_) * (1 - lifted)
         for b, s in trunk_weight(p).items(): give(b, rest * s)
         return w
     def leg_weight(p):
@@ -85,15 +90,16 @@ def field(S, bones, U):
 
 ROLLS = {"UpperArm": ("LowerArm", .2), "LowerArm": ("Hand", .12)}   # bone -> the next one, whose roll it takes up along its length, and from what share of that length on
 SHARES = (.4, .8)   # of that roll, one joint each: two keep the limb fuller half-way than one
-def rolls(bones):
-    """The joints that turn with a part of the next bone's roll, so that the skin of an arm is not wrung at one place: name -> (the bone it hangs from, its place, the bone it follows, its share)."""
+def rolls(bones, elbow=False):
+    """The joints that turn with a part of the next bone's roll, so that the skin of an arm is not wrung at one place: name -> (the bone it hangs from, its place, the bone it follows, its share, whether of the roll alone). elbow: also one in each elbow that takes half of all that the forearm turns, bend and roll, and so keeps its point."""
     out = {}
     for side in ("left", "right"):
+        if elbow: out[side + "LowerArmBend"] = (side + "UpperArm", bones[side + "LowerArm"][1].copy(), side + "LowerArm", .5, False)
         for bone, (end, _) in ROLLS.items():
             if side + bone not in bones or side + end not in bones: continue
             a, b = bones[side + bone][1], bones[side + end][1]
             if abs((b - a).normalized().x) < .996: print("WEIGHTS", side + bone, "does not lie along x, about which the joints for its roll would turn: it gets none"); continue   # 5 degrees, chosen
-            out.update({f"{side}{bone}Twist{i + 1}": (side + bone, a.lerp(b, (i + 1) / 3), side + end, share) for i, share in enumerate(SHARES)})
+            out.update({f"{side}{bone}Twist{i + 1}": (side + bone, a.lerp(b, (i + 1) / 3), side + end, share, True) for i, share in enumerate(SHARES)})
     return out
 def along(bone, p, bones):
     """What share of the roll the skin takes at a place beside the bone."""
