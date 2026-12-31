@@ -28,8 +28,12 @@ def field(S, bones, U):
         def give(b, s):
             if s > 0: w[b] = w.get(b, 0) + s
         arm_ = step(x, abs(at("UpperArm").x), half * U) * max(smooth((z - at("UpperArm").z + below * U) / (rise * U)), smooth((x - abs(at("UpperArm").x) - .03 * U) / (.04 * U)) * smooth((z - at("UpperArm").z + (below + .09) * U) / (rise * U)))   # the second: the underside of a thick sleeve, but not hips or a hem that reach out under the arm
+        lifted = 0
+        if "bare_shoulder" in S:   # in place of both. line: half width at the joint, half width from .03 under it on, how far the line leans outwards for each metre down, how far outside the joint it begins. slope: the skin that goes with the shoulder bone, from x (none) to x (all), and how far under the joint it has faded
+            (wide, under, lean, out), (near, far, fade) = S["bare_shoulder"]["line"], S["bare_shoulder"]["slope"]; J = at("UpperArm"); deep = max(0, J.z - z)
+            arm_ = step(x, abs(J.x) + out * U + lean * deep, (wide + (under - wide) * smooth(deep / (.03 * U))) * U); lifted = smooth((x - near * U) / ((far - near) * U)) * smooth((z - J.z + fade * U) / (fade * U))
         low, hand = step(x, abs(at("LowerArm").x), .035 * U), step(x, abs(at("Hand").x), .012 * U)
-        give(side + "UpperArm", arm_ * (1 - low)); give(side + "LowerArm", arm_ * low * (1 - hand)); give(side + "Hand", arm_ * low * hand); rest = 1 - arm_
+        give(side + "UpperArm", arm_ * (1 - low)); give(side + "LowerArm", arm_ * low * (1 - hand)); give(side + "Hand", arm_ * low * hand); give(side + "Shoulder", (1 - arm_) * lifted); rest = (1 - arm_) * (1 - lifted)
         for b, s in trunk_weight(p).items(): give(b, rest * s)
         return w
     def leg_weight(p):
