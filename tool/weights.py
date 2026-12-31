@@ -40,7 +40,7 @@ def field(S, bones, U):
         if S.get("groin") == "soft": front = smooth((hip.y - p.y) / (.07 * U)) * (1 - smooth((abs(p.x) - hip.x) / (.08 * U))); s = smooth((hip.z + (.10 - .06 * front) * U - p.z) / ((.30 - .16 * front) * U))   # shorter in front of the thigh only: a line stays before its outer side when the hip bends, none at the hip when the leg goes sideways
         else:   # in front the passage lies along the groin, from the crotch up to the outside of the hip, short enough for the belly to hide the fold
             front = smooth((hip.y - p.y + .01 * U) / (.06 * U)); out = clamp((abs(p.x) - .02 * U) / (.11 * U))
-            s = (1 - front) * smooth((hip.z + .10 * U - p.z) / (.30 * U)) + front * smooth((hip.z + (.13 * out - .01) * U - p.z) / (.12 * U))
+            s = (1 - front) * smooth((hip.z + .10 * U - p.z) / (.30 * U)) + front * smooth((hip.z + (.13 * out - .01) * U - p.z) / ((.12 + .04 * out) * U))
         w = {b: v * (1 - s) for b, v in body_weight(p).items()}; l = smooth(p.x / (S.get("crotch", .03) * U) + .5)   # "crotch": over what width the left leg passes into the right
         for q, k in ((Vector((abs(p.x), p.y, p.z)), l), (Vector((-abs(p.x) - 1e-6, p.y, p.z)), 1 - l)):
             for b, v in leg_weight(q).items(): w[b] = w.get(b, 0) + v * k * s
