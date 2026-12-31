@@ -208,7 +208,7 @@ Keys of a size curve must rise; a falling height list gives giant shapes.
 
 ### A skirt that fits
 
-From one pleated skirt to the knee on the same slim figure, its hip joint at .855.
+From one pleated skirt to the knee on the same slim figure, its hip joint at .855. All of it was measured before the front of the thigh was shortened ("How each piece moves", below): a bent thigh now stands up to 17 mm further forward at .74 to .78, so the front needs more room than these numbers give.
 
 - **Take the fit from the bare body, not from the dressed drawing.** Built from the drawn outline and only pushed outwards, the cloth stood up to 27 mm off the seat. The drawing gives the hem, the pleats and the flare.
 - **Lay it over the body's hull**, of whole outlines, round and downwards. Followed direction by direction, the hollow between hip bone and seat made a corner at 45 degrees.
@@ -218,12 +218,20 @@ From one pleated skirt to the knee on the same slim figure, its hip joint at .85
 
 ### Underwear
 
-A character in a skirt gets plain, opaque underwear in place of the lower part of the underlayer. Where a garment shows the shoulders or a deep neckline, the upper part can give way to a strapless band. It is never without both. Done on one slim figure:
+Under the clothes the model wears plain, opaque underwear, white unless the person asks for another colour, in the shape of a real garment: a woman a bra and briefs with a moderately high leg, a man boxer shorts, his chest bare. It is never left out. **A character who is under 18, or looks it, wears the plain vest and shorts on the model instead.** The drawings of the bare figure keep vest and shorts for everyone: they are for reading the body, and their grey is not the colour of the model.
 
-- It is a colour on the body's own faces, not a garment, and the shape stays the same. Keep the material's name `underlayer`: checks, outline and layers go by it.
-- **Edges**: one function says for each point how far it lies inside a piece. Split the faces that its zero line crosses; move a corner onto the line first where it lies within .3 of an edge's length, or slivers come out. A straight plane (`under` in `fuse()`) cannot follow such an edge.
-- **Heights** are read off the body: the band from just above the bust to the ribs, the briefs from above the widest of the hips, their leg edge from the crotch to the hip.
+Bra and briefs were made on one slim figure, its hip joint at .855; heights in metres. Boxer shorts were not made yet.
+
+- **It is a colour on the body's own faces**, not a garment, and the form of the body stays the same. Begin the names of its materials with `underlayer`: checks, outline and layers go by that and count it as skin.
+- **Edges are named rows of (degrees round the body, height)**, from straight ahead to straight behind, mirrored for the other side: top and bottom of the bra, waist of the briefs, their leg line in front and behind. Bare shoulders or a low neck are then a matter of other numbers; here the bra has no straps, since they would show at the neckline. By the distance from the middle instead of the angle, the leg line ran steep at the hip.
+- **Heights are read off the body**: the bra from just above the bust to the ribs, at the side 2 to 3 cm under the armpit; the briefs from above the widest of the hips, the leg line from the crotch up to the hip.
+- **Leg lines**: front and back blend into each other over the side. Between the thighs keep the angle small, so that both run on as one curve there; a strip of its own left square tabs.
+- **Cutting**: one function says for each point how far it lies inside a piece. Split the faces that its zero line crosses; move a corner onto the line first where it lies within .3 of an edge's length, or slivers come out. A straight plane (`under` in `fuse()`) cannot follow such an edge.
+- **Hem**: a faint line cut into the same faces, not laid on: 1.3 mm wide, 4.5 mm inside the edge, in a light grey of its own (`underlayer_seam`), and one more 15 mm above the lower edge of the bra for its band.
+- **The lowest part between the thighs** gets the same white as light and as shade (`underlayer_even`), or the light leaves a round spot there.
 - **Drop cloth on the body before it is split**: .2 mm at a few points of the edges moved a blouse by up to 4.6 mm.
+- **Prove that only the colour changed**: the largest distance between the old and the new surface (.25 mm here), and the same count of skin through the cloth.
+- Known: where the shade of the seat meets the part without shade it ends short.
 
 ## Cloth settings of a blouse and a skirt
 
@@ -329,7 +337,7 @@ With `chains` it is a curtain, with `along` each piece follows a curve, with nei
 | `along`, `closer` | a file in the character's folder with a curve for each name a piece begins with; how much shorter the bones get toward the tip |
 | `up` | one chain that stands instead of hanging, such as an ear |
 
-A skirt that starts too high lets the hip through beside the waist, one that starts too low lets the thigh through: try heights 2 cm apart round the hip joint and measure with `check/through.py`. The example is a pleated skirt to the knee on one slim figure, with the hip joint at .855. Pixels in all motions, by start: .80 112464, .82 55660, .84 18265, .86 6988, .87 6107, .88 5156, .90 3401, .92 2789. From .86 on more than four fifths of it is the front sinking into the thighs at crouching and sitting, seen from below; at .92 flecks of the hip came out in a run. On another figure an earlier check, which left out skin more than 6 cm under the cloth, found the joint's own height best and each step up worse. So try it on yours. The count is not all: look at `check/sheet.sh <character> legs` too, above all at sitting, where a `gravity` of .5 pulled the front far into the lifted thighs and .3 did so only a little. On the slim figure a start of .82 with the part above it moving `with: skin` gave the lowest count of all in that earlier check, but a step in the seat when sitting. Two things did not help that skirt, tried with the values of the example: cloth 5 mm thick instead of 2.8 against its inner side showing through in a run, and a second collider down the shin against the calf coming through in a jump. Fewer than 20 chains let the legs through. A tight skirt needs no chains: `with: skin`. A skirt to the ankle was tried only on the made-up figure of `check/made_up.py`, on 24 chains of 14 joints: walking told a good start (.82: 0 pixels) from a bad one (.78: 1345), but in running, twisting and sitting the legs went through at every start from .78 to .94. A real one has to find its own way.
+A skirt that starts too high lets the hip through beside the waist, one that starts too low lets the thigh through: try heights 2 cm apart round the hip joint and measure with `check/through.py`. The example is a pleated skirt to the knee on one slim figure, with the hip joint at .855, measured before the front of the thigh was shortened. Pixels in all motions, by start: .80 112464, .82 55660, .84 18265, .86 6988, .87 6107, .88 5156, .90 3401, .92 2789. From .86 on more than four fifths of it is the front sinking into the thighs at crouching and sitting, seen from below; at .92 flecks of the hip came out in a run. On another figure an earlier check, which left out skin more than 6 cm under the cloth, found the joint's own height best and each step up worse. So try it on yours. The count is not all: look at `check/sheet.sh <character> legs` too, above all at sitting, where a `gravity` of .5 pulled the front far into the lifted thighs and .3 did so only a little. On the slim figure a start of .82 with the part above it moving `with: skin` gave the lowest count of all in that earlier check, but a step in the seat when sitting. Two things did not help that skirt, tried with the values of the example: cloth 5 mm thick instead of 2.8 against its inner side showing through in a run, and a second collider down the shin against the calf coming through in a jump. Fewer than 20 chains let the legs through. A tight skirt needs no chains: `with: skin`. A skirt to the ankle was tried only on the made-up figure of `check/made_up.py`, on 24 chains of 14 joints: walking told a good start (.82: 0 pixels) from a bad one (.78: 1345), but in running, twisting and sitting the legs went through at every start from .78 to .94. A real one has to find its own way.
 
 `colliders` gives names to what pushes: a list of `{"bone", "at", "radius"}`, with `"to"` for a capsule, or one that is fitted: `{"fit": "chest", "over": "^Upper", "count": 48}`, `{"fit": "upperArms", "over": "^Upper"}`, `{"fit": "legs"}` (with `"over"` for trousers). `over` is a pattern for the names of the pieces that lie between, as in `moves`. One that fits no piece raises no error, and the clothes are left out.
 
@@ -383,7 +391,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 `checks.json` names what to measure; `name` is only a label:
 
     {"sunk": [{"name": "front locks, left", "chains": ["HairSide_L0_"], "from": 30}],
-     "through": [{"name": "body through the skirt", "cloth": "^skirt", "skin": "^(skin|underlayer)$",
+     "through": [{"name": "body through the skirt", "cloth": "^skirt", "skin": "^(skin|underlayer)",
        "bones": ["hips", "leftUpperLeg", "rightUpperLeg"], "about": "hips", "lower": 0.3}],
      "swing": [{"name": "skirt", "chains": "^skirt", "about": "hips"}],
      "stretch": [{"name": "skirt", "cloth": "^skirt"}]}
