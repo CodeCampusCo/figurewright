@@ -3,7 +3,7 @@
     blender -b --factory-startup --python-exit-code 1 --python check/armpit.py
 
 Follows the underside of the arm outwards, from as far from the joint as the pit is deep (nearer, the lowered arm hides it), and prints how deep it is drawn into the arm, beside an arm that turns as one piece.
-Ends with 1 when "armpit_under" leaves a bite of BITE or more, when the wide passage without it shows none (a control that the check still sees the bite), when the setting changes a place above the joint, or when it changes anything while it is as wide as "armpit"."""
+Ends with 1 when "armpit_under" leaves a bite of BITE or more, when the wide passage without it shows none (a control that the check still sees the bite), when the setting changes a place above the joint or, as wide as "armpit", any at all, when the share jumps on the way down from the joint, or when left and right differ."""
 import math
 import os
 import sys
@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import weights
 
 BITE = 15      # mm, chosen
+STEP = .05     # of the whole share in a millimetre, chosen
 DEEP = .06      # how far the pit lies under the joint
 WIDE = [.12, .2, .17]      # a passage that a raised arm needed
 BONES = {"hips": (None, (0, 0, .85)), "spine": ("hips", (0, 0, .95)), "chest": ("spine", (0, 0, 1.06)), "neck": ("chest", (0, 0, 1.29)), "head": ("neck", (0, 0, 1.335))}
@@ -43,11 +44,16 @@ def main():
     a, b = bite(wide), bite(both)
     places = [Vector((x, 0, z)) for x in np.arange(-.3, .31, .02) for z in np.arange(.8, 1.32, .02)]
     f, g, h = shares(wide), shares(both), shares(same)
+    arm = lambda side, x, z: sum(w for b, w in g(Vector((x, 0, z))).items() if b in (side + "UpperArm", side + "LowerArm", side + "Hand"))
+    down = [[arm("left", x, JOINT.z - d) for d in np.arange(-.01, .06, .001)] for x in np.arange(.02, .24, .02)]
+    step = max(abs(a - b) for line in down for a, b in zip(line, line[1:]))
     results = [(a >= BITE, f"without the setting the arm is bitten {a:.0f} mm deep, as it should be seen"),
                (b < BITE, f"with it {b:.0f} mm"),
                (all(f(p) == g(p) for p in places if p.z >= JOINT.z), "at the joint's height and above nothing changes"),
                (any(f(p) != g(p) for p in places), "below it something does"),
-               (all(f(p) == h(p) for p in places), "as wide as the rest it changes nothing")]
+               (all(f(p) == h(p) for p in places), "as wide as the rest it changes nothing"),
+               (step < STEP, f"from the joint down the share passes over without a jump: {step:.3f} at most in a millimetre"),
+               (all(abs(arm("left", x, z) - arm("right", -x, z)) < 1e-6 for x in np.arange(.02, .3, .02) for z in np.arange(1.1, 1.3, .01)), "left as right")]
     for good, text in results: print("OK" if good else "WRONG", text)
     sys.exit(not all(good for good, _ in results))
 
