@@ -4,7 +4,7 @@
 
 Looks at the skin, and at one tube of cloth round both thighs that moves with it. Prints how far the thigh dips before the belly, over its middle and at the worst place from its inner to its outer side, and the longest edge of the mesh there, 10 mm or less unbent.
 For a skirt on the thighs ("hang" with "thighs" in parts.json) it says whether the cloth above its chains goes with the skin in front and the trunk behind.
-It also turns one leg ahead, to the side and out, and counts the faces at the outer hip that turn over.
+It also puts the left leg in the poses of TURNS and counts the triangles in a patch of the outer hip that end up flat or turned over.
 Ends with 1 when more turn over than TURNS allows, a dip is DIP or more, an edge EDGE or more, a share of a point lies outside 0 and 1, the shares of a point do not make one, or a point in the middle does not go with both legs alike.
 With "groin": "soft" only the middle has to be full. Further out it folds, and there the dip has to be DIP or more: a control that the check still sees the line that shows there."""
 import math, os, sys
@@ -27,9 +27,10 @@ HIP = BONES["leftUpperLeg"][1]
 ACROSS = (.04, .06, .08, .10, .12, .135)   # from the inner to the outer side of the thigh; the body is .15 wide to each side
 ROUND = 96      # points in one ring of the made-up body
 DIP, EDGE = 10, 40      # mm, both chosen
-OVER = 40      # faces that may turn over with the thigh straight ahead, where the belly hides the fold; chosen
-ahead, aside, out_ = (lambda d: Matrix.Rotation(math.radians(-d), 3, "X")), (lambda d: Matrix.Rotation(math.radians(-d), 3, "Y")), (lambda d: Matrix.Rotation(math.radians(d), 3, "Z"))
-TURNS = (("straight ahead by 90 degrees", ahead(90), OVER), ("ahead by 45 and out to the side by 40", aside(40) @ ahead(45), 0), ("ahead by 60, to the side by 30 and turned out by 30", out_(30) @ aside(30) @ ahead(60), 0))
+OVER = 60      # triangles that may turn over with the thigh straight ahead, where the belly hides the fold; chosen, the passage along the groin has 45
+SOFT = 10      # the same for "soft" with the leg turned out; chosen, it has 2
+ahead, aside, toes_out = (lambda d: Matrix.Rotation(math.radians(-d), 3, "X")), (lambda d: Matrix.Rotation(math.radians(-d), 3, "Y")), (lambda d: Matrix.Rotation(math.radians(d), 3, "Z"))
+TURNS = (("straight ahead by 90 degrees", ahead(90), OVER, OVER), ("ahead by 45 and out to the side by 40", aside(40) @ ahead(45), 0, 0), ("turned out by 30 round its own axis, ahead by 60 and out to the side by 30", aside(30) @ ahead(60) @ toes_out(30), 0, SOFT))
 
 
 def tube(name, more, low, high):
@@ -70,15 +71,16 @@ def longest(points, o):
 
 
 def turned_over(o, rows, turn):
-    """How many faces at the outside of the left hip end up inside out when the left leg turns so: there cloth and skin come apart, and a dark mark shows."""
+    """How many triangles at the outside of the left hip end up flat or inside out when the left leg turns so: there cloth and skin come apart, and a dark mark shows."""
     P, h, M = np.array([v.co for v in o.data.vertices]), np.array(HIP), np.array(turn)
     s = np.array([sum(w for b, w in r.items() if b in ("leftUpperLeg", "leftLowerLeg", "leftFoot")) for r in rows])[:, None]
-    Q, F = P * (1 - s) + (h + (P - h) @ M.T) * s, np.array([p.vertices[:] for p in o.data.polygons])
+    Q, F = P * (1 - s) + (h + (P - h) @ M.T) * s, np.array([[p.vertices[k] for k in t] for p in o.data.polygons for t in ((0, 1, 2), (0, 2, 3))])
     C = P[F].mean(1)
     F = F[(C[:, 0] > .09) & (C[:, 2] > HIP.z - .06) & (C[:, 2] < HIP.z + .14)]
-    across = lambda X: np.cross(X[F[:, 2]] - X[F[:, 0]], X[F[:, 3]] - X[F[:, 1]])
+    across = lambda X: np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]])
     n, k = across(P), s[F].mean(1)
-    return int(((across(Q) * (n * (1 - k) + n @ M.T * k)).sum(1) < 0).sum())
+    e = n * (1 - k) + n @ M.T * k      # where each would face, bent without a fold
+    return int(((across(Q) * e).sum(1) <= 1e-6 * (e * e).sum(1)).sum())
 
 
 def band(body, cloth):
@@ -124,9 +126,10 @@ def main():
             print("WRONG" if wrong else "OK", f"{way}, {what}: dips {told(middle)} mm over the middle, {told(None if None in across else max(across))} at the worst place; longest edge {edge:.0f} mm", *([": " + ", ".join(wrong)] if wrong else []))
             bad |= bool(wrong)
             if o is not body: continue
-            for how, turn, most in TURNS:
+            for how, turn, most, soft in TURNS:
+                if way == "soft": most = soft
                 n = turned_over(o, rows, turn)
-                print("OK" if n <= most else "WRONG", f"{way}, the leg {how}: {n} faces turned over at the outer hip, {most} at most")
+                print("OK" if n <= most else "WRONG", f"{way}, the leg {how}: {n} triangles flat or turned over at the outer hip, {most} at most")
                 bad |= n > most
         legs = [[sum(w for b, w in of_skin(Vector((0, y, z))).items() if b.startswith(side) and ("Leg" in b or "Foot" in b)) for side in ("left", "right")] for y in (-.1, 0, .1) for z in np.arange(.05, 1, .05)]
         alike = all(abs(a - b) < 1e-6 for a, b in legs) and max(map(sum, legs)) > .99
