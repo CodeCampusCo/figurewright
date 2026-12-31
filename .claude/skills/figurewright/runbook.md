@@ -283,7 +283,7 @@ With `chains` it is a curtain, with `along` each piece follows a curve, with nei
 | `start`, `end` | heights of the first joint and the tip; left out, the ends of the piece |
 | `centre` | the bone it swings relative to; without it, the world |
 | `chains`, `gap`, `axis` | curtain: how many, the whole opening in front in degrees, the [x, z] it goes round (the bone's place if left out) |
-| `thighs` | curtain: chains up to this many degrees from straight ahead hang from the thigh on their side |
+| `thighs` | curtain: chains up to this many degrees from straight ahead hang from the thigh on their side. With `"with": "skin"` the cloth above the chains then moves like the skin in front and with the trunk behind, passing over within 15 degrees to each side: for a skirt whose front lets the bent thigh through, or folds there, `with` the trunk alone |
 | `along`, `closer` | a file in the character's folder with a curve for each name a piece begins with; how much shorter the bones get toward the tip |
 | `up` | one chain that stands instead of hanging, such as an ear |
 

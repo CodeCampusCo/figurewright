@@ -13,8 +13,8 @@ def along(at, d, ease=clamp):
     i = next((i for i in range(len(at) - 1) if d < at[i + 1]), len(at) - 2); t = ease(min((d - at[i]) / (at[i + 1] - at[i]), 1)); return {(i - 1 if i else None): 1 - t, i: t}
 
 class Chains:
-    """Adds joints to bones. weights: piece -> the shares of the joints at a place, None for what the piece hangs from."""
-    def __init__(self, S, here, meshes, bones): self.S, self.here, self.meshes, self.bones = S, here, meshes, bones; self.made, self.weights, self.pushers = [], {}, {}
+    """Adds joints to bones. weights: piece -> the shares of the joints at a place, None for what the piece hangs from. front: curtain on the thighs -> how much of a place lies before them."""
+    def __init__(self, S, here, meshes, bones): self.S, self.here, self.meshes, self.bones = S, here, meshes, bones; self.made, self.weights, self.front, self.pushers = [], {}, {}, {}
     def add(self, name, points, root, K):
         names = [f"{name}_{i}" for i in range(len(points))]
         if names[0] in self.bones: fail([f"two chains are named {name}"])
@@ -74,7 +74,9 @@ class Chains:
             for k, s in along(at, p.z * way, ease).items():
                 for j, q in ((i, 1 - t), ((i + 1) % n, t)): b = k if k is None else f"{name}{j}_{k}"; w[b] = w.get(b, 0) + s * q
             return w
-        for o in pieces: self.weights[o.name] = weight
+        for o in pieces:
+            self.weights[o.name] = weight
+            if "thighs" in K: self.front[o.name] = lambda p: smooth((K["thighs"] + 15 - math.degrees(min(turn(p), 2 * math.pi - turn(p)))) / 30)   # how much of a place lies before the thighs; the width of the passage, 30 degrees, was chosen, not tuned
 
     def fits_later(self, name): return any(c.get("fit") == "legs" for c in self.listed(name))   # as thick as the room that the joints at rest leave
     def listed(self, name): c = self.S["colliders"][name]; return c if isinstance(c, list) else [c]
