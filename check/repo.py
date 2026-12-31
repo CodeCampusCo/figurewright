@@ -8,7 +8,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import made_up, mends, pose, stances
+import made_up, mends, pose, stances, through
 
 os.chdir(os.path.join(HERE, ".."))
 run = lambda *a, **how: subprocess.run(a, capture_output=True, text=True, **how)
@@ -74,25 +74,59 @@ def motions():
             if apart(pose.moment(id, t), pose.moment(id, more % start) if m.get("loop") else clip.pose(min(long, clip.duration))) > .1: yield f"{id}: wrong at {t:.2f} s, {more} s past its end"
 
 
+def swung(file, asked):
+    """pose.swung, for which no answer is a fault here."""
+    try: places = pose.swung(file, asked)
+    except SystemExit as e: raise RuntimeError(e)
+    if places is None: raise RuntimeError("nothing swings without node 22.15 or later")
+    return places
+
+
 def swings():
     """The preview's own player, run in node on a made-up figure, puts the bones where check/pose.py has them, and lets the hair swing."""
     with tempfile.TemporaryDirectory() as home:
         file = os.path.join(home, "made-up.vrm")
         made_up.figure().save(file)
         vrm, asked = pose.Glb(file), [(id, t) for id in pose.motions() for t in pose.moments(id)]
-        try: swung = pose.swung(file, [{"motion": id, "t": t} for id, t in asked])
-        except SystemExit as e: raise RuntimeError(e)
+        hung = swung(file, [{"motion": id, "t": t} for id, t in asked])
         bones, tip = [b["node"] for b in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].values()], next(i for i, n in enumerate(vrm.g["nodes"]) if n["name"] == "hair2_8")
-        if swung is None: return
         most = 0
-        for (id, t), now in zip(asked, swung):
+        for (id, t), now in zip(asked, hung):
             yield SEEN
             far = np.linalg.norm(now[:, :3, 3] - pose.stand(vrm, *pose.moment(id, t))[:, :3, 3], axis=1)
             most = max(most, far[tip])
             if far[bones].max() > pose.OFF: yield f"{id} at {t:.2f} s: a bone is {1000 * far[bones].max():.1f} mm away from where the player has it"
         if most < .05: yield "the hair hangs stiff"
         first = {"motion": asked[0][0], "t": asked[0][1]}
-        if np.abs(pose.swung(file, [{"motion": "walk-forward", "t": .9, "caught": True}, first])[1] - swung[0]).max() > 1e-9: yield "what was asked before changes the answer"
+        if np.abs(swung(file, [{"motion": "walk-forward", "t": .9, "caught": True}, first])[1] - hung[0]).max() > 1e-9: yield "what was asked before changes the answer"
+
+
+def comes_through():
+    """check/through.py on made-up skirts, at one moment of a walk: tight ones that move with the legs or stay with the hips, long ones that begin too low or not. The one that stays with the hips also wound inside out. The bounds lie far from what each gives (0, 5328, 5328, 0, 10013). Then a wider one over the first, both sunk into the legs, the wider one deeper (2534)."""
+    long = {"chains": 24, "joints": 14, "wider": .03}
+    with tempfile.TemporaryDirectory() as home:
+        for most, least, how in ((50, 0, {"tight": "legs"}), (None, 1000, {"tight": "stiff"}), (None, 1000, {"tight": "stiff", "inside_out": True}), (0, 0, {"start": .82, **long}), (None, 100, {"start": .7, **long})):
+            yield SEEN
+            file = os.path.join(home, "skirt.vrm")
+            figure = made_up.figure(**{k: v for k, v in how.items() if k != "inside_out"})
+            if "inside_out" in how: figure.parts = [(mesh, at, -out, weights, faces[::-1]) if mesh == "Clothes/skirt" else (mesh, at, out, weights, faces) for mesh, at, out, weights, faces in figure.parts]
+            figure.save(file)
+            hung, vrm = swung(file, [{"motion": "walk", "t": .4}]), through.Dressed(file)
+            points = vrm.stand(hung[0])
+            n = sum(len(vrm.through(points, yaw, pitch)[0]) for yaw in through.YAWS for pitch in through.PITCHES)
+            if n < least or most is not None and n > most: yield f"{how}: {n} pixels of skin came through"
+        yield SEEN
+        apart = [p - [0, 0, .5] if skin else p for p, skin in zip(points, vrm.skin)]      # the body half a metre before its skirt
+        if n := len(vrm.through(apart, 0, 0)[0]): yield f"{n} pixels of skin that touches no cloth count as through it"
+        yield SEEN
+        figure = made_up.figure(tight="legs")
+        mesh, at, *rest = next(p for p in figure.parts if p[0] == "Clothes/skirt")
+        figure.parts.append(("Clothes/coat", at * [1.06, 1, 1.1], *rest))
+        figure.save(file)
+        vrm = through.Dressed(file)
+        back = {"skirt": .06, "coat": .1}      # metres
+        sunk = [p + [0, 0, back.get(vrm.g["materials"][part["material"]]["name"], 0)] for p, (_, part) in zip(vrm.stand(vrm.worlds()), vrm.parts)]
+        if (n := len(vrm.through(sunk, 0, 0)[0])) < 1000: yield f"two skirts, the wider one deeper in the legs: {n} pixels of skin came through"
 
 
 def bends():
@@ -152,7 +186,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("skin through cloth is found", comes_through), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

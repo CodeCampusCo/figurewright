@@ -46,8 +46,8 @@ def spread(counts):
     return item, np.arange(len(item)) - np.repeat(np.cumsum(counts) - counts, counts)
 
 
-def cover(p, triangles, size, best, owner, first):
-    """Puts the triangles into best (nearness per pixel) and owner (number of the nearest triangle, counted from first). p: right, down, near in pixels."""
+def cover(p, triangles, size, best, owner, first, behind=None):
+    """Puts the triangles into best (nearness per pixel) and owner (number of the nearest triangle, counted from first). p: right, down, near in pixels. behind: a nearness per pixel; only what is further off counts."""
     a, b, c = (p[triangles[:, k]] for k in range(3))
     area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     top = np.maximum(np.ceil(np.minimum(np.minimum(a[:, 1], b[:, 1]), c[:, 1])), 0).astype(int)
@@ -81,6 +81,7 @@ def cover(p, triangles, size, best, owner, first):
         at = y[k] * size + x
         near = (slope[0][t] * x + slope[1][t] * y[k] + slope[2][t]).astype("f")
         front = near >= best[at]
+        if behind is not None: front &= near < behind[at]
         at, near, t = at[front], near[front], t[front]
         np.maximum.at(best, at, near)
         won = near == best[at]
