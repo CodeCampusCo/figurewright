@@ -24,6 +24,7 @@ def field(S, bones, U):
     def body_weight(p):
         side = "left" if p.x > 0 else "right"; B = lambda n: bones[n][1]; at = lambda n: B(side + n); x, z = abs(p.x), p.z; step = lambda v, joint, half: smooth((v - joint + half) / (2 * half))
         w = {}; half, below, rise = S.get("armpit", (.035, .11, .05))   # over what width the trunk passes into the arm, sideways and upwards: wide enough, or a raised arm turns the fold in front of it inside out
+        half += (S.get("armpit_under", half) - half) * smooth((at("UpperArm").z - z) / (.03 * U))   # below the joint it may be narrower: a wide passage bites a hollow into the inner side of a lowered arm
         def give(b, s):
             if s > 0: w[b] = w.get(b, 0) + s
         arm_ = step(x, abs(at("UpperArm").x), half * U) * max(smooth((z - at("UpperArm").z + below * U) / (rise * U)), smooth((x - abs(at("UpperArm").x) - .03 * U) / (.04 * U)) * smooth((z - at("UpperArm").z + (below + .09) * U) / (rise * U)))   # the second: the underside of a thick sleeve, but not hips or a hem that reach out under the arm
