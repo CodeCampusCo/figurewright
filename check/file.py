@@ -103,6 +103,23 @@ for kind, L in V.get("expressions", {}).items():
         for q in x.get("materialColorBinds", []) + x.get("textureTransformBinds", []): index(f"expression {e}", q.get("material", -1), g.get("materials", []), "materials")
 for a in V.get("firstPerson", {}).get("meshAnnotations", []): index("firstPerson", a.get("node", -1), N, "nodes")
 
+# --- joints that turn with another
+turns = {}
+for i, n in enumerate(N):
+    if (c := (n.get("extensions") or {}).get("VRMC_node_constraint")) is None: continue
+    who = f"constraint of {said(i)}"; need(who, c, "constraint"); kinds = c.get("constraint") or {}
+    if c.get("specVersion") != "1.0": fault(who, "has the specVersion", c.get("specVersion"))
+    if len(kinds.keys() & {"roll", "aim", "rotation"}) != 1: fault(who, "must be one of roll, aim or rotation"); continue
+    kind, k = next((a, b) for a, b in kinds.items() if a in ("roll", "aim", "rotation")); need(who, k, "source", *{"roll": ["rollAxis"], "aim": ["aimAxis"]}.get(kind, [])); w = k.get("weight", 1)
+    if kind == "roll" and k.get("rollAxis") not in ("X", "Y", "Z"): fault(who, "has the axis", k.get("rollAxis"))
+    if not isinstance(w, (int, float)) or not 0 <= w <= 1: fault(who, "has a weight of", w)
+    if i in H.values(): fault(who, "is on a humanoid bone, which the motion turns")
+    if index(who, k.get("source"), N, "nodes"): turns[i] = k["source"]
+for i, source in turns.items():
+    if source in turns: fault(f"constraint of {said(i)}", "follows a joint that itself follows another")
+for k, i in H.items():
+    if "Twist" in str(N[i].get("name")): fault("humanoid", k, "is", said(i) + ", a joint that only helps the skin")
+
 # --- springs
 if B:
     need("VRMC_springBone", B, "specVersion"); C, G, S = (B.get(k, []) for k in ("colliders", "colliderGroups", "springs"))

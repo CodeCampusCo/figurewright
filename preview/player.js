@@ -132,6 +132,7 @@ export class Player {
   /// After a cut the hair and clothes hang from the new pose; they are not thrown there from the old one.
   settle() {
     this.vrm.humanoid.update();
+    this.vrm.nodeConstraintManager?.update();      // or what hangs on a joint that takes a share of a roll starts from the old one
     this.vrm.scene.updateMatrixWorld(true);
     this.vrm.springBoneManager?.reset();
   }

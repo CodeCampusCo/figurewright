@@ -67,6 +67,60 @@ def field(S, bones, U):
         return whole_weight if name == "Body" else neck_weight if name == "Neck" else body_weight if name.startswith("Hand_") else lambda p: {"head": 1.0}
     return own, trunk_weight, skin
 
+ROLLS = {"UpperArm": ("LowerArm", .2), "LowerArm": ("Hand", .12)}   # bone -> the next one, whose roll it takes up along its length, and from what share of that length on
+SHARES = (.4, .8)   # of that roll, one joint each: two keep the limb fuller half-way than one
+def rolls(bones):
+    """The joints that turn with a part of the next bone's roll, so that the skin of an arm is not wrung at one place: name -> (the bone it hangs from, its place, the bone it follows, its share)."""
+    out = {}
+    for side in ("left", "right"):
+        for bone, (end, _) in ROLLS.items():
+            if side + bone not in bones or side + end not in bones: continue
+            a, b = bones[side + bone][1], bones[side + end][1]
+            if abs((b - a).normalized().x) < .996: print("WEIGHTS", side + bone, "does not lie along x, about which the joints for its roll would turn: it gets none"); continue   # 5 degrees, chosen
+            out.update({f"{side}{bone}Twist{i + 1}": (side + bone, a.lerp(b, (i + 1) / 3), side + end, share) for i, share in enumerate(SHARES)})
+    return out
+def along(bone, p, bones):
+    """What share of the roll the skin takes at a place beside the bone."""
+    side, kind = ("left", bone[4:]) if bone.startswith("left") else ("right", bone[5:]); end, first = ROLLS[kind]; a, b = bones[bone][1], bones[side + end][1]
+    return clamp(((p - a).dot(b - a) / (b - a).length_squared - first) / (1 - first)) * SHARES[-1]
+def rolled(bone, p, bones):
+    """The one joint that a stiff thing beside the bone goes with: the bone itself or the one of those that roll whose share is nearest to the skin's at that place."""
+    if f"{bone}Twist1" not in bones: return bone
+    t = along(bone, p, bones); near = min((0, *SHARES), key=lambda s: abs(s - t)); return f"{bone}Twist{SHARES.index(near) + 1}" if near else bone
+def spread(row, p, bones):
+    """The weights at a place with the arm's own passed on to the joints that roll. Only those of the bone they hang from: where a program does not turn them, everything stands as without them."""
+    out = dict(row)
+    for bone in [b for b in row if f"{b}Twist1" in bones]:
+        w, t, steps = out.pop(bone), along(bone, p, bones), (0, *SHARES)
+        for i, (a, b) in enumerate(zip(steps, steps[1:])):
+            if a <= t <= b: f = (t - a) / (b - a); names = [bone if s == 0 else f"{bone}Twist{SHARES.index(s) + 1}" for s in (a, b)]; out.update({n: x for n, x in zip(names, (w * (1 - f), w * f)) if x > 0}); break
+    return out
+
+def stiff(pieces, bones, U):
+    """pieces: name -> (its bone, its points). Gives the one joint that each goes with. Pieces on one bone that touch are one thing, a ring and its buckle, and go together."""
+    near, things = .002 * U, []   # 2 mm between their boxes, chosen: a buckle may float over its strap by that much
+    for name, (bone, P) in pieces.items():
+        low, high, names = [min(p[k] for p in P) for k in range(3)], [max(p[k] for p in P) for k in range(3)], [name]
+        while touch := [t for t in things if t[0] == bone and all(t[1][k] <= high[k] + near and low[k] <= t[2][k] + near for k in range(3))]:   # a larger box may touch what the smaller did not
+            for t in touch: things.remove(t); low, high, names = [*map(min, low, t[1])], [*map(max, high, t[2])], names + t[3]
+        things.append((bone, low, high, names))
+    return {n: rolled(bone, (Vector(low) + Vector(high)) / 2, bones) for bone, low, high, names in things for n in names}
+def four(o, turning):
+    """turning: what rolls gives. A file keeps four bones at a point. Where the joints that roll make them more, they give way, so that the bones they hang from keep what they had."""
+    home = lambda b: turning[b][0] if b in turning else b; name = [g.name for g in o.vertex_groups]
+    if not turning.keys() & set(name): return
+    for v in o.data.vertices:
+        row = {name[g.group]: g.weight for g in v.groups}
+        if len(row) <= 4 or not turning.keys() & row.keys(): continue
+        whole = {}
+        for b, w in row.items(): whole[home(b)] = whole.get(home(b), 0) + w
+        most = sorted(whole, key=whole.get, reverse=True)[:4]; new = {b: w for b, w in row.items() if home(b) in most}
+        while len(new) > 4:
+            least = min((b for b in new if sum(home(b) == home(c) for c in new) > 1), key=new.get); w = new.pop(least)
+            to = max((c for c in new if home(c) == home(least)), key=new.get); new[to] += w
+        for b in row.keys() - new.keys(): o.vertex_groups[b].remove([v.index])
+        for b, w in new.items(): o.vertex_groups[b].add([v.index], w, "REPLACE")
+
 def mix(swinging, base):
     """What hangs: its share None goes to what it hangs from, spread as base says."""
     w = {b: x for b, x in swinging.items() if b is not None}

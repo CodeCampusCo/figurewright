@@ -46,8 +46,8 @@ def thing(made, out, S, extras, e, place):
     g, rest = read_glb(made); toon(g, S, extras); save(g, rest, out + ".glb")
     open(out + ".json", "w").write(json.dumps({"version": 1, "bone": e["with"], **place}) + "\n")
 
-def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=()):
-    """extras: material name -> its light and shade colours. shapes: expression -> shape name. springs, pushers: what Chains.springs gives. held: (entry, place) of each thing in a hand."""
+def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=(), turning={}):
+    """extras: material name -> its light and shade colours. shapes: expression -> shape name. springs, pushers: what Chains.springs gives. held: (entry, place) of each thing in a hand. turning: what weights.rolls gives."""
     g, rest = read_glb(made); node = {x["name"]: i for i, x in enumerate(g["nodes"])}
     gl = lambda v: [v[0], v[2], -v[1]]
     face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
@@ -57,7 +57,8 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=
     colliders = [shape(*c) for L in pushers.values() for c in L]; groups, n = [], 0
     for name, L in pushers.items(): groups.append({"name": name, "colliders": list(range(n, n + len(L)))}); n += len(L)
     swinging = [{"name": c, **({"center": node[centre]} if centre else {}), **({"colliderGroups": [list(pushers).index(k) for k in by]} if by else {}), "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, by, joints in springs]
-    g["extensionsUsed"] = sorted({*g["extensionsUsed"], "VRMC_vrm"} | ({"VRMC_springBone"} if springs else set()))
+    g["extensionsUsed"] = sorted({*g["extensionsUsed"], "VRMC_vrm"} | ({"VRMC_springBone"} if springs else set()) | ({"VRMC_node_constraint"} if turning else set()))
+    for b, (_, _, source, share) in turning.items(): g["nodes"][node[b]].setdefault("extensions", {})["VRMC_node_constraint"] = {"specVersion": "1.0", "constraint": {"roll": {"source": node[source], "rollAxis": "X", "weight": share}}}
     LOOKS = ("lookLeft", "lookRight", "lookUp", "lookDown"); gaze = {}
     if all(n in expressions for n in LOOKS):   # the eyes can turn: tell a player from where they look and at how many degrees they have gone all the way
         whites = [o.matrix_world @ o.data.vertices[i].co for o in [bpy.data.objects["Face"]] for f in o.data.polygons if o.material_slots[f.material_index].name.startswith("eye_white") for i in f.vertices]; side, up, down = S.get("gaze", [40, 30, 30]); far = lambda d: {"inputMaxValue": d, "outputScale": 1.0}
