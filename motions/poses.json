@@ -103,7 +103,7 @@
             "rightLowerArm": [["y", 10]]}},
  {"id": "hug-lifted", "name": "Hug, lifted", "of": "hug", "look": {"left shoulder": "leftUpperArm", "right shoulder": "rightUpperArm", "left elbow": "leftLowerArm"},
   "turns": {"leftShoulder": [["z", 9.2], ["y", -24.0]],
-            "leftUpperArm": [["y", -115], ["y", -15], ["y", 24.0], ["z", -9.2]],
+            "leftUpperArm": [["z", 0], ["y", -115], ["y", -15], ["y", 24.0], ["z", -9.2]],
             "leftLowerArm": [["y", -90]],
             "rightUpperArm": [["z", 85], ["x", 40], ["y", -0.0], ["z", 0.5]],
             "rightLowerArm": [["y", 15]],

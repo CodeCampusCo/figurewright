@@ -4,7 +4,7 @@
     python3 check/lift.py set                   the extra set in motions/: <file>_lifted.vrma, and <id>-lifted in motions.json and poses.json
 
 The bone rises by lift(rise) degrees, rise being the arm's angle above hanging, and comes forward by FORWARD of the arm's angle forward. Where it is turned that far already nothing is added; what it is turned the other way stays. Needs numpy."""
-import json, os, struct, sys
+import json, os, re, struct, sys
 import numpy as np
 import pose, stances
 
@@ -26,7 +26,7 @@ def missing(shoulder, arm, s):
     """What the shoulder bone gets on top, degrees up and forward, and where it is now."""
     d, v = shoulder @ arm @ [s, 0, 0], shoulder @ [s, 0, 0]
     (above, ahead), (up, before) = angles(d, s), angles(v, s)
-    ahead = 0 if s * d[0] < 0 and d[2] < 0 else min(max(ahead, 0), 120) * np.hypot(d[0], d[2])      # behind the back, hanging or upright an arm points nowhere forward
+    ahead = max(min(ahead, 120, 4 * (180 - ahead)), 0) * np.hypot(d[0], d[2])      # hanging, upright or behind the back an arm points nowhere forward; from 150 degrees on, further than an arm goes, it fades, so that nothing snaps
     return max(lift(90 + above) - max(up, 0), 0), max(FORWARD * ahead - max(before, 0), 0), up, before
 
 
@@ -47,6 +47,7 @@ def motion(file, to):
     n = struct.unpack("<I", b[12:16])[0]
     g, blob = json.loads(b[20:20 + n]), bytearray(b[28 + n:])
     a, node = g["animations"][0], {name: i for i, name in clip.bones.items()}
+    if lacking := [side + bone for side, _ in SIDES for bone in ("Shoulder", "UpperArm") if side + bone not in node]: sys.exit(f"{file} can not be lifted: it has no {' and no '.join(lacking)}")
     def put(v, kind):
         blob.extend(b"\0" * (-len(blob) % 4))
         g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": v.nbytes})
@@ -55,14 +56,14 @@ def motion(file, to):
         return len(g["accessors"]) - 1
     for side, _ in SIDES:
         two = [side + "Shoulder", side + "UpperArm"]
-        keys = np.concatenate([clip.keys[node[bone], "rotation"][0] for bone in two if (node[bone], "rotation") in clip.keys])
+        keys = np.concatenate([clip.keys[node[bone], "rotation"][0] for bone in two if (node[bone], "rotation") in clip.keys] or [np.zeros(1)])      # an arm that is never turned stands as in the T-pose
         times = np.unique(np.concatenate([keys, np.arange(keys.min(), keys.max(), 1 / RATE)]).astype("<f4"))
         turns, at = [lifted(clip.pose(t)[0]) for t in times], put(times, "SCALAR")
         for bone in two:
             i = node[bone]
             above = clip.above.get(i)
             while above is not None and above not in clip.bones: above = clip.above.get(above)
-            over, rest = pose.turn(clip.rest[above]), pose.turn(clip.rest[i])
+            over, rest = np.eye(3) if above is None else pose.turn(clip.rest[above]), pose.turn(clip.rest[i])
             q = np.array([pose.quaternion(over.T @ t[bone] @ rest) for t in turns])
             for j in range(1, len(q)):
                 if q[j] @ q[j - 1] < 0: q[j] *= -1
@@ -83,25 +84,28 @@ def posed(p):
         up, ahead, mine, before = missing(*(pose.matrix(stances.turned(t)) for t in (S, U)), s)
         if up + ahead < .5: continue
         z, y = round(float(s * (mine + up)), 1), round(float(-s * (before + ahead)), 1)
-        turns[side + "Shoulder"], turns[side + "UpperArm"], changed = [["z", z], ["y", y]], [*U, *S, ["y", -y], ["z", -z]], True
+        first = [[axis, 0] for axis in dict(stances.poses()["stand"]["turns"][side + "UpperArm"]) if axis not in dict(U)]      # half-way it fades first, as in the old pose, before the turns that take the lift back
+        turns[side + "Shoulder"], turns[side + "UpperArm"], changed = [["z", z], ["y", y]], [*first, *U, *S, ["y", -y], ["z", -z]], True
     return {"id": p["id"] + "-lifted", "name": p["name"] + ", lifted", "of": p["id"], "look": p["look"], "turns": turns} if changed else None
 
 
 def extra():
     """Writes the whole set anew, after the old entries, which stay as they are."""
     line = json.dumps
-    def write(file, new):
+    def write(name, new):
+        file = os.path.join(MOTIONS, name)
         old = open(file, encoding="utf-8").read()
-        old = old[:old.find(',\n {"id": "' + new[0][0])] if new[0][0] in old else old.rstrip()[:-1].rstrip()
-        open(file, "w", encoding="utf-8").write(",\n".join([old, *(text for _, text in new)]) + "\n]\n")
+        all_ = ",\n".join([re.split(r',\n \{"id": "[^"]+-lifted"', old)[0].rstrip().removesuffix("]").rstrip(), *new]) + "\n]\n"
+        if json.loads(all_) != [e for e in json.loads(old) if "of" not in e] + [json.loads(text) for text in new]: sys.exit(f"{name} is left as it was: put each entry on a line of its own, laid out as in the repo, and new ones before the lifted ones")
+        open(file, "w", encoding="utf-8").write(all_)
     motions = []
     for m in pose.motions().values():
         if "of" in m: continue
         for f in m["files"]: motion(os.path.join(MOTIONS, f["file"] + ".vrma"), os.path.join(MOTIONS, f["file"] + "_lifted.vrma"))
         motions.append({**m, "id": m["id"] + "-lifted", "name": m["name"] + ", lifted", "group": "Shoulders lifted", "of": m["id"], "files": [{**f, "file": f["file"] + "_lifted"} for f in m["files"]]})
-    write(os.path.join(MOTIONS, "motions.json"), [(m["id"] + '"', " " + line(m)) for m in motions])
+    write("motions.json", [" " + line(m) for m in motions])
     poses = [q for p in stances.poses().values() if "of" not in p and (q := posed(p))]
-    write(os.path.join(MOTIONS, "poses.json"), [(p["id"] + '"', " " + line({k: v for k, v in p.items() if k != "turns"})[:-1] + ',\n  "turns": {' + ",\n            ".join(f"{line(bone)}: {line(t)}" for bone, t in p["turns"].items()) + "}}") for p in poses])
+    write("poses.json", [" " + line({k: v for k, v in p.items() if k != "turns"})[:-1] + ',\n  "turns": {' + ",\n            ".join(f"{line(bone)}: {line(t)}" for bone, t in p["turns"].items()) + "}}" for p in poses])
 
 
 if __name__ == "__main__":

@@ -215,16 +215,16 @@ def bends():
 def lifts():
     """The lifted set says what check/lift.py makes of the old one, and leaves every arm where it pointed."""
     fours = [side + bone for side in ("left", "right") for bone in ("Shoulder", "UpperArm")]
-    apart = lambda a, b, bones: max(angle(a.get(bone, np.eye(3)).T @ b.get(bone, np.eye(3))) for bone in bones)
+    apart = lambda a, b, bones: max(angle(a.get(bone, np.eye(3)).T @ b.get(bone, np.eye(3))) for bone in bones) if bones else 0
     arm = lambda turns, side: turns.get(side + "Shoulder", np.eye(3)) @ turns.get(side + "UpperArm", np.eye(3))
     motions, poses = pose.motions(), stances.poses()
-    for id in [id for id, m in motions.items() if "of" not in m] + [id for id, p in poses.items() if "of" not in p and lift.posed(p)]:
-        if id + "-lifted" not in {**motions, **poses}: yield f"{id} has no lifted one: python3 check/lift.py set"
+    for id, all_ in [(id, motions) for id, m in motions.items() if "of" not in m] + [(id, poses) for id, p in poses.items() if "of" not in p and lift.posed(p)]:
+        if id + "-lifted" not in all_: yield f"{id} has no lifted one: python3 check/lift.py set"
     pairs = [(f"{id} at {t:.2f} s", pose.moment(m["of"], t)[0], pose.moment(id, t)[0]) for id, m in motions.items() if "of" in m for t in np.arange(.1, sum(long for _, long in pose.clips(id)), .2)]
-    pairs += [(id, stances.stance(p["of"]), stances.stance(id)) for id, p in poses.items() if "of" in p]
+    pairs += [(f"{id} at {share}", stances.stance(p["of"], share), stances.stance(id, share)) for id, p in poses.items() if "of" in p for share in (.5, 1)]
     for what, old, new in pairs:
         yield SEEN
-        if (off := apart(lift.lifted(old), new, fours)) > 1: yield f"{what}: a shoulder is {off:.1f} degrees from what check/lift.py gives"      # between two keys a file is up to .9 off; chosen
+        if not what.endswith(" at 0.5") and (off := apart(lift.lifted(old), new, fours)) > 1: yield f"{what}: a shoulder is {off:.1f} degrees from what check/lift.py gives"      # between two keys a file is up to .9 off; chosen
         if (off := max(angle(arm(old, side).T @ arm(new, side)) for side in ("left", "right"))) > 1: yield f"{what}: an arm is turned away by {off:.1f} degrees"
         if (off := apart(old, new, {*old, *new} - {*fours})) > .1: yield f"{what}: something besides the shoulders is turned by {off:.1f} degrees"
 
