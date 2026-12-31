@@ -1,5 +1,5 @@
 // The preview for a person: play a motion, look round, mark what should change, copy it for an agent. The address holds the whole state.
-import { Stage } from "./stage.js";
+import { DRAWN, Stage } from "./stage.js";
 import { Drawing } from "./drawing.js";
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), bare = q.has("bare"), num = (k, d) => q.has(k) && isFinite(+q.get(k)) ? +q.get(k) : d, STEP = 0.05;
@@ -18,7 +18,7 @@ const drawing = window.drawing = new Drawing($("drawing"), focus => { list(); if
 const found = async url => { const r = await fetch(url, {cache: "no-store"}).catch(() => null); return r?.ok ? r.json() : null; };
 const round = (x, n = 3) => +x.toFixed(n), spotText = m => [...m.rest.toArray().map(x => round(x, 4)), m.material].join("_");
 function address() {
-  const p = new URLSearchParams({character: current, motion: stage.motion?.id ?? "stand"}), put = (k, v, d) => { if (v !== d) p.set(k, v); };
+  const p = new URLSearchParams({character: current, motion: stage.motion?.id ?? DRAWN.id}), put = (k, v, d) => { if (v !== d) p.set(k, v); };
   if (stage.paused) p.set("t", round(stage.time)); put("view", view.frame, "body"); put("yaw", round(view.yaw, 0), 0); put("pitch", round(view.pitch, 0), 4); put("zoom", round(view.zoom, 2), 1); put("x", round(view.pan[0]), 0); put("y", round(view.pan[1]), 0);
   if (stage.clay) p.set("surface", "clay"); if (stage.skeleton) p.set("bones", ""); if (stage.face) p.set("face", stage.face); if (stage.gaze) p.set("gaze", stage.gaze === "viewer" ? "viewer" : stage.gazed?.join() ?? "0,0"); if (stage.hidden.size) p.set("hide", [...stage.hidden].join());
   if (stage.marks.length) p.set("spots", stage.marks.map(m => spotText(m)).join("*"));
@@ -29,7 +29,7 @@ const side = yaw => { const a = ((Math.round(yaw) % 360) + 540) % 360 - 180, n =
 /// What the agent gets. Places are in the T-pose, in metres: x to the character's left, y up, z forward.
 function reference() {
   const lines = [`Figurewright: ${current}${stage.name ? `, build ${stage.build}` : ""}`]; if (ask) lines.push(`Step ${ask.step}, ${ask.steps[ask.step - 1]} (ask ${ask.ask}): ${untouched() ? "looks right" : "changes"}`);
-  if (stage.motion && (!drawn || stage.marks.length)) lines.push(`Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.gazed ? [`Eyes: ${Math.abs(stage.gazed[0])}° to its ${stage.gazed[0] < 0 ? "right" : "left"}, ${Math.abs(stage.gazed[1])}° ${stage.gazed[1] < 0 ? "up" : "down"}`] : []), ...(stage.face ? [`Expression: ${stage.face}`] : []));
+  if (stage.motion && (!drawn || stage.marks.length)) lines.push(stage.motion === DRAWN ? `Pose: ${DRAWN.id}, as drawn` : `Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.gazed ? [`Eyes: ${Math.abs(stage.gazed[0])}° to its ${stage.gazed[0] < 0 ? "right" : "left"}, ${Math.abs(stage.gazed[1])}° ${stage.gazed[1] < 0 ? "up" : "down"}`] : []), ...(stage.face ? [`Expression: ${stage.face}`] : []));
   stage.marks.forEach((m, i) => lines.push(`${i + 1}. ${m.layer} (part ${m.part ?? "?"}, piece ${m.piece ?? "?"}, material ${m.material}) at x ${m.rest.x.toFixed(3)}, y ${m.rest.y.toFixed(3)}, z ${m.rest.z.toFixed(3)}; near the ${m.near}, bones ${m.bones.map(([b, w]) => `${b} ${Math.round(w * 100)}%`).join(", ")}`, ...(notes.get(m)?.trim() ? [`   Change: ${notes.get(m).trim()}`] : [])));
   return [...lines, ...drawing.lines(notes), `Open: ${address()}`].join("\n");
 }
@@ -53,9 +53,10 @@ const readAsk = async () => { const a = await found(`../characters/${current}/ou
 const pressed = {}, motionButtons = [];
 const playing = on => { stage.paused = !on; $("toggle").classList.toggle("paused", !on); $("toggle").setAttribute("aria-label", on ? "Pause" : "Play"); keep(); };
 const seek = t => { playing(false); stage.seek(t); keep(); }, arrive = t => { playing(false); stage.arrive(t); keep(); }, forward = () => { playing(false); for (let i = 0; i < 3; i++) stage.step(STEP / 3); keep(); }, backward = () => arrive(stage.time - STEP);
-async function play(id, how) { await stage.play(id, how); motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
+async function play(id, how) { await stage.play(id, how); if (stage.motion?.id !== id) return; /* another was chosen meanwhile */ motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); document.body.classList.toggle("held", id === DRAWN.id); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
 
-for (const group of [...new Set(stage.motions.map(m => m.group))]) { $("motions").append(make("h2", {textContent: group})); for (const m of stage.motions.filter(m => m.group === group)) { const b = make("button", {textContent: m.name, onclick: () => { if (stage.vrm) { showDrawing(false); play(m.id); } }}); motionButtons.push([b, m.id]); $("motions").append(b); } }
+const choice = m => { const b = make("button", {textContent: m.name, onclick: () => { if (stage.vrm) { showDrawing(false); play(m.id); } }}); motionButtons.push([b, m.id]); $("motions").append(b); };
+choice(DRAWN); for (const group of [...new Set(stage.motions.map(m => m.group))]) { $("motions").append(make("h2", {textContent: group})); stage.motions.filter(m => m.group === group).forEach(choice); }
 pressed.frame = segments("views", Object.entries(NAMES).map(([k, n]) => [n, k]), () => view.frame, k => Object.assign(view, {frame: k, zoom: 1, pan: [0, 0]})); $("views").append(document.createElement("i"));
 pressed.yaw = segments("views", Object.entries(TURNS), () => ((Math.round(view.yaw) % 360) + 360) % 360, y => Object.assign(view, {yaw: y, pitch: 4}));
 pressed.surface = segments("surface", [["Colour", false], ["Clay", true]], () => stage.clay, v => { stage.clay = v; stage.show(); }); const still = () => { if (stage.paused && stage.clip) stage.arrive(stage.time); }; pressed.gaze = segments("gaze", [["Ahead", null], ["At you", "viewer"], ["Pointer", "pointer"]], () => stage.gaze && stage.gaze !== "viewer" ? "pointer" : stage.gaze, v => { stage.gaze = v === "pointer" ? {x: 0.5, y: 0.5} : v; still(); }); segments("speed", [["1×", 1], ["½×", 0.5], ["¼×", 0.25]], () => stage.speed, v => { stage.speed = v; });
@@ -66,12 +67,12 @@ function showFaces(names) {
   const press = () => { [...$("faces").children].forEach((b, i) => b.setAttribute("aria-pressed", stage.face === names[i])); }, pictures = stage.portraits(names, 108);
   $("faces").replaceChildren(...names.map((n, i) => { const label = n ? SAID[n] ?? n[0].toUpperCase() + n.slice(1) : "Auto"; return make("button", {title: n ? label : "As in the motion", onclick: () => { stage.face = n; if (stage.paused) stage.arrive(stage.time); press(); keep(); }}, pictures[i], make("span", {textContent: label})); })); press();
 }
-async function open(name, {motion = "stand", at = null, spots = []} = {}) {
+async function open(name, {motion = DRAWN.id, at = null, spots = []} = {}) {
   if (name !== current) { current = name; drawing.load(name, await found(`../characters/${name}/sheet.json`)); ask = await readAsk(); showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
   say("Loading…"); try { await stage.load(name); } catch (e) { if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length ? "Nothing is built yet." : e.message); await showDrawing(true); return; } say("");
   $("eyes").hidden = !stage.vrm.lookAt; const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
   $("groups").replaceChildren(...Object.entries(stage.spec.layers).filter(([g]) => stage.meshes.some(o => stage.layer(o.userData.name) === g)).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
-  await play(stage.motions.some(m => m.id === motion) ? motion : "stand", {fresh: true}); if (at != null) arrive(at); else playing(!stage.paused);
+  await play(stage.motions.some(m => m.id === motion) ? motion : DRAWN.id, {fresh: true}); if (at != null) arrive(at); else playing(!stage.paused);
   for (const s of spots) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (m) stage.marks.push(m); } list();
 }
 const who = await found("../characters/index.json") ?? []; $("character").append(...who.map(n => make("option", {value: n, textContent: n[0].toUpperCase() + n.slice(1)})));
@@ -92,7 +93,7 @@ function draw() {
   stage.draw(); const [w, h] = stage.size(); stage.marks.forEach((m, i) => { const [x, y] = stage.onScreen(m), pin = $("pins").children[i]; if (pin) pin.style.transform = `translate(${x * w}px,${y * h}px)`; });
   if (stage.clip) { if (document.activeElement !== $("time") || !stage.paused) $("time").value = stage.time; $("clock").textContent = `${stage.time.toFixed(2)} / ${stage.clip.duration.toFixed(2)} s`; }
 }
-window.redraw = draw; if (!first) say("No characters yet. Ask your agent to make one, then reload."); else await open(first, {motion: q.get("motion") ?? "stand", at: q.has("t") ? num("t", 0) : null, spots: (q.get("spots") ?? "").split("*").filter(Boolean)});
+window.redraw = draw; if (!first) say("No characters yet. Ask your agent to make one, then reload."); else await open(first, {motion: q.get("motion") ?? DRAWN.id, at: q.has("t") ? num("t", 0) : null, spots: (q.get("spots") ?? "").split("*").filter(Boolean)});
 if (q.has("drawing")) await showDrawing(true, q.get("drawing")); else if (ask && !bare && [...q.keys()].every(k => k === "character") && [...asked().keys()].length > 1) location.replace(`?${asked()}`);
 if (!bare) {   // the checks move time on themselves
   let last = performance.now(); requestAnimationFrame(function loop(now) { if (!stage.paused) stage.step(Math.min(0.05, (now - last) / 1000) * stage.speed); last = now; draw(); requestAnimationFrame(loop); });

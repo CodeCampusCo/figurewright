@@ -9,9 +9,12 @@ const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
+/// The file's own T-pose, held: what the page opens with. It is not in motions.json, so no check counts it as a motion.
+export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true};
 
 /// Several files as one motion.
 async function clipOf(motion, vrm) {
+  if (motion === DRAWN) return {duration: 1, pose: () => ({rotations: {}, hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
   const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../motions/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
 }
@@ -62,7 +65,7 @@ export class Stage {
 
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
   async play(id, {fresh = false} = {}) {
-    const motion = this.motions.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"`);
+    const motion = [DRAWN, ...this.motions].find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"`);
     this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm)); if (this.wanted !== id) return;
     if (motion.travel) motion.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.#place(); }
     this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
