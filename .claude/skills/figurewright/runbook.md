@@ -226,12 +226,11 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 | Key | The piece | For |
 |---|---|---|
 | `"with": "skin"` | moves like the skin nearest to it | shirts, trousers, boots |
-| `"with": "skin", "lap": [above, over, deep]` | the same, but over the front of the thigh it follows the thigh sooner, and so spans the pit under a bent hip | trousers that cave in at sitting |
 | `"with": "trunk"` | bends with the trunk, without arms and legs | a breastplate, a belt |
 | `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
 | `"like": "<pattern>"` | takes the weights of the nearest surface among the pieces it names | folds, lines, shine, buttons: they stay on what they lie on. It may name a piece that is itself `like` another; a loop fails |
 
-`lap` in lengths on a figure whose head joint is 1.335 m high: in front of the hip joint the cloth passes from the hips to the thigh, beginning at the height `above` over the joint and wholly after a further `over` downwards, and there wholly where the skin lies `deep` or more in front of the joint. The skin's own passage, from .10 above the joint to .20 below it, goes on all round, and at each place the greater share of the thigh counts: `lap` only ever adds, and the seat stays as it was. [.04, .16, .05] worked on one slim man's trousers with a belt, seen at sitting only; with [.03, .13, .05] they rose over the buckle. The skin beneath keeps its pit.
+The skin's own passage from the hips to the thigh runs, on a figure whose head joint is 1.335 m high, from .10 above the hip joint to .20 below it at the sides and behind, and in front from .04 above to .10 below. As long a passage in front lets the thigh sink into a hollow before the belly at sitting, and as short a one at the side makes a corner when the leg goes sideways. A figure made before the front was shortened changes at its next build: look again at a skirt that was fitted before.
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
 

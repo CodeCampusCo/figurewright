@@ -1,15 +1,15 @@
-"""Does "lap" in an entry of "moves" let trousers span the pit under a bent hip, and change nothing else? On a made-up body with its hips bent by a right angle.
+"""Does the front of the thigh stay full when a hip bends? On a made-up body with its hips bent by a right angle.
 
-    blender -b --factory-startup --python-exit-code 1 --python check/lap.py [-- above over deep]
+    blender -b --factory-startup --python-exit-code 1 --python check/thigh.py
 
-Prints OK lines and how deep the pit is; ends with 1 when something is wrong."""
+Prints how far the thigh dips before the belly, on the skin and on trousers that move with it; ends with 1 when that is more than 10 mm, a choice: a passage as long in front as at the sides gives 44."""
 import math, os, sys
 import bpy
 import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool"))
-import moves, weights
+import weights
 
 BONES = {"hips": ("", (0, 0, .95)), "spine": ("hips", (0, 0, 1.02)), "chest": ("spine", (0, 0, 1.12)), "neck": ("chest", (0, 0, 1.3)), "head": ("neck", (0, 0, 1.335))}
 for side, x in (("left", 1), ("right", -1)):
@@ -49,31 +49,16 @@ def pit(points, o):
     return max(level - min(t.max() for t in top if len(t)), 0)
 
 
-def read(entry):
-    """What the assembly gets for the trousers from this entry of "moves"."""
-    return moves.sort({"moves": [{"parts": "^Lower", **entry}]}, ["LowerTrousers"], ["Body"], list(BONES))[0][1]
-
-
 def main():
-    bad = []
-    def ok(what, good, more=""):
-        print("OK" if good else "WRONG", what, more)
-        if not good: bad.append(what)
-    lap = [float(v) for v in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else LAP
     body, trousers = tube("Body", 0, .5, 1.12), tube("LowerTrousers", .008, .5, 1.04)
     own, _, skin = weights.field({}, BONES, 1)
-    plain, spanned = skin(trousers, body, read({"with": "skin"}).get("lap")), skin(trousers, body, read({"with": "skin", "lap": lap}).get("lap"))
-    was, now = pit(bent(trousers, plain), trousers), pit(bent(trousers, spanned), trousers)
-    ok("the pit is spanned", now < was / 2, f"{1000 * was:.0f} mm deep without, {1000 * now:.0f} mm with {lap}")
-    ok("the seat moves as before", all(plain[i] == spanned[i] for i, v in enumerate(trousers.data.vertices) if v.co.y > .04))
-    ok("each point's shares make one", all(abs(sum(w.values()) - 1) < 1e-6 for w in spanned))
-    print("the skin's own pit:", round(1000 * pit(bent(body, [own("Body")(v.co) for v in body.data.vertices]), body)), "mm")
-    for wrong in ({"with": "trunk", "lap": lap}, {"with": "skin", "lap": [.1, 0, .05]}, {"with": "skin", "lap": [.1, .1, 1e-9]}, {"with": "skin", "lap": .1}):
-        try: said = f"taken: {read(wrong)}"
-        except SystemExit as e: said = str(e)
-        ok(f"{wrong} is refused for its lap", '"lap" is three numbers' in said, "" if '"lap" is three numbers' in said else said)
-    sys.exit(bool(bad))
+    bad = False
+    for what, o, rows in (("skin", body, [own("Body")(v.co) for v in body.data.vertices]), ("trousers", trousers, skin(trousers, body))):
+        deep, even = 1000 * pit(bent(o, rows), o), all(abs(sum(w.values()) - 1) < 1e-6 for w in rows)
+        good = deep < 10 and even
+        print("OK" if good else "WRONG", f"{what}: the thigh dips {deep:.0f} mm before the belly", "" if even else "and the shares of a point do not make one")
+        bad |= not good
+    sys.exit(bad)
 
 
-LAP = [.04, .16, .05]      # above, over, deep
 main()

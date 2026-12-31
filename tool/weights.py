@@ -10,7 +10,7 @@ smooth = lambda x: clamp(x) ** 2 * (3 - 2 * clamp(x))
 
 def field(S, bones, U):
     """S: parts.json. bones: name -> (parent, place). U: the figure's size beside the one that the lengths below were found on.
-    Gives own(piece) -> the weights at a place, for the pieces that need no entry in "moves"; trunk, the same for what bends with the trunk; skin(piece, body, lap) -> the weights of each of its points."""
+    Gives own(piece) -> the weights at a place, for the pieces that need no entry in "moves"; trunk, the same for what bends with the trunk; skin(piece, body) -> the weights of each of its points."""
     neck_low, neck_high = bones["neck"][1].z, bones["head"][1].z
     def neck_weight(p):
         t = (p.z - neck_low) / (neck_high - neck_low)
@@ -33,17 +33,17 @@ def field(S, bones, U):
     def leg_weight(p):
         side = "left" if p.x > 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
         return {side + "UpperLeg": 1 - low, side + "LowerLeg": low * (1 - foot), side + "Foot": low * foot}
-    def whole_weight(p, lap=None):   # trunk, arms and legs in one skin: the hips pass into the thighs round the hip joint
-        hip = bones["leftUpperLeg"][1]; s = smooth((hip.z + .10 * U - p.z) / (.30 * U))
-        if lap: above, over, deep = lap; s = max(s, smooth((hip.z + above * U - p.z) / (over * U)) * smooth((hip.y - p.y) / (deep * U)))   # cloth over the front of the thigh follows it sooner than the skin does, and spans the pit under a bent hip
+    def whole_weight(p):   # trunk, arms and legs in one skin: the hips pass into the thighs round the hip joint
+        hip = bones["leftUpperLeg"][1]; front = smooth((hip.y - p.y) / (.07 * U)) * (1 - smooth((abs(p.x) - hip.x) / (.08 * U)))   # the front of the thigh passes over a shorter stretch, or it lags behind a bent hip and leaves a hollow before the belly; at the side that would make a corner when the leg goes sideways
+        s = smooth((hip.z + (.10 - .06 * front) * U - p.z) / ((.30 - .16 * front) * U))
         w = {b: v * (1 - s) for b, v in body_weight(p).items()}; l = smooth(p.x / (S.get("crotch", .03) * U) + .5)   # "crotch": over what width the left leg passes into the right
         for q, k in ((Vector((abs(p.x), p.y, p.z)), l), (Vector((-abs(p.x) - 1e-6, p.y, p.z)), 1 - l)):
             for b, v in leg_weight(q).items(): w[b] = w.get(b, 0) + v * k * s
         return w
-    def skin(o, body, lap=None):   # goes with the skin nearest to it, evened out where that jumps from trunk to arm
+    def skin(o, body):   # goes with the skin nearest to it, evened out where that jumps from trunk to arm
         near_, names = tree([body])[0], list(bones); W = np.zeros((len(o.data.vertices), len(names))); E = np.array([e.vertices[:] for e in o.data.edges])
         for v in o.data.vertices:
-            for b, w in whole_weight(near_.find_nearest(v.co)[0], lap).items(): W[v.index, names.index(b)] = w
+            for b, w in whole_weight(near_.find_nearest(v.co)[0]).items(): W[v.index, names.index(b)] = w
         many = np.bincount(E.ravel(), minlength=len(W))[:, None]
         for _ in range(4):
             near = np.zeros_like(W); np.add.at(near, E[:, 0], W[E[:, 1]]); np.add.at(near, E[:, 1], W[E[:, 0]]); W = W / 2 + near / many / 2
