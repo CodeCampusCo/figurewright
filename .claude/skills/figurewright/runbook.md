@@ -226,12 +226,18 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 | Key | The piece | For |
 |---|---|---|
 | `"with": "skin"` | moves like the skin nearest to it | shirts, trousers, boots |
-| `"with": "skin", "lap": [above, over, deep]` | the same, but over the front of the thigh it follows the thigh sooner, and so spans the pit under a bent hip | trousers that cave in at sitting |
 | `"with": "trunk"` | bends with the trunk, without arms and legs | a breastplate, a belt |
 | `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
 | `"like": "<pattern>"` | takes the weights of the nearest surface among the pieces it names | folds, lines, shine, buttons: they stay on what they lie on. It may name a piece that is itself `like` another; a loop fails |
 
-`lap` in lengths on a figure whose head joint is 1.335 m high: in front of the hip joint the cloth passes from the hips to the thigh, beginning at the height `above` over the joint and wholly after a further `over` downwards, and there wholly where the skin lies `deep` or more in front of the joint. The skin's own passage, from .10 above the joint to .20 below it, goes on all round, and at each place the greater share of the thigh counts: `lap` only ever adds, and the seat stays as it was. [.04, .16, .05] worked on one slim man's trousers with a belt, seen at sitting only; with [.03, .13, .05] they rose over the buckle. The skin beneath keeps its pit.
+**The groin.** The skin passes from the hips to the thigh in one of two ways, and all that moves `with: skin` follows. Choose before the clothes are made: a skirt or trousers fitted to one do not fit the other.
+
+| `"groin"` in `parts.json` | Sitting | Leg out to the side |
+|---|---|---|
+| left out: along the groin, from the crotch up to the outside of the hip | no fold line between thigh and belly, seen on two slim figures | a sharp crease at the outer hip, 35 and 37 degrees on them; half-way into a squat a V over both groins |
+| `"soft"` | a line from the belly down to the side of the hip | a soft bend, 15 and 21 degrees |
+
+Leave it out for a slim figure. Take `"soft"` for a stout one: along the groin the one that was tried, in memory only, got creases at the flank and a dark fleck there with the knee up. The two slim figures were .14 wide from the middle to the side at the hip joint, the stout one .23, on a figure whose head joint is 1.335 m high; nothing between was tried, so look at sitting, a raised knee and a side-step there. A figure made before this changes at its next build: look again at its skirt, and at the trousers below the belt, which can rise over its lower edge. Take `lap` out of an older `parts.json`: the build no longer knows it, and trousers do not need it.
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
 
@@ -320,6 +326,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Do its lines lie on the drawn ones? | `python3 check/overlay.py <character> out.png [expression]`: red the outline, blue the edges inside it. For each view it needs `"over"` in `sheet.json`: `{"yaw": 45, "at": [x, y], "height": metres, "metre": metres in a pixel}`; `at` is the pixel where the file's own middle (x 0, depth 0) shows at that height. It reads only PNG with 8 bits a channel, no palette, not interlaced: save a JPEG sheet as such first |
 | Has the skin holes, or faces wound the wrong way? | `python3 check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
 | Does the mouth tool cut and sew cleanly? | `python3 check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
+| Does a bent thigh stay full and whole, without a fold before the belly? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. A made-up body, no character: for changes to `tool/weights.py` |
 | Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` (below); without a list of motions, all but `arms-crossed` |
 | Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
