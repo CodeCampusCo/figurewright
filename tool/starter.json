@@ -3,7 +3,7 @@
  "face": "^(Head|Ear|Eye|Brow|Art(Blush|Mouth|Nose))",
  "edge": [["^(skin|underlayer)", -0.6], ["^hair", 0.3], [".", 0.1]],
  "unlit": "iris|eye_white|lash|brow|blush|nose|mouth|line_|skin_(shadow|ear)|gloss|inner",
- "outline": [["iris|eye_white|lash|brow|blush|nose|mouth|line_|gloss|inner|skin_(ear|lid)", 0], ["^(skin|underlayer)", 0.0008], [".", 0.0012]],
+ "outline": [["iris|eye_white|lash|brow|blush|nose|mouth|line_|gloss|inner|skin_(ear|lid|fold)", 0], ["^(skin|underlayer)", 0.0008], [".", 0.0012]],
  "moves": [
   {"parts": "^(Upper|Lower|Shoe)", "with": "skin"},
   {"parts": "^Outer", "with": "trunk"},

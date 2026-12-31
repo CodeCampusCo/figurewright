@@ -42,6 +42,7 @@ if not faults:   # the numbers can be read only when the indices hold
     for node in N:
         if "mesh" not in node: continue
         m = g["meshes"][node["mesh"]]
+        if any([*m.get("weights", []), *node.get("weights", [])]): fault(f"mesh {m.get('name')}", "begins with a shape already moved, before any expression")
         for k, p in enumerate(m["primitives"]):
             where = f"mesh {m.get('name')}[{k}]"; A = p["attributes"]; count = g["accessors"][A["POSITION"]]["count"]
             paint = g["materials"][p["material"]] if isinstance(p.get("material"), int) and p["material"] < len(g.get("materials", [])) else {}

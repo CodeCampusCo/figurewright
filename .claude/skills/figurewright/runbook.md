@@ -137,6 +137,36 @@ Tried on one closed neck, in every test motion; not yet on an open one. Known fa
 
 **Looking.** `python3 check/look.py model.vrm out.png faces` (or `near`, `mouth`, `wink`, `under`) pictures the finished file, with neither Blender nor the preview; it needs numpy ("Checks"). It draws no images on materials. `tool/draw.py` makes the same kind of picture from meshes while you work: compare its outline with the drawn one height by height. That passes over single parts, so lay the finished file over the drawings too (`check/overlay.py`). While you sculpt, `relief()` in `tool/draw.py` shades the nearness that `picture()` gives as clay: dents and flat places show that two tones hide.
 
+## A nose with a drawn line
+
+A line drawn on the ridge of the nose belongs to the view from the front. When the head turns, the nose's true outline appears on its flank, and for a while both show side by side. `Groove` in `tool/groove.py` lays the drawn line on the floor of a groove in the skin: from the front one sees it, and once the head has turned the groove's wall hides it. It is form alone, so it needs nothing from the player.
+
+`check/groove.py` is a whole example that runs, on a made-up nose. In a character's `head.py`, with the skin's places `P` at rest, its triangles `T`, the `Surface` they lie on and what makes a piece of points:
+
+```python
+rows = [(70, -.6, 0, 28), (74, -.7, .4, 28), (84, -.9, .5, 28), (92, -1.1, .5, 28), (97, -.8, .7, 28), (99, -.3, 0, 28)]      # height, the line's middle, half its width, the turn at which it is gone
+slot = Groove(P, T, skin, rows, tip=94, deep=5)      # below tip the line has the nostril's darker colour
+head = M.add("Head", lambda s: turned(slot.points(places(s)), slot.faces, slot.kinds(kinds)), sheet=True)
+slot.add(M, head, turned)      # the floor's line ArtNose, the walls HeadGroove, and HeadLid
+```
+
+1. Find the turn at which the true outline comes, height by height: turn the head without the groove and look. Let the drawn line be gone 2 to 6 degrees later. Only at the very top, where the outline comes late, may it go earlier.
+2. Read the line's middle and half width off the front drawing, in six rows or more: a smooth curve goes through them, and with four of the six above the line was still seen 2 degrees after its turn. The width is 0 at both ends and nowhere else. The groove is as deep as the width of the line divided by the tangent of the closing turn, so a wide line needs a deep groove.
+3. `deep` says how far down the skin that was taken out lies (`HeadLid`). It must be below the deepest floor, by half a pixel at least, and still inside the nose. The build stops when it is not.
+4. `HeadLid` draws the nose's outline from the side, with a line wider by that depth. The tool works the width out from the skin's own line (`outline` in `parts.json`); nothing is to be typed. The walls and the faces beside the line are `skin_fold` and must get no outline: with a rule such as `^skin`, put one that gives `skin_fold` a width of 0 before it, as `tool/starter.json` does.
+5. No expression may move the skin beside the line: walls, floor and lid stay where they are at rest. The build stops when one moves it by more than .05 of a pixel (chosen).
+6. Compare with a build without the groove, from both sides up to 90 degrees: only the drawn line may differ.
+
+| Read on two noses, in the drawing's pixels (1.67 and 1.62 mm) | First | Second, narrower |
+|---|---|---|
+| the line's middle, beside the ridge | .1 to 1.15 | .45 to 2.35 |
+| half its width at most | .8 | .75 |
+| gone at, top / ridge / tip / nostril | 36 / 26 / 25 / 27 to 31 | 40 / 26 / 22 / 24 to 27 |
+| the true outline comes at the same places | 39 / 23 / 19 to 21 / 23 to 29 | 53 / 23 / 18 / 20 to 23 |
+| `deep` | 6 | 4.5: at 6 it came out at the other side |
+
+Known: the drawn line gets thinner from the first degrees on, and at about 20 degrees both lines are thin. `check/look.py` works out its own normals and shows the walls as a faint line that a player does not show. `check/edges.py` counts the floor as one more open loop. Thinning (`release`) leaves lid and walls whole.
+
 ## Parts
 
 Rebuild order: a changed body means clothes, then hair; a changed blouse or collar means hair.
@@ -148,6 +178,7 @@ Files without a folder are the character's own.
 | Head | a function above 0 inside the head, from the drawn outlines, made a closed mesh | `tool/field.py`, `head.py` |
 | Placing parts on a face | the depth of the skin under a point of the drawing | `tool/surface.py` |
 | Mouth | `Slit`: a slit in the head's mesh, opened to the drawn outlines | `tool/mouth.py` |
+| Line on the nose | `Groove`: on the floor of a groove that hides it as the head turns ("A nose with a drawn line", above) | `tool/groove.py` |
 | Fewer points | thinned with the mouth open, expressions carried over | `tool/thin.py` |
 | Pictures while you work | light, shade and outline of a mesh, nearly as a player shows them | `tool/draw.py` |
 | Eyes, brows | flat pieces lying on the skin; an expression is the same piece with other numbers | `head.py` |
@@ -448,6 +479,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Do locks end in one point and lie on the head, off the skin? | `python3 check/locks.py`: `OK` lines, or `FAULT` and exit 1. Needs no character: for changes to `tool/locks.py` and to `lock()` or `tress()` in `tool/kit.py` |
 | Does the mouth tool cut and sew cleanly? | `python3 check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
 | Does the inner side of a lowered arm keep its shape? | `blender -b --factory-startup --python-exit-code 1 --python check/armpit.py`: `OK` lines, or `WRONG` and exit 1. A made-up shoulder, no character: it tests the tool, look at yours yourself |
+| Does the groove hide the nose's line as the head turns, and leave the true outline where it was? | `blender -b --factory-startup --python-exit-code 1 --python check/groove.py`: `OK` lines, or `FAULT` and exit 1. A made-up nose, no character. For changes to `tool/groove.py` or the outline in `tool/vrm.py` |
 | Does an arm turn gradually when hand or forearm rolls, with its sleeve, a ring on it and what hangs from it? | `blender -b --factory-startup --python-exit-code 1 --python check/rolls.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure put together by `tool/assemble.py`, no character. For changes to `tool/weights.py`, `tool/assemble.py`, `tool/chains.py` or `tool/vrm.py` |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |
 | Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` (below); without a list of motions, all but `arms-crossed` |
