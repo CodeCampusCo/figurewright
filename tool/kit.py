@@ -73,6 +73,11 @@ def stroke(surface, points, lift, material, n=24, m=3):
     s = np.linspace(-1, 1, m); xy = p[:, None, :2] + side[:, None] * w[:, None] * s[None, :, None]
     return Piece(surface.on(xy[..., 0], xy[..., 1], lift), quads(n, m), material)
 
+def pointed(rings, material, root=()):
+    """Closed rings of points, one after the other, the last drawn together to one point."""
+    n, c = np.shape(rings)[:2]; tip = (n - 1) * c
+    return Piece(np.vstack([np.reshape(rings[:-1], (-1, 3)), np.mean(rings[-1], 0)]), quads(n - 1, c, True) + [(tip - c + j, tip - c + (j + 1) % c, tip) for j in range(c)] + list(root), material)
+
 def lock(points, width, thick, material, facing=None, root=.1, tip=3.0, gloss=None, n=36, m=11):
     """A lock of hair along points (x, d, v): a lens across, tapered to its tip. gloss = (material, v, height, [places across])."""
     c = path(points, n); t = np.linspace(0, 1, n); taper = np.minimum(1, root + (1 - root) * t / .3) ** .6 * (1 - t ** tip) ** .8; w = width * taper; s = np.linspace(-1, 1, m)
@@ -87,7 +92,7 @@ def lock(points, width, thick, material, facing=None, root=.1, tip=3.0, gloss=No
         return (q[0], q[1], v)
     high = lambda i, s: thick * (1 - abs(s) ** 2.2) * min(1, taper[i] * 1.3)
     ring = [[place(i, a, high(i, a)) for a in s] + [place(i, a, -.4 * high(i, a)) for a in s[-2:0:-1]] for i in range(n)]
-    piece = Piece(np.array(ring), quads(n, 2*m - 2, True), material)
+    piece = pointed(ring, material)
     if gloss:
         mat, at, tall, places = gloss
         for j, a in enumerate(places):
@@ -109,8 +114,8 @@ def tress(left, right, material, deep=5, start=75, thick=15, fine=(), gloss=None
         f = lambda a: np.interp(i, np.arange(n), a); w = (q + 1) / 2; a, r, v = (1-w) * f(aL) + w * f(aR), (1-w) * f(rL) + w * f(rR), (1-w) * f(L[:, 2]) + w * f(R[:, 2]); e = f(end)
         g = deep * np.clip((v - start) / 110, 0, 1) ** .7 * e; r = r - g * abs(q) ** 5 - sum(.45 * g * np.clip((f(t) - .3) / .3, 0, 1) * np.exp(-((q - c) / .1) ** 2) for c in fine) + lift
         return np.array([np.sin(a) * r, np.cos(a) * r, v])
-    ring = [[surface(i, q) for q in s] + [surface(i, q, -thick * end[i] - .4) for q in s[::-1]] for i in range(n)]; c = 2 * m
-    piece = Piece(np.array(ring), quads(n, c, True) + [tuple(range(c)), tuple(range((n - 1) * c, n * c))], material)
+    ring = [[surface(i, q) for q in s] + [surface(i, q, -thick * end[i] - .4) for q in s[::-1]] for i in range(n)]
+    piece = pointed(ring, material, [tuple(range(2 * m))[::-1]])
     art = Piece()   # shine and shade lie on the solid and are kept apart from it
     for at, tall, q, wide in gloss or ():
         mid = (L[:, 2] + R[:, 2]) / 2; top = np.argmax(mid > at - 40) if (mid > at - 40).any() else 0; row = lambda v: np.interp(v, mid[:int(n * .8)], np.arange(int(n * .8))); pts = []
