@@ -90,7 +90,7 @@ def cover(p, triangles, size, best, owner, first, behind=None):
 
 def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=2, outwards=False):
     """parts: (points, triangles, light colour, shade colour), colours 0 to 1. centre: the point in the picture's middle; span: how much of the mesh the picture is wide.
-    outwards: the faces are wound outwards, as a glTF file has them. Otherwise that is guessed for each part, which is safe for a closed mesh only: a thin piece on both sides of the body, or an inner wall, can come out in the wrong tone.
+    outwards: take the faces as they are wound, as for a glTF file, which fixes the side. Otherwise it is guessed for each part whether they are wound inwards, which is safe for simple closed solids only: a thin piece on both sides of the body, or an inner wall, can come out in the wrong tone.
     Returns the picture (size x size x 3, 0 to 255) and the nearness of every pixel at fine times that size, NOTHING where it is empty."""
     w = size * fine
     M = axes(yaw, pitch)

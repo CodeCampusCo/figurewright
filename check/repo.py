@@ -130,7 +130,7 @@ def comes_through():
 
 
 def tones():
-    """check/look.py on two strips before a made-up figure that face forwards and each other: both lie in the light, though the side they face is the inner one of the two."""
+    """check/look.py on two strips before a made-up figure that face forwards and each other: both lie in the light, though the side they face is the inner one of the two. A bone that mirrors is refused."""
     figure = made_up.figure()
     corners, out = [], []
     for side in (-1, 1):
@@ -147,6 +147,12 @@ def tones():
     p = vrm.picture({}, 0, np.array([0, -1.1, 0]), .5, 200, 1)
     light, shade = ((p == c).all(2).sum() for c in ([255, 0, 0], [0, 0, 255]))
     if shade or not light: yield f"{light} pixels in the light, {shade} in the shade"
+    stood = vrm.worlds()
+    vrm.face({}, stood=stood)
+    stood[figure.bone["chest"]] = stood[figure.bone["chest"]] @ np.diag([-1, 1, 1, 1])
+    try: vrm.face({}, stood=stood)
+    except pose.Unread: return
+    yield "a bone that mirrors is not refused"
 
 
 def bends():
