@@ -153,8 +153,9 @@ slot.add(M, head, turned)      # the floor's line ArtNose, the walls HeadGroove,
 1. Find the turn at which the true outline comes, height by height: turn the head without the groove and look. Let the drawn line be gone 2 to 6 degrees later. Only at the very top, where the outline comes late, may it go earlier.
 2. Read the line's middle and half width off the front drawing, in six rows or more: a smooth curve goes through them, and with four of the six above the line was still seen 2 degrees after its turn. The width is 0 at both ends and nowhere else. The groove is as deep as the width of the line divided by the tangent of the closing turn, so a wide line needs a deep groove.
 3. `deep` says how far down the skin that was taken out lies (`HeadLid`). It must be below the deepest floor, by half a pixel at least, and still inside the nose. The build stops when it is not.
-4. `HeadLid` draws the nose's outline from the side, with a line wider by that depth. The tool works the width out from the skin's own line (`outline` in `parts.json`); nothing is to be typed.
-5. Compare with a build without the groove, from both sides up to 90 degrees: only the drawn line may differ.
+4. `HeadLid` draws the nose's outline from the side, with a line wider by that depth. The tool works the width out from the skin's own line (`outline` in `parts.json`); nothing is to be typed. The walls and the faces beside the line are `skin_fold` and must get no outline: with a rule such as `^skin`, put one that gives `skin_fold` a width of 0 before it, as `tool/starter.json` does.
+5. No expression may move the skin beside the line: walls, floor and lid stay where they are at rest. The build stops when one moves it by more than .05 of a pixel (chosen).
+6. Compare with a build without the groove, from both sides up to 90 degrees: only the drawn line may differ.
 
 | Read on two noses, in the drawing's pixels (1.67 and 1.62 mm) | First | Second, narrower |
 |---|---|---|

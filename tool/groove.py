@@ -13,6 +13,9 @@ try: import bpy
 except ModuleNotFoundError: pass      # outside Blender all but add() can be used
 
 
+STILL = .05      # of the drawing's pixels, chosen: what an expression may move the skin beside the groove
+
+
 def cut(P, T, g, inside):
     """T with every edge that crosses g = 0 split there, where both its ends lie inside, alike for both faces at it. Returns the faces, for each the one it came from, and for each new point (a, b, share of b)."""
     v = g(P)
@@ -55,8 +58,10 @@ class Groove:
         y, middle, half, gone = np.array(rows, float).T
         self.skin, self.was, self.tip, self.deep = skin, (P, T), tip, deep
         self.top, self.end, self.middle, self.half, self.gone = y[0], y[-1], curve(y, middle), curve(y, half), curve(y, gone)
+        if not ((gone > 0) & (gone < 90)).all(): raise ValueError("the turn at which the line is gone lies between 0 and 90 degrees")
         if half[0] or half[-1] or (half[1:-1] <= 0).any(): raise ValueError("half the line's width is 0 at its two ends, and only there")
-        if (2 * half / np.tan(np.radians(gone))).max() > deep - .5: raise ValueError("the groove's floor comes too near the lid: a greater deep, or a narrower line")
+        y = np.linspace(self.top, self.end, 200)      # between the rows too: width and turn may change at different heights
+        if (2 * self.half(y) / np.tan(np.radians(self.gone(y)))).max() > deep - .5: raise ValueError("the groove's floor comes too near the lid: a greater deep, or a narrower line")
         wide = lambda q: np.where((q[:, 1] > self.top) & (q[:, 1] < self.end), self.half(q[:, 1]), 0)
         right, left = lambda q: q[:, 0] - self.middle(q[:, 1]) - wide(q), lambda q: self.middle(q[:, 1]) - wide(q) - q[:, 0]
         reach = np.abs(middle).max() + half.max() + 4
@@ -74,7 +79,7 @@ class Groove:
         self.shift = np.zeros_like(P)
         self.shift[near, 0] = step
         self.shift[near, 2] = skin.on(P[near, 0] + step, P[near, 1])[:, 2] - skin.on(P[near, 0], P[near, 1])[:, 2]
-        P, self.old, self.steps = P + self.shift, np.arange(len(T)), []
+        given, P, self.old, self.steps = T, P + self.shift, np.arange(len(T)), []
         for g in (right, left):
             T, old, new = cut(P, T, g, by)
             self.old = self.old[old]
@@ -91,9 +96,12 @@ class Groove:
         new[:len(self.shift)] |= self.shift.any(1)
         new[self.rim] = True
         self.beside = new[self.T].any(1)
+        self.near = np.unique(given[np.union1d(self.out, self.old[self.beside])])
 
     def points(self, P):
-        """The skin's places in any state, with those the cut has added."""
+        """The skin's places in any state, with those the cut has added. Walls, floor and lid stay as at rest, so no state may move the skin beside them."""
+        far = np.linalg.norm(P[self.near] - self.was[0][self.near], axis=1).max()
+        if far > STILL: raise ValueError(f"an expression moves the nose by {far:.2f} beside the groove, whose walls and line stay: keep the nose still there")
         P = P + self.shift
         for new in self.steps: P = grow(P, new)
         return P
@@ -120,7 +128,7 @@ class Groove:
         t = T[np.isin(T, t).any(1) & self.lined]
         r, at = np.unique(t, return_inverse=True)
         p = P[r] - n[r] * self.deep
-        if (p[:, 2] < self.skin.on(p[:, 0], p[:, 1])[:, 2] + .5).any(): raise ValueError("the lid comes out of the nose: a smaller deep")
+        if (p[:, 2] < self.skin.on(p[:, 0], p[:, 1])[:, 2] + .5).any() or p[:, 2].max() > P[:, 2].max(): raise ValueError("the lid comes out of the nose: a smaller deep")
         return r, p, [tuple(f) for f in at.reshape(-1, 3).tolist()]
 
     def walls(self):
@@ -130,12 +138,13 @@ class Groove:
         a, b = self.depth(p[:, 1])
         foot = p.copy()
         foot[:, 2] = np.maximum(np.where(p[:, 0] < self.middle(p[:, 1]), a, b), p[:, 2])
-        return r, np.vstack([p, foot]), [(i, j, j + len(r), i + len(r)) for i, j in at.reshape(-1, 2).tolist()]
+        flat, n = foot[:, 2] - p[:, 2] < 1e-6, len(r)      # at the line's ends the floor meets the skin: there a wall has three corners, or is none
+        return r, np.vstack([p, foot]), [(i, j) + (() if flat[j] else (j + n,)) + (() if flat[i] else (i + n,)) for i, j in at.reshape(-1, 2).tolist() if not (flat[i] and flat[j])]
 
     def line(self):
         """The line on the floor: places, faces, materials."""
         low, high = self.P[self.rim][..., 1].min(), self.P[self.rim][..., 1].max()
-        y = np.sort(np.r_[np.linspace(low + .05, high - .25, 60), self.tip])
+        y = np.sort(np.r_[np.linspace(low, high, 60), self.tip])
         s = np.array([-1.08, 1.08])      # a little wider than the groove, so that no gap shows beside it
         p = np.stack([self.middle(y)[:, None] + self.half(y)[:, None] * s, y[:, None] + 0 * s, np.column_stack(self.depth(y)) - .01], -1).reshape(-1, 3)
         return p, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(y) - 1)], ["line_nostril" if v >= self.tip else "line_nose" for v in y[:-1]]

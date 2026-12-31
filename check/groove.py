@@ -21,7 +21,6 @@ WIDE, SIZE = 50, 500      # what a picture takes in, and its points
 ROWS = [(70, -.6, 0, GONE), (74, -.7, .4, GONE), (84, -.9, .5, GONE), (92, -1.1, .5, GONE), (97, -.8, .7, GONE), (99, -.3, 0, GONE)]
 TIP, DEEP = 94., 5.
 EARLY, LATE = 8, 2      # degrees, chosen: before GONE - EARLY some of the line has to be seen, from GONE + LATE on none
-THROUGH = 10      # points, chosen: at the line's two tips the sunk skin, left out here, shows through a sliver
 SKIN, LINE = ((250, 220, 200),) * 2, ((200, 1, 1),) * 2
 
 
@@ -42,9 +41,9 @@ def turned(p, f, m): return Piece(np.column_stack([p[:, 0], -p[:, 2], p[:, 1]]),
 def triangles(faces): return np.array([(f[0], f[i], f[i + 1]) for f in faces for i in range(1, len(f) - 1)])
 
 
-def seen(parts, yaw):
+def seen(parts, yaw, pitch=0):
     """How many points of the picture show the line, and the picture."""
-    im = np.asarray(draw.picture([(p, f, *(np.array(c) / 255 for c in look)) for p, f, *look in parts], yaw, 0, (0, 84, -70), WIDE, SIZE, 1)[0])
+    im = np.asarray(draw.picture([(p, f, *(np.array(c) / 255 for c in look)) for p, f, *look in parts], yaw, pitch, (0, 84, -70), WIDE, SIZE, 1)[0])
     return int(((im[..., 0] > 120) & (im[..., 1] < 60)).sum()), im
 
 
@@ -59,9 +58,11 @@ def open_edges(places, faces):
     return places[first[pair[times == 1]]]
 
 
-def refused(change, **how):
-    try: slot = Groove(P, T, skin, change(ROWS), TIP, **{"deep": DEEP, **how}); slot.kinds(["skin"] * len(T)); slot.lid(-draw.normals(P, T) * np.sign(draw.normals(P, T)[np.argmin(P[:, 2]), 2]))
-    except ValueError: return
+def refused(change, moved=0, why="", **how):
+    try: slot = Groove(P, T, skin, change(ROWS), TIP, **{"deep": DEEP, **how}); slot.kinds(["skin"] * len(T)); slot.points(P + [moved, 0, 0]); slot.lid(-draw.normals(P, T) * np.sign(draw.normals(P, T)[np.argmin(P[:, 2]), 2]))
+    except ValueError as e:
+        if why not in str(e): yield f"it was refused, but for another reason: {e}"
+        return
     yield "it was not refused"
 
 
@@ -77,8 +78,14 @@ made = {o.name: o for o in bpy.data.objects}
 world = lambda p: M.world(turned(p, [], None).p)
 foot, wall = slot.walls()[1:]
 line, strip, _ = slot.line()
-skins = [(slot.P, slot.T, *SKIN), (foot, triangles(wall), *SKIN)]
-parts = [*skins, (line, triangles(strip), *LINE)]
+def drawn(name):
+    """A made object as it is, back in the picture's places."""
+    o = made[name]
+    p = (np.array([v.co for v in o.data.vertices]) - world(np.zeros((1, 3)))) @ np.linalg.inv(world(np.eye(3)) - world(np.zeros((1, 3))))
+    return p, triangles([f.vertices[:] for f in o.data.polygons]), *(LINE if o.data.materials[0].name.startswith("line") else SKIN)
+
+
+parts = [drawn(n) for n in ("Head", "HeadGroove", "HeadLid", "ArtNose")]
 bare = [(P, T, *SKIN), (line - [0, 0, 20], triangles(strip), *LINE)]      # the same line in front of the uncut nose: all of it is seen
 row = {yaw: seen(parts, yaw) for yaw in range(-40, 41, 2)}
 
@@ -96,9 +103,12 @@ def hides():
 
 def whole():
     """The only new open edge is the walls' foot, above the sunk skin; nobody looks through beside the line."""
-    for yaw in range(-20, 21, 10):
-        through = [int((np.abs(im - 255).max(-1) < 1).sum()) for im in (row[yaw][1], seen(bare, yaw)[1])]
-        if abs(through[0] - through[1]) > THROUGH: yield f"at {yaw} degrees one looks through it, {through[0] - through[1]} points"
+    for pitch in (-30, 0, 30):
+        for yaw in range(-40, 41, 10):
+            a, b = (np.abs(seen(x, yaw, pitch)[1] - 255).max(-1) < 1 for x in (parts, bare[:1]))
+            if (a & ~b).any(): yield f"at {yaw} degrees, {pitch} up or down, one looks through it, {(a & ~b).sum()} points"
+    corners = drawn("HeadGroove")[0][drawn("HeadGroove")[1]]
+    if n := (np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) < 1e-7).sum(): yield f"{n} triangles of its walls have no area"
     if (foot[:, 2] - skin.on(foot[:, 0], foot[:, 1])[:, 2]).max() > DEEP: yield "its walls reach below the sunk skin"
     places = np.vstack([slot.P, foot])
     e = open_edges(places, np.vstack([slot.T, triangles(wall) + len(slot.P)]))
@@ -135,7 +145,8 @@ def wound():
     lid = [same_place(np.array(v.co) + n * DEEP * SCALE) for v, n in zip(made["HeadLid"].data.vertices, normals(made["HeadLid"]))]
     old = {tuple(e) for t in T.tolist() for e in zip(t, [*t[1:], t[0]])}
     same = len(skin_ & old) > len({e[::-1] for e in skin_} & old)      # is the head wound as the triangles it was given?
-    if None in lid or [e for e in edges(made["HeadLid"], lid) if (e if same else e[::-1]) not in old]: yield "the sunk skin looks the other way than it did"
+    way = {t[k:] + t[:k] for t in map(tuple, (T if same else T[:, ::-1]).tolist()) for k in range(3)}      # whole faces: an edge inside the skin is there both ways
+    if None in lid or [f for f in made["HeadLid"].data.polygons if tuple(lid[i] for i in f.vertices) not in way]: yield "the sunk skin looks the other way than it did"
     new = [same_place(v.co) is None for v in head.data.vertices]
     n = sum(head.data.materials[f.material_index].name == "skin" and any(new[i] for i in f.vertices) for f in head.data.polygons)
     if n: yield f"{n} faces with a moved or added point have an outline"
@@ -157,8 +168,9 @@ def width():
 
 bad = False
 for what, faults in (("the line is hidden as the head turns", hides()), ("skin and walls leave no hole", whole()), ("the sunk skin draws the outline", outline()), ("its line is wider by its depth", width()), ("all is wound as the skin", wound()),
-                     ("a line too wide for its depth", refused(lambda r: [(y, m, 4 * h, g) for y, m, h, g in r])), ("a lid deeper than the nose", refused(lambda r: r, deep=30.)),
-                     ("a line with a blunt end", refused(lambda r: [(*r[0][:2], .3, GONE), *r[1:]])), ("a line beside the skin", refused(lambda r: [(y + 200, *k) for y, *k in r]))):
+                     ("a line too wide for its depth", refused(lambda r: [(y, m, 4 * h, g) for y, m, h, g in r], why="too near the lid")), ("a lid deeper than the nose", refused(lambda r: r, deep=30., why="comes out")),
+                     ("a line with a blunt end", refused(lambda r: [(*r[0][:2], .3, GONE), *r[1:]], why="two ends")), ("a turn below 0", refused(lambda r: [(y, m, h, -g) for y, m, h, g in r], why="between 0 and 90")), 
+                     ("an expression that moves the nose", refused(lambda r: r, moved=1., why="an expression")), ("a line beside the skin", refused(lambda r: [(y + 200, *k) for y, *k in r]))):
     faults = list(faults)
     print("FAULT" if faults else "OK", what + "".join(": " + f for f in faults[:1]) + "".join(", " + f for f in faults[1:]))
     bad |= bool(faults)
