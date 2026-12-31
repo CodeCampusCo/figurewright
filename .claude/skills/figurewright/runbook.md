@@ -261,14 +261,24 @@ For slim locks with a tip of their own, there up to about 25 mm wide. A wide swe
 - `sight(u, v)`: from where to where one looks at that pixel, two rows of points. This is where a view's scale goes in.
 - `inside(x, y, z)`: how far under that surface a place lies, the function that the mass is made from.
 
+For example, with x to the character's left, y up and z forward: in the front view a pixel is .0015 m, the middle of the head is column 128, and row 200 lies 1.5 m high. The character's left is on the picture's right, and rows count downwards:
+
+    def front(u, v):
+        x, y = (u - 128) * .0015, 1.5 - (v - 200) * .0015
+        return np.column_stack([x, y, 0 * u + .2]), np.column_stack([x, y, 0 * u - .05])      # from .2 m in front of the head to .05 behind its middle
+
+A tip at pixel (170, 260) is at x .063, y 1.41. Find the same tip in the side view, at the same height; say it is .07 in front of the head's middle there. Its third number is then `inside(.063, 1.41, .07)`, and the point is `(170, 260, inside(.063, 1.41, .07))`.
+
+A line `points never get as deep as asked` means that a look passes beside the head or is too shallow there: the lock runs along the outline instead. Move the point inwards, or ask for less depth. Close to the outline a quarter of a pixel can move a place by 7 mm.
+
 1. Enlarge the front view 6 to 8 times. Take one lock for each drawn tip.
 2. Point 4 is the tip. Point 1 is the root: on the parting, or 5 mm above where the drawn line fades, inside the mass.
 3. Points 2 and 3 are handles and lie off the lock's middle line: 2 from the root the way the lock sets out, 3 from the tip back the way it comes in, each about a third of its length. Draw the curve over the drawing and move them until it runs within 1 px of the middle between the lock's two drawn edges.
-4. `deep` is 0 at the root. For the tip find the same height in the side or the turned view and read how far it lies behind the surface's outline. That is the way along the look; `deep` is the shortest way to the surface, less where the surface slants (there an eighth less). Tips hidden there go in even steps between their neighbours: 0 at the temple to 23 mm at the parting. Begin the handles at 0 and a third of the tip's; they may be below 0.
+4. `deep` is 0 at the root. For a tip seen in two views `inside` gives it, as in the example. It is the shortest way to the surface, not the way along the look. Tips hidden there go in even steps between their neighbours: 0 at the temple to 23 mm at the parting. Begin the handles at 0 and a third of the tip's; they may be below 0.
 5. `width`: as drawn, then wider until neighbours overlap down to where they part, for what does not overlap is a slit. 9 to 31 mm.
 6. `height`: 2 mm for the thinnest, 4.5 for the widest.
 7. `lift`: every other lock .8 to 1 mm, or two that overlap cut through each other in a ragged line.
-8. Look from 0, 45, 90 and -45 degrees before building. A slit: wider. A knob at the root: deeper in the mass. A dark wedge under the fringe from the side: both handles 3 mm deeper. `skin` keeps the lock 4 mm off the skin by itself.
+8. Look from 0, 45, 90 and -45 degrees before building. A slit: wider. A knob at the root: deeper in the mass. A dark wedge under the fringe from the side: both handles 3 mm deeper. `skin` keeps the lock about 4 mm off the skin by itself, except at its root; where the skin slants by 40 degrees across the lock, about 2.
 9. Lay the band of light over a copy of the locks with many more points (`rows` 80, `across` 21), or it sinks in between the points of the thin ones.
 
 ### Hair that hangs
