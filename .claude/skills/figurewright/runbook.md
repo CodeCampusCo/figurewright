@@ -155,8 +155,9 @@ Files without a folder are the character's own.
 | Neck | a closed piece named `Neck`, not fused with the body ("A head from its drawn lines") | `body.py` |
 | Shirt | tubes as the cut, then dropped | `tool/wear.py` |
 | Skirt | cone as the cut, then dropped | `tool/wear.py` |
-| Free locks | `lock()`: closed lens-shaped lock along points (x, depth, v). Pushing it out of the clothes and writing the guide its chain follows (`guides`, below) is up to the character's script | `tool/kit.py`, `hair.py` |
-| Hair mass | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
+| Free locks, the older way | `lock()`: closed lens-shaped lock along points (x, depth, v). Pushing it out of the clothes and writing the guide its chain follows (`guides`, below) is up to the character's script | `tool/kit.py`, `hair.py` |
+| Hair mass | a function from the read outlines, made a closed mesh ("Hair", below) | `tool/field.py`, `hair.py` |
+| Hair mass, the older way | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
 | Hands | shared; `HAND` in the character's `base.py` sizes them, and the finger joints follow | `tool/hands.py` |
 | Shoes | closed solids from rings | `shoes.py` |
 
@@ -205,12 +206,64 @@ Starting points for a figure 1.58 m tall to the crown, not rules.
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
 
+### Underwear
+
+Under the clothes the model wears plain, opaque underwear, white unless the person asks for another colour, in the shape of a real garment: a woman a bra and briefs with a moderately high leg, a man boxer shorts, his chest bare. It is never left out. **A character who is under 18, or looks it, wears the plain vest and shorts on the model instead; so does one whose age is not clear.** The drawings of the bare figure keep vest and shorts for everyone: they are for reading the body, and their grey is not the colour of the model.
+
+Bra and briefs were made on one slim figure, its hip joint at .855; heights in metres. Boxer shorts have been made since; their numbers are not written down yet.
+
+- **It is a colour on the body's own faces**, not a garment, and the form of the body stays the same. Begin the names of its materials with `underlayer`: the starter's shading, outline and layers, `check/through.py` and `check/pieces.js` then count it as skin. In an older `parts.json` give `edge` and `outline` a line for it, and name it in the `skin` patterns of `checks.json`. `check/edges.py` reads the skin alone and lists each edge of the underwear as an open loop.
+- **Edges are named rows of (degrees round the body, height)**, from straight ahead to straight behind, mirrored for the other side, counted round an upright line in the middle of the body (here at z .04 for the bra, .01 for the briefs): top and bottom of the bra, waist of the briefs, their leg line in front and behind. Bare shoulders or a low neck are then a matter of other numbers; here the bra has no straps, since they would show at the neckline. By the distance from the middle instead of the angle, the leg line ran steep at the hip.
+- **Heights are read off the body**: the bra from just above the bust to the ribs, at the side 2 to 3 cm under the armpit; the briefs from above the widest of the hips, the leg line from the crotch up to the hip.
+- **Leg lines**: front and back blend into each other over the side. Between the thighs keep the angle small, so that both run on as one curve there; a strip of its own left square tabs.
+- **Cutting**: one function says for each point how far it lies inside a piece. Split the faces that its zero line crosses; move a corner onto the line first where it lies within .3 of an edge's length, or slivers come out. A straight plane (`under` in `fuse()`) cannot follow such an edge.
+- **Hem**: a faint line cut into the same faces, not laid on: 1.3 mm wide, 4.5 mm inside the edge, in a light grey of its own (`underlayer_seam`), and one more 15 mm above the lower edge of the bra for its band.
+- **The lowest part between the thighs** gets the same white as light and as shade (`underlayer_even`), or the light leaves a round spot there.
+- **Clothes fall on the body as it was before the edges were cut**, or each change of an edge moves them: .2 mm at a few points moved a blouse by up to 4.6 mm. Keep that body as a file of its own in the character's folder, not in `out/`, and give it to `drape()` in the garment's script. Only when the form changes, renew it and build the clothes again.
+- **Prove that only the colour changed**: the largest distance between the old and the new surface, measured both ways (.25 mm here), the count of skin through the cloth for each motion, and the worst pictures of both side by side: an equal sum can hide a fault that moved.
+- Known: where the shade of the seat meets the part without shade it ends short.
+
 ## Cloth settings of a blouse and a skirt
 
 - Bending 12 for the skirt, 40 for the blouse, chosen by eye; softer gave pleats and crumples.
 - Arms 45 degrees down while falling.
 - 25 `rounds` of evening out; seams, pins and edges are held.
 - Read its log: `INSIDE ... at rest 0` and `arms out 0` are required.
+
+## Hair
+
+From one head of hair: to the shoulder, fringe swept to one side, ears free, on a slim figure 1.59 m tall in a blouse. All numbers below are from it, places to begin and not rules. Short hair and hair put up are not written down yet.
+
+**Order**: the bare mass over skull and shoulders, dividing on small samples, the swing on the bare mass, fringe and ears, back and loose locks, lines and light, then every motion and the readers. The swing before the detail paid: its colliders were kept, only its settings changed.
+
+### Any hair
+
+- **Mass**: half width, front and back by height, read off front, side and back, and how full the diagonal is, from the turned view (exponent 2.1; 2 is an oval). `tool/field.py` meshes it closed, at 3 mm. Even the read rows out over 12 mm, or they show as bands. Near the crown measure downwards, not sideways, or it gets a plate. Wall 7 mm at the crown, 10 mm below; 2 mm broke.
+- **Locks**: closed, between two traced edges that meet in the tip; neighbours share an edge until they part; roots 6 mm in the mass. Grooves cut into the one surface came out ragged, and free lens-shaped locks bulged like sausages. Lay the edges on the surface down its slope; by angle they pinch at the crown. Give all points of an edge one rule for their depth, or it creases where the rule changes.
+- **Trace an edge in the view that shows it, then look at it in the turned view before building.** Front and side of the drawing differed by 4 cm for one sweep.
+- **Fringe**: measure where the outer lash ends, and keep every lock outside it. A white gap between fringe and far cheek at 45 degrees is closed by a lock that runs back from the fringe's edge, edge-on to the front. Before calling a fringe too far forward, lay its outline on the drawing: here it was within 2 px, and a missing lock was the cause.
+- **Skin**: stay 4 mm off it, along its evened normal; point by point it comes out faceted.
+- **Free ears**: take an oval out of the mass, long below the lobe, or a step stays there. A strand from the temple back over the ear hides the level edge above it. In front of the ear the tip lies against the skin. No root in front of the edge behind the ear: its blunt end stands out over it.
+- **The side that no drawing shows** came out like the rim of a cap, twice. Mirror the drawn temple there first.
+- **Light and lines**: the band of light is flat pieces .6 mm over the highest hair, wide and single strokes in turn; few equal patches look stamped. Lines are ribbons 1.4 mm wide along the seams.
+- **Look** from six sides beside the drawing at every draft, without a build. After any change to the fringe go through every expression again.
+
+### Hair that hangs
+
+- **One curtain** (`hang` with `chains`) for all that hangs: locks, dark layer, lines, loose locks. Here 7 chains of 3 joints, from 1.42 to 1.30, rigid on the head above. Each chain needs hair within 2 cm of the height of its first joint, or the build stops; further down an empty place takes the radius above it. With free ears the hair began 103 to 115 degrees from straight ahead, so `gap` 220 held and 180 stopped. That figure's entries, as an example:
+
+      {"parts": "^Hair(Front|Shine)", "with": "head"},
+      {"parts": "^Hair(Mass|Inner|Back|Loose|Line)", "hang": {"name": "hair", "from": "head", "chains": 7, "gap": 220, "axis": [0, 0.005],
+        "joints": 3, "start": 1.42, "end": 1.3, "pull": 0.45, "gravity": 0.35, "drag": 0.6,
+        "pushed_by": ["head", "collar", "shoulders"], "hit": [0.006, 0.018]}}
+
+- **`pull` and `gravity`**: with .26 the front lock lay level across the cheek in a fast turn, .45 mended it. Against that pull a `gravity` of .1 let the hair stand with the head in a bow; .35 let it fall.
+- **Colliders** by hand, 6 mm over the cloth for the hair's own thickness: head, neck and upper back, and the shoulders on the bones of shoulder and upper arm, or they stay down when an arm goes up. On the upper back so much room pushed the ends up into a tuft in a bow; 8 mm less was the middle way.
+- **Is it under the cloth?** No check of the tool answers that yet. In the preview's page, at several times of each motion, take every point of the hair below the collar, find the nearest point of the body's skin, and measure along the normal there: under 7 mm counts as inside, where the cloth lies 8 to 12 mm over the skin. Shrink the colliders to nothing once: the count must rise. Nearest point or rays against the garment read about 0 with hair plainly inside, for cloth has an inner side. `check/measure.sh` with `sunk` measures something else, what the clothes hide from one side, a raised shoulder too.
+- **Tips** over the shoulders end above the cloth at rest, or they sink. Keep the lock's width for the first third below the seam, then curve in; straight tapering gave spikes. Smaller locks from beneath fill the gaps.
+- **Dark layer**: 8 mm in and shorter than the tips, or it swallows them.
+- **Beside a free ear** the outline pinches from the front, since the hair behind it already curves back: let the front seams stand 3 to 7 mm out there.
+- Known: with both arms up 6 % of the hair stayed under the blouse, below the last joint.
 
 ## How each piece moves: `moves` in `parts.json`
 
@@ -287,7 +340,7 @@ With `chains` it is a curtain, with `along` each piece follows a curve, with nei
 | `along`, `closer` | a file in the character's folder with a curve for each name a piece begins with; how much shorter the bones get toward the tip |
 | `up` | one chain that stands instead of hanging, such as an ear |
 
-A skirt that starts too high lets the hip through beside the waist, one that starts too low lets the thigh through: try heights 2 cm apart round the hip joint and measure with `check/through.py`. The example is a pleated skirt to the knee on one slim figure, with the hip joint at .855. Pixels in all motions, by start: .80 112464, .82 55660, .84 18265, .86 6988, .87 6107, .88 5156, .90 3401, .92 2789. From .86 on more than four fifths of it is the front sinking into the thighs at crouching and sitting, seen from below; at .92 flecks of the hip came out in a run. On another figure an earlier check, which left out skin more than 6 cm under the cloth, found the joint's own height best and each step up worse. So try it on yours. The count is not all: look at `check/sheet.sh <character> legs` too, above all at sitting, where a `gravity` of .5 pulled the front far into the lifted thighs and .3 did so only a little. On the slim figure a start of .82 with the part above it moving `with: skin` gave the lowest count of all in that earlier check, but a step in the seat when sitting. Two things did not help that skirt, tried with the values of the example: cloth 5 mm thick instead of 2.8 against its inner side showing through in a run, and a second collider down the shin against the calf coming through in a jump. Fewer than 20 chains let the legs through. A tight skirt needs no chains: `with: skin`. A skirt to the ankle was tried only on the made-up figure of `check/made_up.py`, on 24 chains of 14 joints: walking told a good start (.82: 0 pixels) from a bad one (.78: 1345), but in running, twisting and sitting the legs went through at every start from .78 to .94. A real one has to find its own way.
+A skirt that starts too high lets the hip through beside the waist, one that starts too low lets the thigh through: try heights 2 cm apart round the hip joint and measure with `check/through.py`. The example is a pleated skirt to the knee on one slim figure, with the hip joint at .855, measured before the front of the thigh was shortened. Pixels in all motions, by start: .80 112464, .82 55660, .84 18265, .86 6988, .87 6107, .88 5156, .90 3401, .92 2789. From .86 on more than four fifths of it is the front sinking into the thighs at crouching and sitting, seen from below; at .92 flecks of the hip came out in a run. On another figure an earlier check, which left out skin more than 6 cm under the cloth, found the joint's own height best and each step up worse. So try it on yours. The count is not all: look at `check/sheet.sh <character> legs` too, above all at sitting, where a `gravity` of .5 pulled the front far into the lifted thighs and .3 did so only a little. On the slim figure a start of .82 with the part above it moving `with: skin` gave the lowest count of all in that earlier check, but a step in the seat when sitting. Two things did not help that skirt, tried with the values of the example: cloth 5 mm thick instead of 2.8 against its inner side showing through in a run, and a second collider down the shin against the calf coming through in a jump. Fewer than 20 chains let the legs through. A tight skirt needs no chains: `with: skin`. A skirt to the ankle was tried only on the made-up figure of `check/made_up.py`, on 24 chains of 14 joints: walking told a good start (.82: 0 pixels) from a bad one (.78: 1345), but in running, twisting and sitting the legs went through at every start from .78 to .94. A real one has to find its own way.
 
 `colliders` gives names to what pushes: a list of `{"bone", "at", "radius"}`, with `"to"` for a capsule, or one that is fitted: `{"fit": "chest", "over": "^Upper", "count": 48}`, `{"fit": "upperArms", "over": "^Upper"}`, `{"fit": "legs"}` (with `"over"` for trousers). `over` is a pattern for the names of the pieces that lie between, as in `moves`. One that fits no piece raises no error, and the clothes are left out.
 
@@ -342,7 +395,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 `checks.json` names what to measure; `name` is only a label:
 
     {"sunk": [{"name": "front locks, left", "chains": ["HairSide_L0_"], "from": 30}],
-     "through": [{"name": "body through the skirt", "cloth": "^skirt", "skin": "^(skin|underlayer)$",
+     "through": [{"name": "body through the skirt", "cloth": "^skirt", "skin": "^(skin|underlayer)",
        "bones": ["hips", "leftUpperLeg", "rightUpperLeg"], "about": "hips", "lower": 0.3}],
      "swing": [{"name": "skirt", "chains": "^skirt", "about": "hips"}],
      "stretch": [{"name": "skirt", "cloth": "^skirt"}]}
