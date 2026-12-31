@@ -3,7 +3,7 @@ import json, math, os, re
 from mathutils import Vector
 import fit
 from moves import fail
-from weights import clamp, smooth
+from weights import clamp, mix, smooth
 
 place = lambda p: Vector((p[0], -p[2], p[1]))   # parts.json has y up and z forward, Blender z up and y back
 
@@ -13,7 +13,7 @@ def along(at, d, ease=clamp):
     i = next((i for i in range(len(at) - 1) if d < at[i + 1]), len(at) - 2); t = ease(min((d - at[i]) / (at[i + 1] - at[i]), 1)); return {(i - 1 if i else None): 1 - t, i: t}
 
 class Chains:
-    """Adds joints to bones. weights: piece -> the shares of the joints at a place, None for what the piece hangs from. front: curtain on the thighs -> how much of a place lies before them."""
+    """Adds joints to bones. weights: piece -> the shares of the joints at a place, None for what the piece hangs from. front: curtain with "thighs" -> how far a place goes with the chains on them."""
     def __init__(self, S, here, meshes, bones): self.S, self.here, self.meshes, self.bones = S, here, meshes, bones; self.made, self.weights, self.front, self.pushers = [], {}, {}, {}
     def add(self, name, points, root, K):
         names = [f"{name}_{i}" for i in range(len(points))]
@@ -57,7 +57,7 @@ class Chains:
     def curtain(self, K, pieces, ease):
         name, n, gap = K["name"], K["chains"], math.radians(K.get("gap", 0)); P = [v.co for o in pieces for v in o.data.vertices]; Z, way = self.heights(K, P); near_ = K.get("axis"); root = self.bones[K["from"]][1]; cx, cy = (near_[0], -near_[1]) if near_ else (root.x, root.y)
         turn = lambda p: math.atan2(p.x - cx, cy - p.y) % (2 * math.pi)   # 0 straight ahead, a quarter to its left
-        step = (2 * math.pi - gap) / (n - 1) if gap else 2 * math.pi / n; first = gap / 2 if gap else step / 2; clear = [c for k in K["pushed_by"] if not self.fits_later(k) for c in self.pusher(k)]
+        step = (2 * math.pi - gap) / (n - 1) if gap else 2 * math.pi / n; first = gap / 2 if gap else step / 2; sides = []; clear = [c for k in K["pushed_by"] if not self.fits_later(k) for c in self.pusher(k)]
         for i in range(n):
             a = first + step * i; out = Vector((math.sin(a), -math.cos(a), 0)); line, r = [], None
             for z in Z:
@@ -66,7 +66,7 @@ class Chains:
                 p = Vector((cx, cy, z)) + out * r
                 while clear and fit.room(p, clear) < .006: p = p + out * .002   # clear of what it is tested against
                 line.append(p)
-            side = math.degrees(min(a, 2 * math.pi - a)) <= K.get("thighs", -1); self.add(f"{name}{i}", line, K["from"] if not side else "leftUpperLeg" if a < math.pi else "rightUpperLeg", K)   # what the thighs push they carry too
+            side = math.degrees(min(a, 2 * math.pi - a)) <= K.get("thighs", -1) + 1e-6; sides.append(side); self.add(f"{name}{i}", line, K["from"] if not side else "leftUpperLeg" if a < math.pi else "rightUpperLeg", K)   # what the thighs push they carry too
         at = [z * way for z in Z]
         def weight(p):
             f = (turn(p) - first) / step; f = max(0, min(f, n - 1)) if gap else f % n
@@ -76,7 +76,11 @@ class Chains:
             return w
         for o in pieces:
             self.weights[o.name] = weight
-            if "thighs" in K: self.front[o.name] = lambda p: smooth((K["thighs"] + 15 - math.degrees(min(turn(p), 2 * math.pi - turn(p)))) / 30)   # how much of a place lies before the thighs; the width of the passage, 30 degrees, was chosen, not tuned
+            if "thighs" in K: self.front[o.name] = (lambda p: smooth((K["thighs"] + 15 - math.degrees(min(turn(p), 2 * math.pi - turn(p)))) / 30)) if len(set(sides)) > 1 else lambda p: float(sides[0])   # the width of the passage, 30 degrees, was chosen, not tuned
+
+    def above(self, name, P, rows, trunk):
+        """How a piece that goes with the skin moves above its chains: rows, the skin's shares, where the thighs carry the chains, and the trunk's behind them, where the skin would make a step at the seat."""
+        return [mix({None: 1 - f, **{b: w * f for b, w in row.items()}}, trunk(p)) for p, row in zip(P, rows) for f in [self.front[name](p)]] if name in self.front else rows
 
     def fits_later(self, name): return any(c.get("fit") == "legs" for c in self.listed(name))   # as thick as the room that the joints at rest leave
     def listed(self, name): c = self.S["colliders"][name]; return c if isinstance(c, list) else [c]
