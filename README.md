@@ -2,21 +2,23 @@
 
 A character maker for AI agents. An agent reads drawings, writes a character as scripts and numbers, builds it into a VRM 1.0 model, and checks its own work. A person looks at the result in the preview, marks what should change, and pastes that to the agent.
 
-There is no modelling by hand and no online service: Blender runs in the background and everything stays on your computer.
+There is no modelling by hand. The tool itself uses no online service: Blender, the preview and the checks run on your computer. Your agent and your image tool may send drawings and text to those who run them.
 
-> Early days. Few characters have been made with it so far; the clothes and hair tools still lean on one figure of natural proportions with shoulder-length hair, a blouse and a skirt. Tried on macOS only.
+> Early days. Few characters have been made with it, and many of its values come from one figure each. Not made yet: open jackets, hoods, braids, hats, skirts to the ankle, short spiky hair. Characters were built and looked at on macOS only, and with three-vrm as the only player; UniVRM has not been tried.
 
 ## Needs
 
-- [Blender](https://www.blender.org) 5.2, as `blender` on PATH, or named in `BLENDER`
+- An AI coding agent that can run commands and look at pictures, such as Claude Code, started in this folder
+- [Blender](https://www.blender.org) 5.2, as `blender` on PATH, or named in `BLENDER` by a path without spaces
 - Python 3 and bash
 - For the checks: curl, and [agent-browser](https://github.com/vercel-labs/agent-browser) with a browser that has WebGL (`agent-browser install` fetches one)
-- For the checks without a browser (`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `mouth.py`): numpy; the Python inside Blender has it. For skirts and hair that swing in them also [node](https://nodejs.org) 22.15 or later (of 23, 23.5)
+- For the checks without a browser (`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `mouth.py`, `locks.py`, `repo.py`): numpy; the Python inside Blender has it. For `repo.py`, and for skirts and hair that swing in the others, also [node](https://nodejs.org) 22.15 or later (of 23, 23.5)
 - Optional: an image tool for the agent, to draw the sheets; OpenCV, to read lines off them
 
 ## Start
 
 ```sh
+git clone https://github.com/CodeCampusCo/figurewright && cd figurewright
 python3 preview/serve.py     # http://127.0.0.1:8797/preview/
 ```
 
@@ -53,6 +55,10 @@ Start with [AGENTS.md](AGENTS.md). The way of working, for any style, is in [the
 | `preview/` | the page and its player |
 | `motions/` | test motions |
 
+## Problems
+
+Open an [issue](https://github.com/CodeCampusCo/figurewright/issues) with your system, the version of Blender, the command and what it printed. A build prints the author and any contact you gave the character: take out what should not be public.
+
 ## Licence
 
-The code is [MIT](LICENSE). The motions are CC0, by Quaternius: [motions/README.md](motions/README.md). Libraries under `preview/vendor` keep their own: [LICENSES.md](preview/vendor/LICENSES.md).
+The code is [MIT](LICENSE). The motion clips (`.vrma`) are CC0, by Quaternius: [motions/README.md](motions/README.md). Libraries under `preview/vendor` keep their own: [LICENSES.md](preview/vendor/LICENSES.md). The characters you make are not covered by this licence. What others may do with one stands in its own file, from `authors` and `terms` in its `parts.json`; what you leave out gets the strictest term. Use only drawings you have the rights to.
