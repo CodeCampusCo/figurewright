@@ -43,9 +43,16 @@ def data():
             if f"motions/{part['file']}.vrma" not in FILES: yield f"{m['id']}: no file {part['file']}.vrma"
 
 
-def mouth():
+def alone(script):
+    """A check that runs by itself."""
     yield SEEN
-    if (r := run(sys.executable, "check/mouth.py")).returncode: yield (r.stdout + r.stderr).strip()[-300:]
+    if (r := run(sys.executable, script)).returncode: yield (r.stdout + r.stderr).strip()[-300:]
+
+
+def mouth(): return alone("check/mouth.py")
+
+
+def locks(): return alone("check/locks.py")
 
 
 def motions():
@@ -212,7 +219,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

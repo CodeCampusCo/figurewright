@@ -155,6 +155,7 @@ Files without a folder are the character's own.
 | Neck | a closed piece named `Neck`, not fused with the body ("A head from its drawn lines") | `body.py` |
 | Shirt | tubes as the cut, then dropped | `tool/wear.py` |
 | Skirt | cone as the cut, then dropped | `tool/wear.py` |
+| Slim locks | `lock()`: four points of a curve, a width and a height, laid on the head ("A slim lock from the drawing", below) | `tool/locks.py`, `hair.py` |
 | Free locks, the older way | `lock()`: closed lens-shaped lock along points (x, depth, v). Pushing it out of the clothes and writing the guide its chain follows (`guides`, below) is up to the character's script | `tool/kit.py`, `hair.py` |
 | Hair mass | a function from the read outlines, made a closed mesh ("Hair", below) | `tool/field.py`, `hair.py` |
 | Hair mass, the older way | `tress()`: closed core with grooves cut in; also the base under a fringe, which gaps if made of locks alone | `tool/kit.py`, `hair.py` |
@@ -247,6 +248,38 @@ From one head of hair: to the shoulder, fringe swept to one side, ears free, on 
 - **The side that no drawing shows** came out like the rim of a cap, twice. Mirror the drawn temple there first.
 - **Light and lines**: the band of light is flat pieces .6 mm over the highest hair, wide and single strokes in turn; few equal patches look stamped. Lines are ribbons 1.4 mm wide along the seams.
 - **Look** from six sides beside the drawing at every draft, without a build. After any change to the fringe go through every expression again.
+
+### A slim lock from the drawing
+
+Tried on one head, for five locks of a fringe; the numbers are from there. A script fitted their points to edges already traced. Nobody has yet read them off a drawing by hand, as below.
+
+For slim locks with a tip of their own, there up to about 25 mm wide. A wide sweep, or locks that share an edge over the skin, stay between two traced edges ("Locks", above): a loose lock beside an ear, made this way, opened a slit of skin behind it.
+
+`lock(points, sight, inside, width, height, lift, skin=...)` in `tool/locks.py` takes metres:
+
+- `points`: four times `(u, v, deep)`. `u` and `v` are pixels of one view, or whatever `sight` understands; `deep` is how far under the hair's outer surface.
+- `sight(u, v)`: from where to where one looks at that pixel, two rows of points. This is where a view's scale goes in.
+- `inside(x, y, z)`: how far under that surface a place lies, the function that the mass is made from.
+
+For example, with x to the character's left, y up and z forward: in the front view a pixel is .0015 m, the middle of the head is column 128, and row 200 lies 1.5 m high. The character's left is on the picture's right, and rows count downwards:
+
+    def front(u, v):
+        x, y = (u - 128) * .0015, 1.5 - (v - 200) * .0015
+        return np.column_stack([x, y, 0 * u + .2]), np.column_stack([x, y, 0 * u - .05])      # from .2 m in front of the head to .05 behind its middle
+
+A tip at pixel (170, 260) is at x .063, y 1.41. Find the same tip in the side view, at the same height; say it is .07 in front of the head's middle there. Its third number is then `inside(.063, 1.41, .07)`, and the point is `(170, 260, inside(.063, 1.41, .07))`.
+
+A line `points never get as deep as asked` means that a look passes beside the head or is too shallow there: the lock runs along the outline instead. Move the point inwards, or ask for less depth. Close to the outline a quarter of a pixel can move a place by 7 mm.
+
+1. Enlarge the front view 6 to 8 times. Take one lock for each drawn tip.
+2. Point 4 is the tip. Point 1 is the root: on the parting, or 5 mm above where the drawn line fades, inside the mass.
+3. Points 2 and 3 are handles and lie off the lock's middle line: 2 from the root the way the lock sets out, 3 from the tip back the way it comes in, each about a third of its length. Draw the curve over the drawing and move them until it runs within 1 px of the middle between the lock's two drawn edges.
+4. `deep` is 0 at the root. For a tip seen in two views `inside` gives it, as in the example. It is the shortest way to the surface, not the way along the look. Tips hidden there go in even steps between their neighbours: 0 at the temple to 23 mm at the parting. Begin the handles at 0 and a third of the tip's; they may be below 0.
+5. `width`: as drawn, then wider until neighbours overlap down to where they part, for what does not overlap is a slit. 9 to 31 mm.
+6. `height`: 2 mm for the thinnest, 4.5 for the widest.
+7. `lift`: every other lock .8 to 1 mm, or two that overlap cut through each other in a ragged line.
+8. Look from 0, 45, 90 and -45 degrees before building. A slit: wider. A knob at the root: deeper in the mass. A dark wedge under the fringe from the side: both handles 3 mm deeper. `skin` keeps the lock about 4 mm off the skin by itself, except at its root; where the skin slants by 40 degrees across the lock, about 2.
+9. Lay the band of light over a copy of the locks with many more points (`rows` 80, `across` 21), or it sinks in between the points of the thin ones.
 
 ### Hair that hangs
 
@@ -378,6 +411,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Does that picture stand as the preview does? | `check/pose.sh <character>`: `OK` or `OFF` for each motion. It compares the bones, and everything on springs held at the moment and caught in the swing, not the points of the skin. `python3 check/made_up.py out.vrm` writes a figure with springs of many kinds to try it on. Needs numpy and node as well; `PYTHON` names a python that has it |
 | Do its lines lie on the drawn ones? | `python3 check/overlay.py <character> out.png [expression]`: red the outline, blue the edges inside it. For each view it needs `"over"` in `sheet.json`: `{"yaw": 45, "at": [x, y], "height": metres, "metre": metres in a pixel}`; `at` is the pixel where the file's own middle (x 0, depth 0) shows at that height. It reads only PNG with 8 bits a channel, no palette, not interlaced: save a JPEG sheet as such first |
 | Has the skin holes, or faces wound the wrong way? | `python3 check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
+| Do locks end in one point, and does a slim one lie on the head? | `python3 check/locks.py`: `OK` lines, or `FAULT` and exit 1. Needs no character: for changes to `tool/locks.py` and to `lock()` or `tress()` in `tool/kit.py` |
 | Does the mouth tool cut and sew cleanly? | `python3 check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
 | Does the inner side of a lowered arm keep its shape? | `blender -b --factory-startup --python-exit-code 1 --python check/armpit.py`: `OK` lines, or `WRONG` and exit 1. A made-up shoulder, no character: it tests the tool, look at yours yourself |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |
@@ -391,7 +425,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |
 | Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb`. The head must be named `Head` and the hair's core `HairCap`; it looks from the middle of the head at 1.46 m up, fixed for a figure of 1.58 m, so another needs that number changed |
 
-`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py` and `mouth.py` need numpy: any `python3` that has it, or the one Blender brings. This prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
+`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `locks.py` and `mouth.py` need numpy: any `python3` that has it, or the one Blender brings. This prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
 
 `checks.json` names what to measure; `name` is only a label:
 
