@@ -157,12 +157,23 @@ def stand(vrm, turns, hips=None):
     return vrm.worlds(follow(vrm, changed))
 
 
+def quaternion(r):
+    """A turn as x, y, z, w, the largest of them positive."""
+    x, y, z = np.diag(r)
+    four = np.array([[1 + x - y - z, r[0, 1] + r[1, 0], r[0, 2] + r[2, 0], r[2, 1] - r[1, 2]], [r[0, 1] + r[1, 0], 1 - x + y - z, r[1, 2] + r[2, 1], r[0, 2] - r[2, 0]],
+                     [r[0, 2] + r[2, 0], r[1, 2] + r[2, 1], 1 - x - y + z, r[1, 0] - r[0, 1]], [r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1], 1 + x + y + z]])
+    q = four[np.diag(four).argmax()]
+    return q / np.linalg.norm(q)
+
+
 def rolled(r, axis):
     """What a turn does round an axis, as an angle: the rest of it only tips the axis over."""
-    tip, w = r @ axis, np.sqrt(max(0, 1 + np.trace(r))) / 2
-    if tip @ axis < -1 + 1e-9: raise Unread("a bone turned right round against its own axis")
-    x = np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]]) @ axis / 4 / w if w > 1e-6 else 1
-    return 2 * np.arctan2(x, w)
+    q = quaternion(r)
+    if r @ axis @ axis + 1 < 1e-8:      # tipped right over: three-vrm takes it back round this line, and the angle hangs on which
+        x, y, z = -axis
+        a, b = np.array([-y, x, 0] if abs(x) > abs(z) else [0, -z, y]), q[:3]
+        q = np.array([*(a * q[3] + np.cross(a, b)), -a @ b])
+    return 2 * np.arctan2(q[:3] @ axis, q[3])
 
 
 def follow(vrm, changed):
@@ -176,7 +187,7 @@ def follow(vrm, changed):
         own, source = vrm.own(i), vrm.own(c["source"])
         axis, mine = np.eye(3)["XYZ".index(c["rollAxis"])], turn(own)
         angle = rolled(mine.T @ turn(out.get(c["source"], source)) @ turn(source).T @ mine, axis)
-        angle = (angle + np.pi) % (2 * np.pi) - np.pi      # a share is taken on the shorter way
+        if abs(angle) > np.pi: angle -= np.sign(angle) * 2 * np.pi      # a share is taken on the shorter way
         half = angle * c.get("weight", 1) / 2
         own[:3, :3] = own[:3, :3] @ matrix(np.array([*(axis * np.sin(half)), np.cos(half)]))
         out[i] = own

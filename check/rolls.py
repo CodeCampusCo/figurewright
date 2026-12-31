@@ -5,17 +5,19 @@
 What is expected is worked out from the arm's own measures, not from the tool. OK or FAULT for each question; with a fault it ends with 1."""
 import json, os, subprocess, sys, tempfile
 import bpy
+import mathutils
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../tool")]
-import look, pose
+import look, pose, weights
 
 SHOULDER, ELBOW, WRIST, HIGH, THICK = .16, .4, .62, 1.3, .04
 RING, CHARM = .34, .55      # places along the arm: a stiff ring on the upper one, and what hangs from the lower one
 ROLL = 90      # degrees that hand and forearm are rolled by
 FULL = .93      # chosen: what is left of the arm's thickness at its thinnest. Where all of the roll sits at one place, .71 is left
 BESIDE = 25      # degrees, chosen: how far the ring may turn against the skin under it
+CROWDED = [.35, .11, .05]
 STILL = 2e-5      # metres that rounding makes in a file
 
 
@@ -32,13 +34,14 @@ def tube(name, a, b, r, rows=60, across=24, slope=0):
     return o
 
 
-def figure(home, slope=0):
-    """The file that the tool makes, and what it said."""
+def figure(home, slope=0, crowded=False):
+    """The file that the tool makes, and what it said. crowded: the trunk's bones reach so far into the arm that more than four move a point."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     arms = [tube("Body", s * SHOULDER, s * .7, THICK, slope=slope) for s in (1, -1)]
     with bpy.context.temp_override(active_object=arms[0], selected_editable_objects=arms, selected_objects=arms): bpy.ops.object.join()
     arms[0].name = "Body"
     tube("Ring", -RING + .01, -RING - .01, THICK + .005, rows=3)
+    tube("Buckle", -.349, -.363, THICK + .012, rows=2)      # on the ring's edge: by itself it would go to the next joint
     tube("Sleeve", SHOULDER + .02, WRIST - .01, THICK + .006)
     charm = tube("Charm", CHARM - .005, CHARM + .005, .004, rows=2)
     for v in charm.data.vertices: v.co.z = HIGH - THICK - .024 + 6 * (v.co.z - HIGH)      # drawn out downwards, from the arm on
@@ -46,11 +49,11 @@ def figure(home, slope=0):
     for v in head.data.vertices: v.co.z += .2
     bpy.ops.export_scene.gltf(filepath=os.path.join(home, "all.glb"), export_format="GLB")
     down = lambda x: HIGH - slope * (x - SHOULDER)
-    bones = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, 1.15, 0]], "neck": ["chest", [0, 1.35, 0]], "head": ["neck", [0, 1.42, 0]],
+    bones = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, HIGH if crowded else 1.15, 0]], "neck": ["chest", [0, 1.35, 0]], "head": ["neck", [0, 1.42, 0]],
              "leftUpperLeg": ["hips", [.08, .86, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]],
              "leftUpperArm": ["chest", [SHOULDER, HIGH, 0]], "leftLowerArm": ["leftUpperArm", [ELBOW, down(ELBOW), 0]], "leftHand": ["leftLowerArm", [WRIST, down(WRIST), 0]]}
-    moves = [{"parts": "^Ring$", "with": "rightUpperArm"}, {"parts": "^Sleeve$", "with": "skin"}, {"parts": "^Charm$", "hang": {"name": "Charm", "from": "leftLowerArm", "joints": 3, "pushed_by": [], "pull": 1, "gravity": 1, "drag": .5}}]
-    json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": bones, "moves": moves}, open(os.path.join(home, "parts.json"), "w"))
+    moves = [{"parts": "^(Ring|Buckle)$", "with": "rightUpperArm"}, {"parts": "^Sleeve$", "with": "skin"}, {"parts": "^Charm$", "hang": {"name": "Charm", "from": "leftLowerArm", "joints": 3, "pushed_by": [], "pull": 1, "gravity": 1, "drag": .5}}]
+    json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": bones, "moves": moves, **({"armpit": CROWDED} if crowded else {})}, open(os.path.join(home, "parts.json"), "w"))
     file = os.path.join(home, "made-up.vrm")
     r = subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(HERE, "../tool/assemble.py"), "--", os.path.join(home, "parts.json"), file], capture_output=True, text=True)
     if r.returncode: sys.exit("FAULT the figure does not go together: " + (r.stdout + r.stderr)[-1500:])
@@ -118,12 +121,35 @@ def goes_along(vrm):
     skin = now.ring(-RING, THICK)[1]
     if abs(whole - 1) * THICK > STILL: yield f"the ring is bent, {whole:.3f} as thick"
     if abs(turned - skin) > BESIDE: yield f"the ring turns {turned:.0f} degrees, the skin under it {skin:.0f}"
+    if abs(now.ring(-.356, THICK + .012)[1] - turned) > .01: yield f"the ring's buckle turns {now.ring(-.356, THICK + .012)[1]:.0f} degrees, the ring {turned:.0f}"
     names = [n.get("name") for n in vrm.g["nodes"]]
     stood, rest = pose.stand(vrm, {"leftHand": about_x(ROLL)}), pose.stand(vrm, {})
     i = names.index("Charm_0")
     a, b = (m[i][:3, 3] - (0, HIGH, 0) for m in (rest, stood))
     turned, skin = np.degrees(np.arctan2(a[1] * b[2] - a[2] * b[1], a[1] * b[1] + a[2] * b[2])), Moved(vrm, {"leftHand": about_x(ROLL)}).ring(CHARM, THICK)[1]
     if abs(turned - skin) > BESIDE: yield f"what hangs goes round by {turned:.0f} degrees, the skin where it hangs by {skin:.0f}"
+
+
+def four_bones():
+    """Where trunk, upper arm and forearm all move a point, the file has no room for all joints: then those that roll give way, and each bone keeps its share."""
+    with tempfile.TemporaryDirectory() as home:
+        file, _ = figure(home, crowded=True)
+        vrm = look.Vrm(file)
+        places = {k: (above, mathutils.Vector((x, -z, y))) for k, (above, (x, y, z)) in json.load(open(os.path.join(home, "parts.json")))["bones"].items()}
+        places.update({"right" + k[4:]: (above.replace("left", "right"), mathutils.Vector((-v.x, v.y, v.z))) for k, (above, v) in list(places.items()) if k.startswith("left")})
+        shares = weights.field({"armpit": CROWDED}, places, places["head"][1].z / 1.335)[0]("Body")      # the bones' own, which this does not test
+        joints = {f"{s}{b}Twist{i}": s + b for s in ("left", "right") for b in ("UpperArm", "LowerArm") for i in (1, 2)}
+        far = crowd = 0
+        for i, p in vrm.parts:
+            at, names = vrm.table(p["attributes"]["POSITION"]), [vrm.g["nodes"][j]["name"] for j in vrm.g["skins"][vrm.g["nodes"][i]["skin"]]["joints"]]
+            for (x, y, z), J, W in zip(at.tolist(), vrm.table(p["attributes"]["JOINTS_0"]).astype(int), vrm.table(p["attributes"]["WEIGHTS_0"])):
+                if abs(np.hypot(y - HIGH, z) - THICK) > 1e-4: continue
+                now, there = {}, shares(mathutils.Vector((x, -z, y)))
+                for j, w in zip(J, W): now[joints.get(names[j], names[j])] = now.get(joints.get(names[j], names[j]), 0) + w
+                crowd += sum(w > .01 for w in there.values()) == 4
+                far = max(far, max(abs(now.get(b, 0) - there.get(b, 0)) for b in {*now, *there}))
+        if not crowd: yield "no point has four bones: this check sees nothing"
+        if far > .002: yield f"a bone has {far:.3f} more or less of a point than without the joints"
 
 
 def ordinary(file):
@@ -148,7 +174,7 @@ bad = 0
 with tempfile.TemporaryDirectory() as home:
     file, _ = figure(home)
     for question, faults in (("the arm turns gradually and stays full", gradually(look.Vrm(file))), ("a sleeve, a stiff ring and what hangs go along", goes_along(look.Vrm(file))), ("without the constraints all stands as if there were no such joints", as_without(look.Vrm(file))),
-                             ("they are no bones of a person", ordinary(file)), ("sloping arms get none", sloping())):
+                             ("each bone keeps its share where four move a point", four_bones()), ("they are no bones of a person", ordinary(file)), ("sloping arms get none", sloping())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))
