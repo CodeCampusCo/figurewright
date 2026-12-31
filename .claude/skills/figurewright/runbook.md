@@ -351,6 +351,16 @@ Leave it out for a slim figure. Take `"soft"` for a stout one: along the groin t
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
 
+### Arms that roll
+
+Turn the palm over and the whole forearm goes round with it, little at the elbow and nearly all of it at the wrist. With the hand's joint alone the skin is wrung in one place, and an arm loses its thickness there. So `tool/assemble.py` gives each upper arm and each forearm two more joints, which take .4 and .8 of the roll of the next bone, and shares the bone's own weights out to them along its length (`rolls` in `tool/weights.py`). There is nothing to set.
+
+- They are called `leftLowerArmTwist1` and so on, and are kept out of the file's list of a person's bones: no motion turns them. The player does, by `VRMC_node_constraint`, a part of VRM 1.0. Where a program does not know it, every point stands where it would without them. The preview and three-vrm do; UniVRM has not been tried.
+- Clothes with `"with": "skin"` or `"like"` turn as the skin does. A stiff piece on an arm still names the arm, and what hangs from one too: the tool puts it on the nearest of the joints, by the middle of the piece or the first joint of the chain. A ring round the right upper arm: `{"parts": "^ArmRing_R", "with": "rightUpperArm"}`. Where the skin turns between two joints, the ring turns up to 18 degrees more or less than the skin under it when the forearm rolls by 90, so give what is not round some air.
+- An arm that does not lie along x in the rest pose, by 5 degrees (chosen), gets none, and the build says so in a line that begins with `WEIGHTS`.
+- Known: a hand that turns past half a circle against the forearm makes the forearm's skin jump, since a share of the roll is taken the shorter way round; the test motions reach 118 degrees. With the elbow bent by 150 degrees, a forearm that sways 10 degrees sideways is read as rolling by 36, and the skin of the upper arm slides to and fro; it moves outwards by less than 2 mm from one frame to the next.
+- Thighs and shins have none.
+
 ### What a hand holds: `grip`
 
 Model the thing in place, in the T-pose, and say where the hand has it:
@@ -438,6 +448,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Do locks end in one point and lie on the head, off the skin? | `python3 check/locks.py`: `OK` lines, or `FAULT` and exit 1. Needs no character: for changes to `tool/locks.py` and to `lock()` or `tress()` in `tool/kit.py` |
 | Does the mouth tool cut and sew cleanly? | `python3 check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
 | Does the inner side of a lowered arm keep its shape? | `blender -b --factory-startup --python-exit-code 1 --python check/armpit.py`: `OK` lines, or `WRONG` and exit 1. A made-up shoulder, no character: it tests the tool, look at yours yourself |
+| Does an arm turn gradually when hand or forearm rolls, with its sleeve, a ring on it and what hangs from it? | `blender -b --factory-startup --python-exit-code 1 --python check/rolls.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure put together by `tool/assemble.py`, no character. For changes to `tool/weights.py`, `tool/assemble.py`, `tool/chains.py` or `tool/vrm.py` |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |
 | Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` (below); without a list of motions, all but `arms-crossed` |
 | Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |

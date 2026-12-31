@@ -67,6 +67,35 @@ def field(S, bones, U):
         return whole_weight if name == "Body" else neck_weight if name == "Neck" else body_weight if name.startswith("Hand_") else lambda p: {"head": 1.0}
     return own, trunk_weight, skin
 
+ROLLS = {"UpperArm": ("LowerArm", .2), "LowerArm": ("Hand", .12)}   # bone -> the next one, whose roll it takes up along its length, and from what share of that length on
+SHARES = (.4, .8)   # of that roll, one joint each: two keep the limb fuller half-way than one
+def rolls(bones):
+    """The joints that turn with a part of the next bone's roll, so that the skin of an arm is not wrung at one place: name -> (the bone it hangs from, its place, the bone it follows, its share)."""
+    out = {}
+    for side in ("left", "right"):
+        for bone, (end, _) in ROLLS.items():
+            if side + bone not in bones or side + end not in bones: continue
+            a, b = bones[side + bone][1], bones[side + end][1]
+            if abs((b - a).normalized().x) < .996: print("WEIGHTS", side + bone, "does not lie along x, about which the joints for its roll would turn: it gets none"); continue   # 5 degrees, chosen
+            out.update({f"{side}{bone}Twist{i + 1}": (side + bone, a.lerp(b, (i + 1) / 3), side + end, share) for i, share in enumerate(SHARES)})
+    return out
+def along(bone, p, bones):
+    """What share of the roll the skin takes at a place beside the bone."""
+    side, kind = ("left", bone[4:]) if bone.startswith("left") else ("right", bone[5:]); end, first = ROLLS[kind]; a, b = bones[bone][1], bones[side + end][1]
+    return clamp(((p - a).dot(b - a) / (b - a).length_squared - first) / (1 - first)) * SHARES[-1]
+def rolled(bone, p, bones):
+    """The one joint that a stiff thing beside the bone goes with: the bone itself or the nearest that rolls."""
+    if f"{bone}Twist1" not in bones: return bone
+    t = along(bone, p, bones); near = min((0, *SHARES), key=lambda s: abs(s - t)); return f"{bone}Twist{SHARES.index(near) + 1}" if near else bone
+def spread(row, p, bones):
+    """The weights at a place with the arm's own passed on to the joints that roll. Only those of the bone they hang from: where a program does not turn them, everything stands as without them."""
+    out = dict(row)
+    for bone in [b for b in row if f"{b}Twist1" in bones]:
+        w, t, steps = out.pop(bone), along(bone, p, bones), (0, *SHARES)
+        for i, (a, b) in enumerate(zip(steps, steps[1:])):
+            if a <= t <= b: f = (t - a) / (b - a); names = [bone if s == 0 else f"{bone}Twist{SHARES.index(s) + 1}" for s in (a, b)]; out.update({n: x for n, x in zip(names, (w * (1 - f), w * f)) if x > 0}); break
+    return out
+
 def mix(swinging, base):
     """What hangs: its share None goes to what it hangs from, spread as base says."""
     w = {b: x for b, x in swinging.items() if b is not None}

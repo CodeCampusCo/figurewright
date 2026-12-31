@@ -93,19 +93,44 @@ def swings():
     """The preview's own player, run in node on a made-up figure, puts the bones where check/pose.py has them, and lets the hair swing."""
     with tempfile.TemporaryDirectory() as home:
         file = os.path.join(home, "made-up.vrm")
-        made_up.figure().save(file)
+        figure = made_up.figure()
+        rolls = [figure.roll(f"{side}{bone}Twist", side + bone, (way * x, 1.3, 0), side + end, share) for side, way in (("left", 1), ("right", -1)) for bone, end, x, share in (("UpperArm", "LowerArm", .3, .4), ("LowerArm", "Hand", .5, .8))]
+        figure.save(file)
         vrm, asked = pose.Glb(file), [(id, t) for id in pose.motions() for t in pose.moments(id)]
         hung = swung(file, [{"motion": id, "t": t} for id, t in asked])
         bones, tip = [b["node"] for b in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].values()], next(i for i, n in enumerate(vrm.g["nodes"]) if n["name"] == "hair2_8")
-        most = 0
+        most = rolled = 0
         for (id, t), now in zip(asked, hung):
             yield SEEN
-            far = np.linalg.norm(now[:, :3, 3] - pose.stand(vrm, *pose.moment(id, t))[:, :3, 3], axis=1)
+            here = pose.stand(vrm, *pose.moment(id, t))
+            far = np.linalg.norm(now[:, :3, 3] - here[:, :3, 3], axis=1)
+            for i in rolls:
+                rolled = max(rolled, angle(now[i][:3, :3].T @ now[vrm.above[i]][:3, :3]))
+                if (off := angle(now[i][:3, :3].T @ here[i][:3, :3])) > .2: yield f"{id} at {t:.2f} s: {vrm.g['nodes'][i]['name']} is turned {off:.1f} degrees from where the player has it"
             most = max(most, far[tip])
             if far[bones].max() > pose.OFF: yield f"{id} at {t:.2f} s: a bone is {1000 * far[bones].max():.1f} mm away from where the player has it"
         if most < .05: yield "the hair hangs stiff"
+        if rolled < 45: yield f"no joint takes up more than {rolled:.0f} degrees of roll"
         first = {"motion": asked[0][0], "t": asked[0][1]}
         if np.abs(swung(file, [{"motion": "walk-forward", "t": .9, "caught": True}, first])[1] - hung[0]).max() > 1e-9: yield "what was asked before changes the answer"
+
+
+def refused():
+    """check/file.py takes a made-up file with a joint that rolls, and names what is wrong with it once it is spoilt."""
+    arm = lambda f, **how: f.roll(**{"name": "leftLowerArmTwist", "bone": "leftLowerArm", "at": (.5, 1.3, 0), "source": "leftHand", "share": .4, **how})
+    def constraint(f, change): change(f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"]["constraint"])
+    def fed(f): f.bone["first"] = arm(f); arm(f, name="second", source="first"); del f.bone["first"]
+    def person(f): f.bone["leftLowerArm"] = arm(f)
+    for what, spoil in ((None, arm), ("follows a joint that itself follows", fed), ("a joint that only helps the skin", person), ("points at nodes 9999", lambda f: constraint(f, lambda c: c["roll"].update(source=9999))),
+                        ("one of roll, aim or rotation", lambda f: constraint(f, lambda c: c.update(aim={"source": 1, "aimAxis": "PositiveX"}))), ("has the axis", lambda f: constraint(f, lambda c: c["roll"].update(rollAxis="W"))), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=1.4)))):
+        yield SEEN
+        with tempfile.TemporaryDirectory() as home:
+            figure, file = made_up.figure(), os.path.join(home, "made-up.vrm")
+            spoil(figure)
+            figure.save(file)
+            r = run(sys.executable, "-I", "check/file.py", file)
+            if what is None and r.returncode: yield "refuses a sound file: " + (r.stdout + r.stderr).strip()[:300]
+            if what and what not in r.stdout + r.stderr: yield f"does not say '{what}': " + (r.stdout + r.stderr).strip()[:300]
 
 
 def comes_through():
@@ -219,7 +244,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("a joint that rolls wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

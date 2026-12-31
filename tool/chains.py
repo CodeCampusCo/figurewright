@@ -3,7 +3,7 @@ import json, math, os, re
 from mathutils import Vector
 import fit
 from moves import fail
-from weights import clamp, mix, smooth
+from weights import clamp, mix, rolled, smooth
 
 place = lambda p: Vector((p[0], -p[2], p[1]))   # parts.json has y up and z forward, Blender z up and y back
 
@@ -19,7 +19,7 @@ class Chains:
         names = [f"{name}_{i}" for i in range(len(points))]
         if names[0] in self.bones: fail([f"two chains are named {name}"])
         self.made.append((name, names, K))
-        for i, p in enumerate(points): self.bones[names[i]] = (names[i - 1] if i else root, p)
+        for i, p in enumerate(points): self.bones[names[i]] = (names[i - 1] if i else rolled(root, p, self.bones), p)
     def hang(self, K, pieces, ease=clamp):
         """One entry: its pieces share one chain, or a curtain of chains, or each goes along a curve of its own."""
         (self.curves if "along" in K else self.curtain if "chains" in K else self.single)(K, pieces, ease)
