@@ -2,7 +2,7 @@
 
 Characters live in `characters/`, which is the user's and not in git. If one is there already, its scripts are an example to start from. Paths below start at the repo root. The checks with `.sh` in their name need `python3 preview/serve.py` running (look first whether it already is) and `agent-browser`. For another port set `FIGUREWRIGHT_PORT` for the server, `tool/ask.py` and the checks alike.
 
-Values here were settled on one character, the first: 1.58 m, natural proportions, shoulder-length hair, blouse and knee-length skirt. Take them as a start and measure again.
+Unless a passage names another figure, values here were settled on one character, the first: 1.58 m, natural proportions, shoulder-length hair, blouse and knee-length skirt. Take them as a start and measure again.
 
 ## Agreeing on the character
 
@@ -200,7 +200,7 @@ Files without a folder are the character's own.
 - `W(x, forward, up)`: metres to the kit's own places, `x / scale`, `forward / scale`, `top_v + (height - up) / scale`, stacked along the last axis, with the numbers given to `Model`
 - `HAND`, if the hands are to be sized: the keys are in the script's first lines. Only with it are the finger joints written.
 
-Not made yet, so try small first: open jackets, hoods, braids, long skirts, hats, short spiky hair.
+Not made yet, so try small first: open jackets, hoods, braids, skirts to the ankle, hats, short spiky hair.
 
 ## Still tied to the first character
 
@@ -550,7 +550,7 @@ Hair of characters made by others, for reference: 3 to 7 joints, 4 to 7 cm a bon
 
 ## Checks
 
-Pictures and reports go to `check/out/`. Each script's second line says what it prints.
+Pictures and reports go to `check/out/`. The first lines of each script say what it prints.
 
 | Question | Command |
 |---|---|
@@ -580,7 +580,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |
 | Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb`. The head must be named `Head` and the hair's core `HairCap`; it looks from the middle of the head at 1.46 m up, fixed for a figure of 1.58 m, so another needs that number changed |
 
-`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `locks.py` and `mouth.py` need numpy: any `python3` that has it, or the one Blender brings. This prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
+`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `locks.py`, `mouth.py` and `repo.py` need numpy: any `python3` that has it, or the one Blender brings. This prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
 
 `checks.json` names what to measure; `name` is only a label:
 
