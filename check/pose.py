@@ -5,7 +5,7 @@
 
 The first prints the moments of each motion that check/pose.sh asks the preview for; the second compares every bone with the places it got, and ends with 1 when one is off; with two more files, also everything on springs, held at each moment and caught in the swing. Needs numpy. The points of the skin are not compared.
 Read is what tool/ writes. A file with a part that would come out wrong is refused: see Unread.
-Here springs, constraints and the way that a walk covers are left out. What swings is worked out by check/swing.mjs, which needs node: see swung."""
+Here springs and the way that a walk covers are left out. What swings is worked out by check/swing.mjs, which needs node: see swung."""
 import json, os, shutil, struct, subprocess, sys
 import numpy as np
 
@@ -154,7 +154,44 @@ def stand(vrm, turns, hips=None):
         i = bones["hips"]
         m = changed.setdefault(i, vrm.own(i))
         m[:3, 3] = (np.linalg.inv(rest[vrm.above[i]] if i in vrm.above else np.eye(4)) @ [*(hips * rest[i][1, 3]), 1])[:3]
-    return vrm.worlds(changed)
+    return vrm.worlds(follow(vrm, changed))
+
+
+def quaternion(r):
+    """A turn as x, y, z, w, the largest of them positive."""
+    x, y, z = np.diag(r)
+    four = np.array([[1 + x - y - z, r[0, 1] + r[1, 0], r[0, 2] + r[2, 0], r[2, 1] - r[1, 2]], [r[0, 1] + r[1, 0], 1 - x + y - z, r[1, 2] + r[2, 1], r[0, 2] - r[2, 0]],
+                     [r[0, 2] + r[2, 0], r[1, 2] + r[2, 1], 1 - x - y + z, r[1, 0] - r[0, 1]], [r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1], 1 + x + y + z]])
+    q = four[np.diag(four).argmax()]
+    return q / np.linalg.norm(q)
+
+
+def rolled(r, axis):
+    """What a turn does round an axis, as an angle: the rest of it only tips the axis over."""
+    q = quaternion(r)
+    if r @ axis @ axis + 1 < 1e-8:      # tipped right over: three-vrm takes it back round this line, and the angle hangs on which
+        x, y, z = -axis
+        a, b = np.array([-y, x, 0] if abs(x) > abs(z) else [0, -z, y]), q[:3]
+        q = np.array([*(a * q[3] + np.cross(a, b)), -a @ b])
+    return 2 * np.arctan2(q[:3] @ axis, q[3])
+
+
+def follow(vrm, changed):
+    """changed, and with it every node that takes a share of another's roll (VRMC_node_constraint)."""
+    out = dict(changed)
+    for i, node in enumerate(vrm.g["nodes"]):
+        c = node.get("extensions", {}).get("VRMC_node_constraint", {}).get("constraint")
+        if c is None: continue
+        if list(c) != ["roll"] or "VRMC_node_constraint" in vrm.g["nodes"][c["roll"]["source"]].get("extensions", {}): raise Unread("a constraint that is no roll, or waits for another")
+        c = c["roll"]
+        own, source = vrm.own(i), vrm.own(c["source"])
+        axis, mine = np.eye(3)["XYZ".index(c["rollAxis"])], turn(own)
+        angle = rolled(mine.T @ turn(out.get(c["source"], source)) @ turn(source).T @ mine, axis)
+        if abs(angle) > np.pi: angle -= np.sign(angle) * 2 * np.pi      # a share is taken on the shorter way
+        half = angle * c.get("weight", 1) / 2
+        own[:3, :3] = own[:3, :3] @ matrix(np.array([*(axis * np.sin(half)), np.cos(half)]))
+        out[i] = own
+    return out
 
 
 def swung(file, asked):

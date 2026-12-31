@@ -41,6 +41,12 @@ class Figure:
         self.springs.append({"name": name, "joints": [{"node": n, "gravityDir": [0, -1, 0], **set_} for n in made], **({"colliderGroups": [list(self.groups).index(g) for g in pushed_by]} if pushed_by else {}), **({"center": self.bone[centre]} if centre else {})})
         return made
 
+    def roll(self, name, bone, at, source, share):
+        """A joint that turns with a share of another bone's roll."""
+        i = self.node(name, self.bone[bone], at)
+        self.nodes[i]["extensions"] = {"VRMC_node_constraint": {"specVersion": "1.0", "constraint": {"roll": {"source": self.bone[source], "rollAxis": "X", "weight": share}}}}
+        return i
+
     def tube(self, mesh, rows, across=16):
         """rows: middle, radius, {node: share} from one end to the other."""
         a = np.linspace(0, 2 * np.pi, across, endpoint=False)
@@ -72,7 +78,7 @@ class Figure:
         nodes = self.nodes + [{"name": n, "mesh": i, "skin": 0} for i, n in enumerate(meshes)]
         colour = {"skin": [.9, .7, .6, 1], "skirt": [.1, .2, .5, 1], "hair": [.2, .1, .1, 1], "coat": [.4, .3, .1, 1]}
         g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, *range(len(joints), len(nodes))]}], "nodes": nodes, "meshes": [{"primitives": p} for p in meshes.values()], "skins": [{"joints": joints, "inverseBindMatrices": inverse}],
-             "materials": [{"name": m, "pbrMetallicRoughness": {"baseColorFactor": colour[m]}} for m in materials], "buffers": [{"byteLength": len(self.data)}], "bufferViews": self.views, "accessors": self.accessors, "extensionsUsed": ["VRMC_vrm", "VRMC_springBone"],
+             "materials": [{"name": m, "pbrMetallicRoughness": {"baseColorFactor": colour[m]}} for m in materials], "buffers": [{"byteLength": len(self.data)}], "bufferViews": self.views, "accessors": self.accessors, "extensionsUsed": ["VRMC_vrm", "VRMC_springBone", *(["VRMC_node_constraint"] if any("extensions" in n for n in self.nodes) else [])],
              "extensions": {"VRMC_vrm": {"specVersion": "1.0", "meta": {"name": "Made up", "authors": ["figurewright"], "licenseUrl": "https://vrm.dev/licenses/1.0/"}, "humanoid": {"humanBones": {b: {"node": n} for b, n in self.bone.items()}}, "expressions": {"preset": {}}},
                             "VRMC_springBone": {"specVersion": "1.0", "colliders": self.colliders, "colliderGroups": [{"name": n, "colliders": c} for n, c in self.groups.items()], "springs": self.springs}}}
         head = json.dumps(g).encode()
