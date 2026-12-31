@@ -8,7 +8,7 @@ How to make a character, and how to judge one, is in [SKILL.md](.claude/skills/f
 
 What you need is under "Needs" in the [README](README.md#needs); what each check answers is in the table under "Checks" in the [runbook](.claude/skills/figurewright/runbook.md#checks). A fresh clone has no character, and most checks want one: make one as the README says, or begin with `python3 check/mouth.py`, which needs none.
 
-- `python3 check/repo.py` tells in a few seconds whether the tool itself is in order: scripts, data, motions, poses, links. It needs numpy (the runbook says where to find it), bash and node, but no character and no Blender. GitHub runs it for every pull request. It says nothing about how a character looks.
+- `python3 check/repo.py` tells in a few seconds whether the tool itself is in order: scripts, data, motions, poses, links. It needs numpy (the runbook says where to find it), bash and node 22.15 or later, but no character and no Blender. GitHub runs it for every pull request. It says nothing about how a character looks. `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py` tells whether a made-up thigh stays full when the hip bends: run it after a change to `tool/weights.py`.
 - Test first, then open it. Say in it what you ran, on what, and what you did not run.
 - `characters/` is not in git, so nobody else has yours. Describe the kind of figure you tested on instead of naming it.
 - **A change that should change nothing**: build before and after, and compare the hashes. Both times build all parts from the same sources into an empty `out/`, since what an earlier build left there can be read again, and write the first hash down before you empty it. With the same Blender on the same system, the same sources give the same file, byte for byte.
@@ -35,7 +35,9 @@ Mending without a limit goes round in circles. So we limit the tries, and count 
 
 - The one who judges is best not the one who built it, and better still an agent of another model maker: models from one maker may miss the same things.
 - The reviewer leaves a comment in the pull request. It begins with who reviewed (maker and model) and which commit, then the findings, or that there are none.
-- Commits after that get another look.
+- It says what the reviewer ran and what was only read.
+- Every push to an open pull request is tested like the first one, on the state that is pushed, with its base merged in. The answer to the review says what was run again and what was not.
+- Commits after a review get another look.
 - Check a finding against the code before acting on it; reviewers are wrong at times.
 
 ## Pull requests

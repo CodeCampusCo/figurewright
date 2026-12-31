@@ -46,8 +46,8 @@ def spread(counts):
     return item, np.arange(len(item)) - np.repeat(np.cumsum(counts) - counts, counts)
 
 
-def cover(p, triangles, size, best, owner, first):
-    """Puts the triangles into best (nearness per pixel) and owner (number of the nearest triangle, counted from first). p: right, down, near in pixels."""
+def cover(p, triangles, size, best, owner, first, behind=None):
+    """Puts the triangles into best (nearness per pixel) and owner (number of the nearest triangle, counted from first). p: right, down, near in pixels. behind: a nearness per pixel; only what is further off counts."""
     a, b, c = (p[triangles[:, k]] for k in range(3))
     area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     top = np.maximum(np.ceil(np.minimum(np.minimum(a[:, 1], b[:, 1]), c[:, 1])), 0).astype(int)
@@ -81,14 +81,16 @@ def cover(p, triangles, size, best, owner, first):
         at = y[k] * size + x
         near = (slope[0][t] * x + slope[1][t] * y[k] + slope[2][t]).astype("f")
         front = near >= best[at]
+        if behind is not None: front &= near < behind[at]
         at, near, t = at[front], near[front], t[front]
         np.maximum.at(best, at, near)
         won = near == best[at]
         owner[at[won]] = first + seen[t[won]]
 
 
-def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=2):
+def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=2, outwards=False):
     """parts: (points, triangles, light colour, shade colour), colours 0 to 1. centre: the point in the picture's middle; span: how much of the mesh the picture is wide.
+    outwards: take the faces as they are wound, as for a glTF file, which fixes the side. Otherwise it is guessed for each part whether they are wound inwards, which is safe for simple closed solids only: a thin piece on both sides of the body, or an inner wall, can come out in the wrong tone.
     Returns the picture (size x size x 3, 0 to 255) and the nearness of every pixel at fine times that size, NOTHING where it is empty."""
     w = size * fine
     M = axes(yaw, pitch)
@@ -96,7 +98,7 @@ def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=
     P, T, tone, colour, points, faces = [], [], [], [], 0, 0
     for V, t, light, shade in parts:
         n = normals(V, t)
-        if np.einsum("ij,ij->i", n, V - V.mean(0)).mean() < 0: n = -n      # faces wound the other way
+        if not outwards and np.einsum("ij,ij->i", n, V - V.mean(0)).mean() < 0: n = -n      # faces wound the other way
         p = ((V - np.asarray(centre, float)) @ M.T) * [w / span, w / span, 1] + [w / 2, w / 2, 0]
         cover(p, t, w, best, owner, faces)
         P.append(p); T.append(np.asarray(t) + points); tone.append((n @ M.T) @ LIGHT - .1); colour.append(np.repeat([[light, shade]], len(t), 0))
