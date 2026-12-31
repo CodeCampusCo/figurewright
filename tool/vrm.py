@@ -29,7 +29,8 @@ def toon(g, S, extras):
         x = extras.get(m["name"], {}); pbr = m["pbrMetallicRoughness"]; tex = pbr.get("baseColorTexture"); base = pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]
         light, shade = x.get("light", [1, 1, 1]), x.get("shade", [1, 1, 1]); unlit = re.search(S["unlit"], m["name"])
         ratio = [1, 1, 1] if unlit else [lin(l * s) / max(lin(l), 1e-4) for l, s in zip(light, shade)]
-        wide, *line = first(S["outline"], m["name"])   # line: the drawn line's own colour, if one is given
+        wide, *line = first(S["outline"], "skin" if "deep" in x else m["name"])   # line: the drawn line's own colour, if one is given
+        if wide: wide += x.get("deep", 0)   # skin sunk under the nose's line draws the skin's outline from down there (tool/groove.py)
         toon = {"specVersion": "1.0", "transparentWithZWrite": False, "renderQueueOffsetNumber": 0, "shadeColorFactor": [min(1, b * r) for b, r in zip(base, ratio)],
                 "shadingShiftFactor": -first(S["edge"], m["name"])[0], "shadingToonyFactor": 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
         if tex: tex.pop("texCoord", None); toon["shadeMultiplyTexture"] = {"index": tex["index"]}   # one set of texture coordinates is all there is; Blender writes -1 for it when the mesh has been joined
