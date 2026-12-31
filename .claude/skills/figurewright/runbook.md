@@ -301,10 +301,21 @@ From one pair with straight legs over a tucked shirt and low shoes, on a slim ma
 
 - **Only the seat falls**: pin all above .955 and below .720. Whole straight legs rippled under `drape` and lost their outline.
 - **Room**: `drape` knows only the body. Fit the waist over the shirt and the hem over the shoe by rays from an upright axis: move both sides of the cloth out to what lies beneath plus about 1 mm at the waist and 3 mm at the hem, and the belt round whatever stands out furthest. So `after` is `[["neck", "shoes"], ["upper"], ["lower"], ["hair"]]`.
-- **`moves`**: the trousers `with: skin`; belt, loops and buckle `with: trunk`, in an entry before theirs, or a lifted thigh takes the belt along. `"crotch": 0.12`: at .03 the seat tore open in twist (309 pixels of skin in a close picture at 2.89 s), at .12 3 were left.
-- **Lining**: one sheet from .56 to 1.00, 1.2 mm above the skin, in the trousers' colour and `like ^Body$`, so that white underwear does not come through at the front of the thigh in run. At the outer hip a lining did not help enough: carried up to 1.04 it left 25 of 38 white pixels. That slit was the skin turning over in the passage at the groin, and since the tool makes the passage longer there it was not seen in the four moments looked at.
-- **The shirt's tail takes the trousers' colour** below 1.050, since it can come through where the hip folds. `check/through.py` counts skin only: a white tail through dark trousers reads as 0, so look.
-- **Socks**, though none were drawn: from behind one sees up the trouser leg almost to the knee. The skin of the leg, lifted 1.2 mm, `like ^Body$`; on a foot that is rigid, `with` the foot's bone.
+- **`parts.json`**, before the starter's entry for `^(Upper|Lower|Shoe)`, in this order, since the first that fits counts:
+
+      "crotch": 0.12,
+      "moves": [
+        {"parts": "^LowerSockFoot_L", "with": "leftFoot"},
+        {"parts": "^LowerSockFoot_R", "with": "rightFoot"},
+        {"parts": "^Lower(Sock|Lining)", "like": "^Body$"},
+        {"parts": "^Lower(Belt|Buckle|Loop|Line_Belt)", "with": "trunk"},
+        {"parts": "^LowerTrousers", "with": "skin"},
+        {"parts": "^Lower", "like": "^LowerTrousers"}]
+
+  With the trousers' own entry a lifted thigh would take the belt along. The last entry is for seams, pockets and folds. `crotch`: at .03 the seat tore open in twist (309 pixels of skin in a close picture at 2.89 s), at .12 3 were left.
+- **Lining**, `LowerLining`: the body's own skin from .56 to 1.00 as one sheet, 1.2 mm above the skin, in the trousers' colour, so that white underwear does not come through at the front of the thigh in run. At the outer hip a lining did not help enough: carried up to 1.04 it left 25 of 38 white pixels. That slit was the skin turning over in the passage at the groin, and since the tool makes the passage longer there it was not seen in the four moments looked at.
+- **The shirt's tail takes the trousers' colour** below 1.050, by a material of its own on those faces, since it can come through where the hip folds. `check/through.py` counts skin only: a white tail through dark trousers reads as 0, so look.
+- **Socks**, though none were drawn: from behind one sees up the trouser leg almost to the knee. `LowerSock` is the skin of the leg to just under the knee, lifted 1.2 mm, `LowerSockFoot_L` and `_R` that of a foot which is a rigid piece of its own.
 - What still shows: thin dark lines under the belt at the outer hip in bend and twist, hard creases there in a full bow, a corner under the belt in a full side-step, and outer thighs up to 13 mm a side wider than drawn. Skin through the cloth, shirt included: 1 pixel over the 13 motions.
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
