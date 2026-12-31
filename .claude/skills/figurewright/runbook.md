@@ -52,7 +52,7 @@ Each picture in one go, so that its views agree. Fill in the character and the s
   1. full-body figures, all the same height, in a strict T-pose, "both arms stretched straight out sideways exactly level at shoulder height, palms facing the floor, five straight fingers, feet flat and slightly apart": front, exact side profile facing left, back, dressed; then the same three without clothes and shoes, in a plain close-fitting vest and shorts, for the body
   2. large heads, all the same size: with hair from the front, three-quarter, side, back; bald from the front, three-quarter and side; bald in side profile with the mouth open for `aa`, `happy` and `ou`
   3. bald heads from the front, all the same size, in every mood named under **Moods**, each wink, and looking up, down, left and right
-- **Another character's picture given as an example of style** carries its figure over, too, whatever the prompt says about style only: a man came out with a woman's bust and hips. Describe the body in words (for a man: broad shoulders, flat chest, hips narrower than the shoulders) and write that the figure is not to be taken from the picture. Seen once.
+- **Another character's picture given as an example of style** carries its figure and its head over, too, whatever the prompt says about style only. Never give the bald heads of one person alone: the new head came out as the same one, almost line for line. Of the figure: a man came out with a woman's bust and hips. Describe the body in words (for a man: broad shoulders, flat chest, hips narrower than the shoulders) and write that the figure is not to be taken from the picture. Seen once.
 
 Without a master, single sheets, the first as the reference for the next ones:
 
@@ -360,5 +360,5 @@ Readings of the first character (top of this file), to compare with while you ha
 
 ## Who does what
 
-- Reading pictures for faults: a fresh reader with no hint of what changed, a model of another maker when there is one.
+- Reading pictures for faults: a fresh reader with no hint of what changed, a model of another maker when there is one. How to ask: "Asking a judge" in SKILL.md.
 - A bounded solid (hand, shoe) from the frame file can go to a smaller model. Hair and face stay with the one who holds the whole; handed out, they came back as claws or a helmet.

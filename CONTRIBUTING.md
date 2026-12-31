@@ -35,7 +35,9 @@ Mending without a limit goes round in circles. So we limit the tries, and count 
 
 - The one who judges is best not the one who built it, and better still an agent of another model maker: models from one maker may miss the same things.
 - The reviewer leaves a comment in the pull request. It begins with who reviewed (maker and model) and which commit, then the findings, or that there are none.
-- Commits after that get another look.
+- It says what the reviewer ran and what was only read.
+- Every push to an open pull request is tested like the first one, on the state that is pushed, with its base merged in. The answer to the review says what was run again and what was not.
+- Commits after a review get another look.
 - Check a finding against the code before acting on it; reviewers are wrong at times.
 
 ## Pull requests

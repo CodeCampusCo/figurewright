@@ -11,7 +11,7 @@ from mends import IMPORTANT
 
 FORM = """# Do the joints hold?
 
-For somebody who did not build the figure. In each picture the two rows above are half-way into the pose, the two below fully in it, from eight sides. Beside them you need the drawing of the character as it will be dressed.
+For somebody who did not build the figure. In each picture the two rows above are half-way into the pose, the two below fully in it, from eight sides. Beside them you need the drawing of the character as it will be dressed. For each place write first what you see there, then the word. Below the table name the three weakest points, in every case, even if every place passes.
 
 First mark the places that the clothes will cover, with a yes under Covered, so that no time is lost on them. Then give every place one word for each:
 
