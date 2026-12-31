@@ -234,10 +234,10 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 
 | `"groin"` in `parts.json` | Sitting | Leg out to the side |
 |---|---|---|
-| left out: along the groin, from the crotch up to the outside of the hip | no fold line between thigh and belly | a sharp crease at the outer hip, 35 and 37 degrees on two slim figures; half-way into a squat a V over both groins |
+| left out: along the groin, from the crotch up to the outside of the hip | no fold line between thigh and belly, seen on two slim figures | a sharp crease at the outer hip, 35 and 37 degrees on them; half-way into a squat a V over both groins |
 | `"soft"` | a line from the belly down to the side of the hip | a soft bend, 15 and 21 degrees |
 
-Leave it out for a slim figure. Take `"soft"` for a stout one: along the groin it got creases at the flank and a dark fleck there with the knee up. The two slim figures were .14 wide from the middle to the side at the hip joint, the stout one .23, on a figure whose head joint is 1.335 m high; nothing between was tried, so look at sitting, a raised knee and a side-step there. A figure made before this changes at its next build: look again at its skirt, and at the trousers below the belt, which can rise over its lower edge.
+Leave it out for a slim figure. Take `"soft"` for a stout one: along the groin the one that was tried, in memory only, got creases at the flank and a dark fleck there with the knee up. The two slim figures were .14 wide from the middle to the side at the hip joint, the stout one .23, on a figure whose head joint is 1.335 m high; nothing between was tried, so look at sitting, a raised knee and a side-step there. A figure made before this changes at its next build: look again at its skirt, and at the trousers below the belt, which can rise over its lower edge. Take `lap` out of an older `parts.json`: the build no longer knows it, and trousers do not need it.
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
 

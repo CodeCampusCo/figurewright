@@ -2,9 +2,9 @@
 
     blender -b --factory-startup --python-exit-code 1 --python check/thigh.py
 
-Looks at the skin, and at one tube of cloth round both thighs that moves with it. Prints how far the thigh dips before the belly, over its middle and at the worst place from its inner to its outer side, and the longest edge, 8 mm unbent.
-Ends with 1 when a dip is 10 mm or more, an edge 40 mm or more, or the shares of a point do not make one. Both limits are choices: a passage all at one height tears the edges to 57 and more.
-With "groin": "soft" only the middle has to be full. Further out it folds, and the check must see that, or it is blind to the line that shows there."""
+Looks at the skin, and at one tube of cloth round both thighs that moves with it. Prints how far the thigh dips before the belly, over its middle and at the worst place from its inner to its outer side, and the longest edge of the mesh there, 10 mm or less unbent.
+Ends with 1 when a dip is DIP or more, an edge EDGE or more, a share of a point lies outside 0 and 1, the shares of a point do not make one, or a point in the middle does not go with both legs alike.
+With "groin": "soft" only the middle has to be full. Further out it folds, and there the dip has to be DIP or more: a control that the check still sees the line that shows there."""
 import math, os, sys
 import bpy
 import numpy as np
@@ -22,11 +22,13 @@ for side, x in (("left", 1), ("right", -1)):
 BONES = {k: (p, Vector(v)) for k, (p, v) in BONES.items()}
 HIP = BONES["leftUpperLeg"][1]
 ACROSS = (.04, .06, .08, .10, .12, .135)   # from the inner to the outer side of the thigh; the body is .15 wide to each side
+ROUND = 96      # points in one ring of the made-up body
+DIP, EDGE = 10, 40      # mm, both chosen
 
 
 def tube(name, more, low, high):
     """Trunk and thighs in one, .3 wide and .2 deep, made larger by more."""
-    a, z = np.linspace(0, 2 * math.pi, 96, endpoint=False), np.arange(low, high, .008)
+    a, z = np.linspace(0, 2 * math.pi, ROUND, endpoint=False), np.arange(low, high, .008)
     m = bpy.data.meshes.new(name)
     n = len(a)
     m.from_pydata([((.15 + more) * math.sin(k), -(.1 + more) * math.cos(k), h) for h in z for k in a], [], [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(z) - 1) for j in range(n)])
@@ -43,13 +45,22 @@ def bent(o, rows):
 
 
 def pit(points, o, x):
-    """At x across the thigh: how far the front dips below the top of the thigh, from where the belly stands unbent forwards, and the longest edge there."""
-    slice_ = sorted((i for i, v in enumerate(o.data.vertices) if abs(v.co.x - x) < .006 and v.co.y < 0), key=lambda i: o.data.vertices[i].co.z)
-    P, front = points[slice_], min(o.data.vertices[i].co.y for i in slice_)
-    level = P[P[:, 1] < -.25][:, 2].max()
+    """Along the mesh's own column of points nearest to x across the thigh: how far the front dips below the top of the thigh, from where the belly stands unbent forwards. None where a stretch has no point to measure."""
+    first = min(range(ROUND), key=lambda i: abs(o.data.vertices[i].co.x - x) + (o.data.vertices[i].co.y > 0))
+    P, front = points[first::ROUND], o.data.vertices[first].co.y
     line = np.concatenate([a + (b - a) * np.linspace(0, 1, 60)[:, None] for a, b in zip(P, P[1:])])
-    top = [line[(line[:, 1] <= y) & (line[:, 1] > y - .005)][:, 2].max() for y in np.arange(front, -.25, -.005)]   # a stretch without any point stops the check here
-    return 1000 * max(level - min(top), 0), 1000 * np.linalg.norm(np.diff(P, axis=0), axis=1).max()
+    top = [line[(line[:, 1] <= y) & (line[:, 1] > y - .005)][:, 2] for y in np.arange(front, -.25, -.005)]
+    if not (P[:, 1] < -.25).any() or not all(len(t) for t in top): return None
+    return 1000 * max(P[P[:, 1] < -.25][:, 2].max() - min(t.max() for t in top), 0)
+
+
+def longest(points, o):
+    """The longest of the mesh's own edges over the front of the thigh, bent."""
+    rest = np.array([v.co for v in o.data.vertices])
+    e = np.array([e.vertices[:] for e in o.data.edges])
+    there = (abs(rest[:, 0]) > ACROSS[0] - .005) & (abs(rest[:, 0]) < ACROSS[-1] + .005) & (rest[:, 1] < 0)
+    e = e[there[e].all(1)]
+    return 1000 * np.linalg.norm(points[e[:, 0]] - points[e[:, 1]], axis=1).max()
 
 
 def main():
@@ -57,13 +68,25 @@ def main():
     bad = False
     for way, S in (("along the groin", {}), ("soft", {"groin": "soft"})):
         own, _, skin = weights.field(S, BONES, 1)
-        for what, o, rows in (("skin", body, [own("Body")(v.co) for v in body.data.vertices]), ("cloth", cloth, skin(cloth, body))):
+        of_skin = own("Body")
+        for what, o, rows in (("skin", body, [of_skin(v.co) for v in body.data.vertices]), ("cloth", cloth, skin(cloth, body))):
             q = bent(o, rows)
-            middle, worst = pit(q, o, HIP.x)[0], [max(v) for v in zip(*(pit(q, o, x) for x in ACROSS))]
-            even = all(abs(sum(w.values()) - 1) < 1e-6 for w in rows)
-            good = middle < 10 and worst[1] < 40 and even and (worst[0] >= 10 if S else worst[0] < 10)
-            print("OK" if good else "WRONG", f"{way}, {what}: dips {middle:.0f} mm over the middle, {worst[0]:.0f} at the worst place{', a fold as it should be seen' if S else ''}; longest edge {worst[1]:.0f} mm", "" if even else "and the shares of a point do not make one")
-            bad |= not good
+            middle, across, edge, wrong = pit(q, o, HIP.x), [pit(q, o, x) for x in ACROSS], longest(q, o), []
+            if None in (middle, *across): wrong.append(f"nothing to measure at {[round(x, 3) for x, v in zip((HIP.x, *ACROSS), (middle, *across)) if v is None]} m from the middle")
+            else:
+                if middle >= DIP: wrong.append("a dip over the middle")
+                if S and max(across) < DIP: wrong.append("the fold that this way leaves further out is not seen")
+                if not S and max(across) >= DIP: wrong.append("a fold")
+            if edge >= EDGE: wrong.append("a torn edge")
+            if any(w < -1e-9 or w > 1 + 1e-9 for r in rows for w in r.values()): wrong.append("a share outside 0 and 1")
+            if any(abs(sum(r.values()) - 1) > 1e-6 for r in rows): wrong.append("shares that do not make one")
+            told = lambda v: "?" if v is None else f"{v:.0f}"
+            print("WRONG" if wrong else "OK", f"{way}, {what}: dips {told(middle)} mm over the middle, {told(None if None in across else max(across))} at the worst place; longest edge {edge:.0f} mm", *([": " + ", ".join(wrong)] if wrong else []))
+            bad |= bool(wrong)
+        legs = [[sum(w for b, w in of_skin(Vector((0, y, z))).items() if b.startswith(side) and ("Leg" in b or "Foot" in b)) for side in ("left", "right")] for y in (-.1, 0, .1) for z in np.arange(.05, 1, .05)]
+        alike = all(abs(a - b) < 1e-6 for a, b in legs) and max(map(sum, legs)) > .99
+        print("OK" if alike else "WRONG", f"{way}: a point in the middle {'goes' if alike else 'does not go'} with both legs alike")
+        bad |= not alike
     sys.exit(bad)
 
 
