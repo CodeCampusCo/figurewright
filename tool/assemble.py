@@ -46,6 +46,7 @@ for name, entry, near in [*((n, {}, []) for n in own_), *order]:
     if how == "skin" and not body: moves.fail([f"{name} moves with the skin, and there is no Body"])
     if near: have[name] = weights.like(o, [bpy.data.objects[n] for n in near], have); continue
     rows = skin(o, body) if how == "skin" else [trunk(p) for p in P] if how == "trunk" else [{how: 1.0}] * len(P) if how else [{entry["hang"]["from"] if entry else "head": 1.0}] * len(P) if name in hung.weights else [own(name)(p) for p in P]
+    if how == "skin": rows = hung.above(name, P, rows, trunk)
     have[name] = [weights.mix(hung.weights[name](p), row) for p, row in zip(P, rows)] if name in hung.weights else rows
 for o in meshes:
     o.vertex_groups.clear(); groups = {}

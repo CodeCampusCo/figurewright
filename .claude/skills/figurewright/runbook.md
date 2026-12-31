@@ -322,7 +322,7 @@ The fingers follow the motion: where a motion opens the hand, the thing stays in
 
 ### What hangs: `hang`
 
-    {"parts": "^Skirt", "with": "trunk", "hang": {"name": "skirt", "from": "hips", "thighs": 101.5, "centre": "hips", "chains": 28, "joints": 4,
+    {"parts": "^Skirt", "with": "skin", "hang": {"name": "skirt", "from": "hips", "thighs": 101.5, "centre": "hips", "chains": 28, "joints": 4,
       "start": 0.87, "pull": 0.2, "gravity": 0.3, "drag": 0.6, "pushed_by": ["legs"], "hit": [0.006, 0.035]}}
 
 With `chains` it is a curtain, with `along` each piece follows a curve, with neither all the pieces share one chain. The last joint is only the tip. Above `start` a piece is rigid on `from`, or moves as a `with` beside `hang` says.
@@ -336,7 +336,7 @@ With `chains` it is a curtain, with `along` each piece follows a curve, with nei
 | `start`, `end` | heights of the first joint and the tip; left out, the ends of the piece |
 | `centre` | the bone it swings relative to; without it, the world |
 | `chains`, `gap`, `axis` | curtain: how many, the whole opening in front in degrees, the [x, z] it goes round (the bone's place if left out) |
-| `thighs` | curtain: chains up to this many degrees from straight ahead hang from the thigh on their side |
+| `thighs` | curtain: chains up to this many degrees from straight ahead hang from the thigh on their side. It is also the middle of a passage: with `"with": "skin"` the cloth above the chains goes with the skin before it and with the trunk behind it, passing over within 15 degrees to each side. `"with": "trunk"` takes the trunk all round, and lets a bent thigh through in front |
 | `along`, `closer` | a file in the character's folder with a curve for each name a piece begins with; how much shorter the bones get toward the tip |
 | `up` | one chain that stands instead of hanging, such as an ear |
 

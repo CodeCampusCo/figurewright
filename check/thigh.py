@@ -3,6 +3,7 @@
     blender -b --factory-startup --python-exit-code 1 --python check/thigh.py
 
 Looks at the skin, and at one tube of cloth round both thighs that moves with it. Prints how far the thigh dips before the belly, over its middle and at the worst place from its inner to its outer side, and the longest edge of the mesh there, 10 mm or less unbent.
+For a skirt on the thighs ("hang" with "thighs" in parts.json) it says whether the cloth above its chains goes with the skin in front and the trunk behind.
 Ends with 1 when a dip is DIP or more, an edge EDGE or more, a share of a point lies outside 0 and 1, the shares of a point do not make one, or a point in the middle does not go with both legs alike.
 With "groin": "soft" only the middle has to be full. Further out it folds, and there the dip has to be DIP or more: a control that the check still sees the line that shows there."""
 import math, os, sys
@@ -11,6 +12,7 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool"))
+import chains
 import weights
 
 BONES = {"hips": ("", (0, 0, .95)), "spine": ("hips", (0, 0, 1.02)), "chest": ("spine", (0, 0, 1.12)), "neck": ("chest", (0, 0, 1.3)), "head": ("neck", (0, 0, 1.335))}
@@ -63,6 +65,28 @@ def longest(points, o):
     return 1000 * np.linalg.norm(points[e[:, 0]] - points[e[:, 1]], axis=1).max()
 
 
+def band(body, cloth):
+    """A skirt that hangs with "thighs" and goes with the skin: above its chains it follows the skin in front and the trunk behind, left and right alike."""
+    own, trunk, _ = weights.field({}, BONES, 1)
+    P = [v.co for v in cloth.data.vertices if .9 < v.co.z < .94]
+    rows, turned = [own("Body")(p) for p in P], lambda w: {b.replace("left", "_").replace("right", "left").replace("_", "right"): s for b, s in w.items()}
+    same = lambda a, b: all(abs(a.get(k, 0) - b.get(k, 0)) < 1e-6 for k in {*a, *b})
+    def made(thighs, chains_=28):
+        bones = dict(BONES); hung = chains.Chains({}, "", [cloth], bones)
+        hung.hang({"name": "skirt", "from": "hips", "thighs": thighs, "chains": chains_, "joints": 3, "start": .87, "pushed_by": []}, [cloth])
+        return hung.above(cloth.name, P, rows, trunk), [bones[f"skirt{i}_0"][0] for i in range(chains_)]
+    mixed, n = made(101.5)[0], len(P) // ROUND
+    part = lambda low, high: [i for i in range(len(P)) if low <= 360 / ROUND * min(i % ROUND, ROUND - i % ROUND) <= high]
+    def goes(places, shares, other): return all(same(mixed[i], shares[i]) for i in places) and not all(same(shares[i], other[i]) for i in places)
+    stiff = [trunk(p) for p in P]
+    return [("goes with the skin in front", goes(part(0, 80), rows, stiff)),
+            ("goes with the trunk behind", goes(part(125, 180), stiff, rows)),
+            ("left as right", all(same(turned(mixed[i * ROUND + j]), mixed[i * ROUND + ROUND - j]) for i in range(n) for j in range(1, ROUND // 2))),
+            ("all with the skin when every chain is on a thigh", all(map(same, made(180)[0], rows))),
+            ("all with the trunk when none is", all(map(same, made(0)[0], stiff))),
+            ("a chain at the limit and its mirror hang alike", made(30, 6)[1].count("hips") == 4)]
+
+
 def main():
     body, cloth = tube("Body", 0, .5, 1.12), tube("LowerCloth", .008, .5, 1.04)
     bad = False
@@ -87,6 +111,9 @@ def main():
         alike = all(abs(a - b) < 1e-6 for a, b in legs) and max(map(sum, legs)) > .99
         print("OK" if alike else "WRONG", f"{way}: a point in the middle {'goes' if alike else 'does not go'} with both legs alike")
         bad |= not alike
+    for text, good in band(body, cloth):
+        print("OK" if good else "WRONG", f"a skirt above its chains: {text}")
+        bad |= not good
     sys.exit(bad)
 
 
