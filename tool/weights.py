@@ -15,7 +15,7 @@ def field(S, bones, U):
     neck_low, neck_high = bones["neck"][1].z, bones["head"][1].z
     def neck_weight(p):
         t = (p.z - neck_low) / (neck_high - neck_low)
-        low, high = smooth(t / .75), smooth((t - .25) / .75)   # the two overlap: one after the other, a turned head has a ring round its neck
+        low, high = smooth(t / .75), smooth((t - .25) / .75)   # chest to neck, neck to head. They overlap: where one ends as the other begins, the share stands still between two steep places, and a head turned far has a ring round its neck's foot
         return {"chest": 1 - low, "neck": low - high, "head": high}
     # Each step passes from one bone to the next over a stretch round the joint.
     def trunk_weight(p):   # "trunk": "even" in parts.json spreads the bend over the whole belly: for a stout body, and under anything stiff
