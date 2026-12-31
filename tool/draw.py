@@ -88,8 +88,9 @@ def cover(p, triangles, size, best, owner, first, behind=None):
         owner[at[won]] = first + seen[t[won]]
 
 
-def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=2):
+def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=2, outwards=False):
     """parts: (points, triangles, light colour, shade colour), colours 0 to 1. centre: the point in the picture's middle; span: how much of the mesh the picture is wide.
+    outwards: take the faces as they are wound, as for a glTF file, which fixes the side. Otherwise it is guessed for each part whether they are wound inwards, which is safe for simple closed solids only: a thin piece on both sides of the body, or an inner wall, can come out in the wrong tone.
     Returns the picture (size x size x 3, 0 to 255) and the nearness of every pixel at fine times that size, NOTHING where it is empty."""
     w = size * fine
     M = axes(yaw, pitch)
@@ -97,7 +98,7 @@ def picture(parts, yaw, pitch=0, centre=(0, 300, 690), span=480, size=480, fine=
     P, T, tone, colour, points, faces = [], [], [], [], 0, 0
     for V, t, light, shade in parts:
         n = normals(V, t)
-        if np.einsum("ij,ij->i", n, V - V.mean(0)).mean() < 0: n = -n      # faces wound the other way
+        if not outwards and np.einsum("ij,ij->i", n, V - V.mean(0)).mean() < 0: n = -n      # faces wound the other way
         p = ((V - np.asarray(centre, float)) @ M.T) * [w / span, w / span, 1] + [w / 2, w / 2, 0]
         cover(p, t, w, best, owner, faces)
         P.append(p); T.append(np.asarray(t) + points); tone.append((n @ M.T) @ LIGHT - .1); colour.append(np.repeat([[light, shade]], len(t), 0))

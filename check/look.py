@@ -61,14 +61,15 @@ class Vrm(pose.Glb):
     def held(self, i, p, stood):
         """For every point of a part how it is moved, in the world, when the nodes are where stood has them."""
         node = self.g["nodes"][i]
-        if "skin" not in node: return stood[i][None]
-        skin = self.g["skins"][node["skin"]]
-        bones = stood[skin["joints"]] @ self.table(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+        skin = self.g["skins"][node["skin"]] if "skin" in node else None
+        bones = stood[skin["joints"]] @ self.table(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1) if skin else stood[i][None]
+        if (np.linalg.det(bones[:, :3, :3]) < 0).any(): raise pose.Unread("a bone that mirrors what hangs on it")      # its faces would be wound the other way
+        if not skin: return bones
         weights = self.table(p["attributes"]["WEIGHTS_0"])
         return np.einsum("pk,pkij->pij", weights / np.maximum(weights.sum(1, keepdims=True), 1e-9), bones[self.table(p["attributes"]["JOINTS_0"]).astype(int)])
 
     def face(self, given, yaw=0, pitch=0, stood=None):
-        """The parts for draw.picture with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
+        """The parts for draw.picture, wound as in the file, with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
         out, w = [], self.weights(given)
         towards = draw.axes(yaw, pitch)[2] * [1, -1, -1]
         for i, p in self.parts:
@@ -97,7 +98,7 @@ class Vrm(pose.Glb):
         return out
 
     def picture(self, given, yaw, centre, span, size, fine=2, pitch=0, stood=None):
-        return draw.picture(self.face(given, yaw, pitch, stood), yaw, pitch, centre, span, size, fine)[0]
+        return draw.picture(self.face(given, yaw, pitch, stood), yaw, pitch, centre, span, size, fine, outwards=True)[0]
 
 
 def sheet(vrm, kind):
