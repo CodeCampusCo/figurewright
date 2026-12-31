@@ -133,7 +133,7 @@ def refused():
     def fed(f): f.bone["first"] = arm(f); arm(f, name="second", source="first"); del f.bone["first"]
     def person(f): f.bone["leftLowerArm"] = arm(f)
     for what, spoil in ((None, arm), ("follows a joint that itself follows", fed), ("a joint that only helps the skin", person), ("points at nodes 9999", lambda f: constraint(f, lambda c: c["roll"].update(source=9999))),
-                        ("one of roll, aim or rotation", lambda f: constraint(f, lambda c: c.update(aim={"source": 1, "aimAxis": "PositiveX"}))), ("has the axis", lambda f: constraint(f, lambda c: c["roll"].update(rollAxis="W"))), ("has the specVersion", lambda f: f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"].update(specVersion="0.9")), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=1.4)))):
+                        ("one of roll, aim or rotation", lambda f: constraint(f, lambda c: c.update(aim={"source": 1, "aimAxis": "PositiveX"}))), ("has the axis", lambda f: constraint(f, lambda c: c["roll"].update(rollAxis="W"))), ("has the specVersion", lambda f: f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"].update(specVersion="0.9")), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=1.4))), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=True)))):
         yield SEEN
         with tempfile.TemporaryDirectory() as home:
             figure, file = made_up.figure(), os.path.join(home, "made-up.vrm")

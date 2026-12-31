@@ -10,7 +10,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../tool")]
-import look, pose, weights
+import look, pose, trim, weights
 
 SHOULDER, ELBOW, WRIST, HIGH, THICK = .16, .4, .62, 1.3, .04
 RING, CHARM = .34, .55      # places along the arm: a stiff ring on the upper one, and what hangs from the lower one
@@ -187,6 +187,26 @@ def ordinary(file, many=8):
     if r.returncode: yield (r.stdout + r.stderr)[-300:]
 
 
+def thinned():
+    """For the release the tool bends an arm in Blender, which knows no constraints. The joint in the elbow has to turn there by half of what the forearm does, as in a player."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
+    bpy.context.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    for side, way in (("left", 1), ("right", -1)):
+        for name, x, above in (("UpperArm", SHOULDER, None), ("LowerArm", ELBOW, "UpperArm"), ("LowerArmBend", ELBOW, "UpperArm")):
+            b = arm.data.edit_bones.new(side + name)
+            b.head, b.tail = (way * x, 0, HIGH), (way * x, 0, HIGH + .03)
+            if above: b.parent = arm.data.edit_bones[side + above]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    trim.bend(arm)
+    for side in ("left", "right"):
+        upper, lower, joint = (arm.pose.bones[side + b].matrix.to_quaternion() for b in ("UpperArm", "LowerArm", "LowerArmBend"))
+        off = np.degrees(joint.rotation_difference(upper.slerp(lower, .5)).angle)
+        if min(off, 360 - off) > .1: yield f"the joint in the {side} elbow is {min(off, 360 - off):.0f} degrees off"
+
+
 def sloping():
     """Arms that hang down in the rest pose do not turn about x: they get no such joints, and the tool says so."""
     with tempfile.TemporaryDirectory() as home:
@@ -200,7 +220,7 @@ with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as oth
     file, _ = figure(home)
     more, _ = figure(other, elbow=[.04, .02])
     for question, faults in (("the arm turns gradually and stays full", gradually(look.Vrm(file))), ("a sleeve, a stiff ring and what hangs go along", goes_along(look.Vrm(file))), ("without the constraints all stands as if there were no such joints", as_without(look.Vrm(file))),
-                             ("each bone keeps its share where four move a point", four_bones()), ("a bent elbow keeps its point", pointed(file, more)), ("they are no bones of a person", [*ordinary(file), *ordinary(more, 10)]), ("sloping arms get none", sloping())):
+                             ("each bone keeps its share where four move a point", four_bones()), ("a bent elbow keeps its point", pointed(file, more)), ("they are no bones of a person", [*ordinary(file), *ordinary(more, 10)]), ("sloping arms get none", sloping()), ("bent for the release the elbow's joint goes half-way", thinned())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))

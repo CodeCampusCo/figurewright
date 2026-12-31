@@ -31,9 +31,9 @@ def border(o):
     on |= {e.other_vert(v) for v in on for e in v.link_edges}; keep = [v in on for v in b.verts]; b.free(); o.data.attributes.new("border", "BOOLEAN", "POINT").data.foreach_set("value", keep)
 
 def bend(arm):
-    """One arm up, one down, one leg drawn up, elbows, knees and trunk bent: where cloth folds, a thinned one shows it."""
+    """One arm up, one down, one leg drawn up, elbows, knees and trunk bent: where cloth folds, a thinned one shows it. Blender does not know the constraints: a joint in the elbow is given its half of the bend here. Those for the roll of the arms have none to take, as nothing rolls."""
     import bpy
-    for b, axis, deg in (("spine", "Z", 25), ("chest", "X", 15), ("leftUpperArm", "Y", -75), ("rightUpperArm", "Y", -70), ("leftLowerArm", "Z", 80), ("rightLowerArm", "Z", -80), ("leftUpperLeg", "X", 80), ("leftLowerLeg", "X", -90), ("rightLowerLeg", "X", -40), ("leftHand", "Y", 30), ("rightHand", "Y", 30)):
+    for b, axis, deg in (("spine", "Z", 25), ("chest", "X", 15), ("leftUpperArm", "Y", -75), ("rightUpperArm", "Y", -70), ("leftLowerArm", "Z", 80), ("rightLowerArm", "Z", -80), ("leftLowerArmBend", "Z", 40), ("rightLowerArmBend", "Z", -40), ("leftUpperLeg", "X", 80), ("leftLowerLeg", "X", -90), ("rightLowerLeg", "X", -40), ("leftHand", "Y", 30), ("rightHand", "Y", 30)):
         if p := arm.pose.bones.get(b): at = Matrix.Translation(p.head); p.matrix = at @ Matrix.Rotation(math.radians(deg), 4, axis) @ at.inverted() @ p.matrix; bpy.context.view_layer.update()
 
 def thin(o, far, names, whole, least=500):
