@@ -1,5 +1,5 @@
 """How much each bone moves each point. One field over space, so that every layer at a place moves alike."""
-import re
+import re, sys
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -11,6 +11,7 @@ smooth = lambda x: clamp(x) ** 2 * (3 - 2 * clamp(x))
 def field(S, bones, U):
     """S: parts.json. bones: name -> (parent, place). U: the figure's size beside the one that the lengths below were found on.
     Gives own(piece) -> the weights at a place, for the pieces that need no entry in "moves"; trunk, the same for what bends with the trunk; skin(piece, body) -> the weights of each of its points."""
+    if S.get("groin", "soft") != "soft": sys.exit('WEIGHTS "groin" in parts.json is "soft" or left out')
     neck_low, neck_high = bones["neck"][1].z, bones["head"][1].z
     def neck_weight(p):
         t = (p.z - neck_low) / (neck_high - neck_low)
@@ -31,10 +32,15 @@ def field(S, bones, U):
         for b, s in trunk_weight(p).items(): give(b, rest * s)
         return w
     def leg_weight(p):
-        side = "left" if p.x > 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
+        side = "left" if p.x >= 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
         return {side + "UpperLeg": 1 - low, side + "LowerLeg": low * (1 - foot), side + "Foot": low * foot}
     def whole_weight(p):   # trunk, arms and legs in one skin: the hips pass into the thighs round the hip joint
-        s = smooth((bones["leftUpperLeg"][1].z + .10 * U - p.z) / (.30 * U)); w = {b: v * (1 - s) for b, v in body_weight(p).items()}; l = smooth(p.x / (S.get("crotch", .03) * U) + .5)   # "crotch": over what width the left leg passes into the right
+        hip = bones["leftUpperLeg"][1]
+        if S.get("groin") == "soft": front = smooth((hip.y - p.y) / (.07 * U)) * (1 - smooth((abs(p.x) - hip.x) / (.08 * U))); s = smooth((hip.z + (.10 - .06 * front) * U - p.z) / ((.30 - .16 * front) * U))   # shorter in front of the thigh only: a line stays before its outer side when the hip bends, none at the hip when the leg goes sideways
+        else:   # in front the passage lies along the groin, from the crotch up to the outside of the hip, short enough for the belly to hide the fold
+            front = smooth((hip.y - p.y + .01 * U) / (.06 * U)); out = clamp((abs(p.x) - .02 * U) / (.11 * U))
+            s = (1 - front) * smooth((hip.z + .10 * U - p.z) / (.30 * U)) + front * smooth((hip.z + (.13 * out - .01) * U - p.z) / (.12 * U))
+        w = {b: v * (1 - s) for b, v in body_weight(p).items()}; l = smooth(p.x / (S.get("crotch", .03) * U) + .5)   # "crotch": over what width the left leg passes into the right
         for q, k in ((Vector((abs(p.x), p.y, p.z)), l), (Vector((-abs(p.x) - 1e-6, p.y, p.z)), 1 - l)):
             for b, v in leg_weight(q).items(): w[b] = w.get(b, 0) + v * k * s
         return w

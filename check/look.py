@@ -1,12 +1,12 @@
 """Pictures out of a finished VRM file, without a browser: outline, expressions and test motions as a player shows them.
 
     python3 check/look.py model.vrm out.png [faces|near|mouth|wink|under]
-    python3 check/look.py model.vrm out.png <motion> <seconds> [<bone>]
+    python3 check/look.py model.vrm out.png <motion> <seconds> [<bone>] [caught]
 
 faces: every expression, then some mixed and turned; near: the head large from front, 45 degrees and side; mouth: the open mouths from the side; wink: the winks with gaze and blinks on top; under: the head from below, shut and in aa.
-A motion of motions/motions.json, such as walk .4: the whole figure at that moment from eight sides; with a bone by VRM's name, such as leftLowerArm, the same sides close to its joint.
+A motion of motions/motions.json, such as walk .4: the whole figure at that moment from eight sides; with a bone by VRM's name, such as leftLowerArm, the same sides close to its joint. Skirts and long hair hang as in the preview after holding that moment for a second, or, with caught, as they are in the middle of the swing; that needs node.
 The names of the pictures are printed, row by row. Needs numpy (Blender's own python has it, or any python3 with numpy). Where to look is read from the file: the head from the points that hang on the head bone, mouth and eyes from what aa and blink move.
-Not shown: images on materials, materials that let light through (BLEND), perspective, and springs: skirts and long hair stay stiff on the bone they hang from."""
+Not shown: images on materials, materials that let light through (BLEND) and perspective. Without node skirts and long hair stay stiff on the bone they hang from."""
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool"))
@@ -61,14 +61,15 @@ class Vrm(pose.Glb):
     def held(self, i, p, stood):
         """For every point of a part how it is moved, in the world, when the nodes are where stood has them."""
         node = self.g["nodes"][i]
-        if "skin" not in node: return stood[i][None]
-        skin = self.g["skins"][node["skin"]]
-        bones = stood[skin["joints"]] @ self.table(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+        skin = self.g["skins"][node["skin"]] if "skin" in node else None
+        bones = stood[skin["joints"]] @ self.table(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1) if skin else stood[i][None]
+        if (np.linalg.det(bones[:, :3, :3]) < 0).any(): raise pose.Unread("a bone that mirrors what hangs on it")      # its faces would be wound the other way
+        if not skin: return bones
         weights = self.table(p["attributes"]["WEIGHTS_0"])
         return np.einsum("pk,pkij->pij", weights / np.maximum(weights.sum(1, keepdims=True), 1e-9), bones[self.table(p["attributes"]["JOINTS_0"]).astype(int)])
 
     def face(self, given, yaw=0, pitch=0, stood=None):
-        """The parts for draw.picture with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
+        """The parts for draw.picture, wound as in the file, with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
         out, w = [], self.weights(given)
         towards = draw.axes(yaw, pitch)[2] * [1, -1, -1]
         for i, p in self.parts:
@@ -97,7 +98,7 @@ class Vrm(pose.Glb):
         return out
 
     def picture(self, given, yaw, centre, span, size, fine=2, pitch=0, stood=None):
-        return draw.picture(self.face(given, yaw, pitch, stood), yaw, pitch, centre, span, size, fine)[0]
+        return draw.picture(self.face(given, yaw, pitch, stood), yaw, pitch, centre, span, size, fine, outwards=True)[0]
 
 
 def sheet(vrm, kind):
@@ -124,7 +125,7 @@ def sheet(vrm, kind):
 
 
 def row(vrm, stood, sides, bone=None, size=400):
-    """The figure as it stands (from pose.stand) from these sides, or close to a bone's joint. It is in the middle wherever it has gone, at its own height over the floor; where it reaches out of the picture, the picture takes in more."""
+    """The figure as it stands (from pose.stand or pose.swung) from these sides, or close to a bone's joint. It is in the middle wherever it has gone, at its own height over the floor; where it reaches out of the picture, the picture takes in more."""
     joint = lambda name: stood[vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"][name]["node"]][:3, 3] * [1, -1, -1]
     tall = vrm.box(np.vstack([vrm.table(p["attributes"]["POSITION"]) for _, p in vrm.parts]))[1][1]
     centre = joint(bone) if bone else joint("hips") * [1, 0, 1] - [0, MIDDLE * tall, 0]
@@ -138,14 +139,17 @@ def row(vrm, stood, sides, bone=None, size=400):
 def main():
     file, out, kind = (sys.argv[1:] + ["faces"])[:3]
     draw.LIGHT = np.array([-.12, -.35, .93])
-    if kind in pose.motions() and len(sys.argv) in (5, 6):
+    more = sys.argv[5:]
+    if caught := "caught" in more: more.remove("caught")
+    if kind in pose.motions() and len(sys.argv) > 4 and len(more) < 2:
         try: t = float(sys.argv[4])
         except ValueError: t = np.nan
         if not np.isfinite(t): sys.exit(f"seconds as a number, not {sys.argv[4]}")
         vrm = Vrm(file)
-        if sys.argv[5:] and sys.argv[5] not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]: sys.exit(f"no bone {sys.argv[5]}")
-        stood = pose.stand(vrm, *pose.moment(kind, t))
-        draw.save(np.vstack([row(vrm, stood, sides, *sys.argv[5:]) for sides in SIDES]), out)
+        if more and more[0] not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]: sys.exit(f"no bone {more[0]}")
+        swung = pose.swung(file, [{"motion": kind, "t": t, "caught": caught}])
+        stood = pose.stand(vrm, *pose.moment(kind, t)) if swung is None else swung[0]
+        draw.save(np.vstack([row(vrm, stood, sides, *more) for sides in SIDES]), out)
         for sides in SIDES: print(" | ".join(f"{kind} at {yaw}" for yaw in sides))
         sys.exit()
     if kind not in ("faces", "near", "mouth", "wink", "under"): sys.exit(__doc__)
