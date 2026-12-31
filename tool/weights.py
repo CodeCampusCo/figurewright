@@ -31,7 +31,7 @@ def field(S, bones, U):
         for b, s in trunk_weight(p).items(): give(b, rest * s)
         return w
     def leg_weight(p):
-        side = "left" if p.x > 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
+        side = "left" if p.x >= 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
         return {side + "UpperLeg": 1 - low, side + "LowerLeg": low * (1 - foot), side + "Foot": low * foot}
     def whole_weight(p):   # trunk, arms and legs in one skin: the hips pass into the thighs round the hip joint
         hip = bones["leftUpperLeg"][1]; front = smooth((hip.y - p.y) / (.07 * U)) * (1 - smooth((abs(p.x) - hip.x) / (.08 * U)))   # the front of the thigh passes over a shorter stretch, or it lags behind a bent hip and leaves a hollow before the belly; at the side that would make a corner when the leg goes sideways

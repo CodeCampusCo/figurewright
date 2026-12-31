@@ -2,7 +2,8 @@
 
     blender -b --factory-startup --python-exit-code 1 --python check/thigh.py
 
-Prints how far the thigh dips before the belly, on the skin and on trousers that move with it; ends with 1 when that is more than 10 mm, a choice: a passage as long in front as at the sides gives 44."""
+Prints how far the thigh dips before the belly, on the skin and on trousers that move with it, and the longest edge there, 8 mm unbent. Ends with 1 when the dip is 10 mm or more, an edge 20 mm or more, or the shares of a point do not make one.
+Both limits are choices: a passage as long in front as at the sides dips by 46 to 50, one all at one height tears the edges to 48 and more."""
 import math, os, sys
 import bpy
 import numpy as np
@@ -40,13 +41,13 @@ def bent(o, rows):
 
 
 def pit(points, o):
-    """How far the front dips below the top of the thigh, over the middle of a thigh and from the belly forwards."""
-    P = points[[i for i, v in enumerate(o.data.vertices) if abs(v.co.x - HIP.x) < .006 and v.co.y < 0]]
-    P = P[np.argsort([v.co.z for v in o.data.vertices if abs(v.co.x - HIP.x) < .006 and v.co.y < 0], kind="stable")]
+    """Over the middle of a thigh: how far the front dips below the top of the thigh, from where the belly stands unbent forwards, and the longest edge there."""
+    slice_ = sorted((i for i, v in enumerate(o.data.vertices) if abs(v.co.x - HIP.x) < .006 and v.co.y < 0), key=lambda i: o.data.vertices[i].co.z)
+    P, front = points[slice_], min(o.data.vertices[i].co.y for i in slice_)
     level = P[P[:, 1] < -.25][:, 2].max()
-    line = np.concatenate([a + (b - a) * np.linspace(0, 1, 20)[:, None] for a, b in zip(P, P[1:]) if np.linalg.norm(b - a) < .1])
-    top = [line[(line[:, 1] <= y) & (line[:, 1] > y - .005)][:, 2] for y in np.arange(-.1, -.25, -.005)]
-    return max(level - min(t.max() for t in top if len(t)), 0)
+    line = np.concatenate([a + (b - a) * np.linspace(0, 1, 60)[:, None] for a, b in zip(P, P[1:])])
+    top = [line[(line[:, 1] <= y) & (line[:, 1] > y - .005)][:, 2].max() for y in np.arange(front, -.25, -.005)]   # a stretch without any point stops the check here
+    return max(level - min(top), 0), np.linalg.norm(np.diff(P, axis=0), axis=1).max()
 
 
 def main():
@@ -54,9 +55,10 @@ def main():
     own, _, skin = weights.field({}, BONES, 1)
     bad = False
     for what, o, rows in (("skin", body, [own("Body")(v.co) for v in body.data.vertices]), ("trousers", trousers, skin(trousers, body))):
-        deep, even = 1000 * pit(bent(o, rows), o), all(abs(sum(w.values()) - 1) < 1e-6 for w in rows)
-        good = deep < 10 and even
-        print("OK" if good else "WRONG", f"{what}: the thigh dips {deep:.0f} mm before the belly", "" if even else "and the shares of a point do not make one")
+        deep, long = (1000 * v for v in pit(bent(o, rows), o))
+        even = all(abs(sum(w.values()) - 1) < 1e-6 for w in rows)
+        good = deep < 10 and long < 20 and even
+        print("OK" if good else "WRONG", f"{what}: the thigh dips {deep:.0f} mm before the belly, longest edge {long:.0f} mm", "" if even else "and the shares of a point do not make one")
         bad |= not good
     sys.exit(bad)
 
