@@ -1,9 +1,10 @@
-"""Does the front of the thigh stay full when a hip bends? On a made-up body with its hips bent by a right angle.
+"""Does a thigh stay full, without a fold before the belly, when the hip bends? On a made-up body with its hips bent by a right angle.
 
     blender -b --factory-startup --python-exit-code 1 --python check/thigh.py
 
-Prints how far the thigh dips before the belly, on the skin and on trousers that move with it, and the longest edge there, 8 mm unbent. Ends with 1 when the dip is 10 mm or more, an edge 20 mm or more, or the shares of a point do not make one.
-Both limits are choices: a passage as long in front as at the sides dips by 46 to 50, one all at one height tears the edges to 48 and more."""
+Looks at the skin, and at one tube of cloth round both thighs that moves with it. Prints how far the thigh dips before the belly, over its middle and at the worst place from its inner to its outer side, and the longest edge, 8 mm unbent.
+Ends with 1 when a dip is 10 mm or more, an edge 40 mm or more, or the shares of a point do not make one. Both limits are choices: a passage all at one height tears the edges to 57 and more.
+With "groin": "soft" only the middle has to be full. Further out it folds, and the check must see that, or it is blind to the line that shows there."""
 import math, os, sys
 import bpy
 import numpy as np
@@ -20,6 +21,7 @@ for side, x in (("left", 1), ("right", -1)):
             above = side + name
 BONES = {k: (p, Vector(v)) for k, (p, v) in BONES.items()}
 HIP = BONES["leftUpperLeg"][1]
+ACROSS = (.04, .06, .08, .10, .12, .135)   # from the inner to the outer side of the thigh; the body is .15 wide to each side
 
 
 def tube(name, more, low, high):
@@ -40,26 +42,28 @@ def bent(o, rows):
     return np.array(out)
 
 
-def pit(points, o):
-    """Over the middle of a thigh: how far the front dips below the top of the thigh, from where the belly stands unbent forwards, and the longest edge there."""
-    slice_ = sorted((i for i, v in enumerate(o.data.vertices) if abs(v.co.x - HIP.x) < .006 and v.co.y < 0), key=lambda i: o.data.vertices[i].co.z)
+def pit(points, o, x):
+    """At x across the thigh: how far the front dips below the top of the thigh, from where the belly stands unbent forwards, and the longest edge there."""
+    slice_ = sorted((i for i, v in enumerate(o.data.vertices) if abs(v.co.x - x) < .006 and v.co.y < 0), key=lambda i: o.data.vertices[i].co.z)
     P, front = points[slice_], min(o.data.vertices[i].co.y for i in slice_)
     level = P[P[:, 1] < -.25][:, 2].max()
     line = np.concatenate([a + (b - a) * np.linspace(0, 1, 60)[:, None] for a, b in zip(P, P[1:])])
     top = [line[(line[:, 1] <= y) & (line[:, 1] > y - .005)][:, 2].max() for y in np.arange(front, -.25, -.005)]   # a stretch without any point stops the check here
-    return max(level - min(top), 0), np.linalg.norm(np.diff(P, axis=0), axis=1).max()
+    return 1000 * max(level - min(top), 0), 1000 * np.linalg.norm(np.diff(P, axis=0), axis=1).max()
 
 
 def main():
-    body, trousers = tube("Body", 0, .5, 1.12), tube("LowerTrousers", .008, .5, 1.04)
-    own, _, skin = weights.field({}, BONES, 1)
+    body, cloth = tube("Body", 0, .5, 1.12), tube("LowerCloth", .008, .5, 1.04)
     bad = False
-    for what, o, rows in (("skin", body, [own("Body")(v.co) for v in body.data.vertices]), ("trousers", trousers, skin(trousers, body))):
-        deep, long = (1000 * v for v in pit(bent(o, rows), o))
-        even = all(abs(sum(w.values()) - 1) < 1e-6 for w in rows)
-        good = deep < 10 and long < 20 and even
-        print("OK" if good else "WRONG", f"{what}: the thigh dips {deep:.0f} mm before the belly, longest edge {long:.0f} mm", "" if even else "and the shares of a point do not make one")
-        bad |= not good
+    for way, S in (("along the groin", {}), ("soft", {"groin": "soft"})):
+        own, _, skin = weights.field(S, BONES, 1)
+        for what, o, rows in (("skin", body, [own("Body")(v.co) for v in body.data.vertices]), ("cloth", cloth, skin(cloth, body))):
+            q = bent(o, rows)
+            middle, worst = pit(q, o, HIP.x)[0], [max(v) for v in zip(*(pit(q, o, x) for x in ACROSS))]
+            even = all(abs(sum(w.values()) - 1) < 1e-6 for w in rows)
+            good = middle < 10 and worst[1] < 40 and even and (worst[0] >= 10 if S else worst[0] < 10)
+            print("OK" if good else "WRONG", f"{way}, {what}: dips {middle:.0f} mm over the middle, {worst[0]:.0f} at the worst place{', a fold as it should be seen' if S else ''}; longest edge {worst[1]:.0f} mm", "" if even else "and the shares of a point do not make one")
+            bad |= not good
     sys.exit(bad)
 
 
