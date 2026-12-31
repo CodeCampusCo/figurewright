@@ -1,5 +1,5 @@
 """Open edges and wrongly wound faces in the skin of a finished VRM file: python3 check/edges.py model.vrm ...
-Points are one when they lie together both at rest and in aa, if the file has it, so that shut lips are not taken for one edge. A bald head without a body has two open loops: the neck, and the lips (the hollow behind them is a part of its own); each ear laid on it has its own."""
+Points are one when they lie together both at rest and in aa, if the file has it, so that shut lips are not taken for one edge. A bald head without a body has two open loops: the neck, and the lips (the hollow behind them is a part of its own); each ear laid on it has its own, and so has a groove for the nose's line (tool/groove.py): its floor is of another colour."""
 import sys
 import numpy as np
 import look
