@@ -200,7 +200,7 @@ Files without a folder are the character's own.
 - `W(x, forward, up)`: metres to the kit's own places, `x / scale`, `forward / scale`, `top_v + (height - up) / scale`, stacked along the last axis, with the numbers given to `Model`
 - `HAND`, if the hands are to be sized: the keys are in the script's first lines. Only with it are the finger joints written.
 
-Not made yet, so try small first: trousers, open jackets, hoods, braids, long skirts, hats, short spiky hair.
+Not made yet, so try small first: open jackets, hoods, braids, long skirts, hats, short spiky hair.
 
 ## Still tied to the first character
 
@@ -261,7 +261,7 @@ From one pleated skirt to the knee on the same slim figure: hip joint at .855, w
 
 From one skirt with its hem 75 mm below the knee and a slit up the left side to .700, on a slim figure with the hip joint at .895 and the knee at .508. Metres. Every value is that one figure's: measure all heights again from your own hip, knee, hem and slit. None of the 13 motions fits into a skirt drawn so narrow, so the cloth has to give between the legs, or open.
 
-The skirt copies thin helper sheets that the garment's script makes beside it. They stay in the file and are drawn, so keep them inside the legs or behind the cloth. In `parts.json`, before the starter's entry for `^(Upper|Lower|Shoe)`, since the first that fits counts:
+The skirt copies thin helper sheets that the garment's script makes beside it. They stay in the file and are drawn, so keep them inside the legs or behind the cloth. `parts.json` has one `moves` list already. Put these entries at its head, before the starter's `^(Upper|Lower|Shoe)`, since the first that fits counts; `colliders` stands beside the list, at the top level:
 
     "moves": [
       {"parts": "^LowerFlap", "with": "skin", "hang": {"along": "flap.json", "from": "leftUpperLeg", "centre": "hips", "joints": 4,
@@ -274,7 +274,8 @@ The skirt copies thin helper sheets that the garment's script makes beside it. T
       {"parts": "^LowerWeb", "like": "^(Body|LowerFlap.*|LowerEdge|LowerKnee_[LR]|LowerSide)$"},
       {"parts": "^LowerBand", "with": "trunk"},
       {"parts": "^LowerSkirt", "like": "^LowerWeb"},
-      {"parts": "^Lower", "like": "^LowerSkirt"}],
+      {"parts": "^Lower", "like": "^LowerSkirt"},
+      ... the entries that were there ...],
     "colliders": {"legs": {"fit": "legs"},
       "wall": [{"bone": "leftUpperLeg", "at": [-0.020, 0.620, -0.040], "to": [0.130, 0.620, -0.040], "radius": 0.05},
                {"bone": "leftLowerLeg", "at": [-0.020, 0.430, -0.043], "to": [0.130, 0.430, -0.043], "radius": 0.05}],
@@ -294,6 +295,34 @@ Add the other side, mirrored, for `LowerFall_L`, `LowerKnee_L` and `shin_L`. The
 - **`LowerEdge` and `LowerSide`** stand at the slit's back and front edge, each a little to its own side: the two edges lie on each other, and the nearest piece decides. `LowerLap` is a strip of cloth behind the closed slit, so that no skin shows in it.
 - **Judge it in the running player**, in walk, run, sit, crouch and twist: a hem that trails or jumps shows in no held picture. `check/through.py` can count the thigh in the open slit.
 - What still shows: with the knee folded far the calf comes through the flap, in the pose `knee-up` (`check/stances.py`) and in jump at .3 s, and no collider mends that. In twist at .27 s a corner of the flap stands through the calf; in run the hem kicks up for a moment.
+
+### Trousers with a belt
+
+From one pair with straight legs over a tucked shirt and low shoes, on a slim man, hip joint at .957. Heights in metres; every value is that figure's.
+
+- **Only the seat falls.** Whole straight legs rippled under `drape` and lost their outline. So hold all above the hip joint and all from a little below the middle of the thigh down. The points come in Blender's axes, z up:
+
+      def pinned(p): return (p[:, 2] > .955) | (p[:, 2] < .720)
+
+- **Then fit waist and hem**, since `drape` knows only the body and gives the finished wall, inner and outer side. Shoot rays inward at an upright axis to find how far the garment beneath stands out in each direction. Where the trousers' inner side lies closer than that plus the room, move both sides out by the same amount. Waist: over the shirt, room 1 mm, axis in the middle of the waist (22 mm forward of 0), in full from 1.032 up and fading to nothing at 1.018. Hem: over the shoe, room 3 mm, an axis for each leg in the middle of its hem (.118 to the side, 10 mm back), fading to nothing at .170. The belt then goes round whatever of shirt and trousers stands out furthest. For this `lower.py` opens the files of shirt and shoes, so both stand in an earlier wave of `after` (step 5, above): `[["neck", "shoes"], ["upper"], ["lower"], ["hair"]]`. The neck has a wave here only because its script reads a file that `body.py` writes.
+- **`parts.json`.** `crotch` stands at the top level, and the entries go to the head of the one `moves` list that is there, before the starter's `^(Upper|Lower|Shoe)`, since the first that fits counts:
+
+      "crotch": 0.12,
+      "moves": [
+        {"parts": "^LowerSockFoot_L", "with": "leftFoot"},
+        {"parts": "^LowerSockFoot_R", "with": "rightFoot"},
+        {"parts": "^Lower(Sock|Lining)", "like": "^Body$"},
+        {"parts": "^Lower(Belt|Buckle|Loop|Line_Belt)", "with": "trunk"},
+        {"parts": "^LowerTrousers", "with": "skin"},
+        {"parts": "^Lower", "like": "^LowerTrousers"},
+        ... the entries that were there ...]
+
+  With the trousers' own entry a lifted thigh would take the belt along. The last of the six is for seams, pockets and folds. Rigid shoes and feet need entries of their own ("Shoes", above).
+- **`crotch`** is the width over which one leg passes into the other, as a length on a figure whose head joint is 1.335 m high. In twist at 2.89 s, looked at by itself, the torn seat showed 309 pixels of skin (2.6 mm each) at .03, 80 at .07 and 3 at .12. `groin` was left out.
+- **Lining**, `LowerLining`: the body's own skin from .56 to 1.00 as one sheet, 1.2 mm above the skin, in the trousers' colour, so that white underwear does not come through at the front of the thigh in run. At the outer hip a lining did not help enough: carried up to 1.04 it left 25 of 38 white pixels. That slit was the skin turning over in the passage at the groin, and since the tool makes the passage longer there it was not seen in the four moments looked at.
+- **The shirt's tail takes the trousers' colour** below 1.050, by a material of its own on those faces, since it can come through where the hip folds. `check/through.py` counts skin only: a white tail through dark trousers reads as 0. In their colour it can still come through, only it is not noticed.
+- **Socks**, though none were drawn: from behind one sees up the trouser leg almost to the knee. `LowerSock` is the skin of the leg to just under the knee, lifted 1.2 mm, `LowerSockFoot_L` and `_R` that of a foot which is a rigid piece of its own.
+- What still shows: thin dark lines under the belt at the outer hip in bend and twist, hard creases there in a full bow, a corner under the belt in a full side-step (`bow` and `side-step` in `check/stances.py`), and outer thighs up to 13 mm a side wider than drawn. Skin through all the clothes together, by `check/through.py` without `caught`: 1 pixel over the 13 motions. It looks at eight moments of each, so watch the running player too.
 
 Keys of a size curve must rise; a falling height list gives giant shapes.
 
