@@ -47,12 +47,13 @@ def sort(S, names, others, bones):
     for i, e in enumerate(moves):
         say = lambda what: wrong.append(f"entry {i + 1} ({e.get('parts')}): {what}")
         for k in e:
-            if k not in ("parts", "with", "like", "hang", "grip", "release"): say(f'there is no key "{k}"')
+            if k not in ("parts", "with", "like", "hang", "grip", "release", "lap"): say(f'there is no key "{k}"')
         if "parts" not in e: say('"parts" is missing')
         if len(e.keys() & {"with", "like", "hang"}) != 1 and e.keys() & {"with", "like", "hang"} != {"with", "hang"}: say('give "with", "like" or "hang"; only "with" and "hang" go together')
         if "hang" in e: hang(e["hang"], say, S, bones)
         if "grip" in e: grip(e, say, bones)
         if "release" in e and ("grip" not in e or type(e["release"]) is not bool): say('"release" is true or false, and goes with "grip"')
+        if "lap" in e and (e.get("with") != "skin" or not triple(e["lap"]) or min(e["lap"][1:]) < .001): say('"lap" is three numbers, [above, over, deep], the last two .001 or more, and goes with "with": "skin"')
         if "with" in e and e["with"] not in ("skin", "trunk", *bones): say(f'"with" is skin, trunk or a bone, and there is no bone "{e["with"]}"')
         for k in ("parts", "like"):
             try: re.compile(e.get(k, ""))
