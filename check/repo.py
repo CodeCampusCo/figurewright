@@ -8,7 +8,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import made_up, mends, pose, stances, through
+import look, made_up, mends, pose, stances, through
 
 os.chdir(os.path.join(HERE, ".."))
 run = lambda *a, **how: subprocess.run(a, capture_output=True, text=True, **how)
@@ -129,6 +129,26 @@ def comes_through():
         if (n := len(vrm.through(sunk, 0, 0)[0])) < 1000: yield f"two skirts, the wider one deeper in the legs: {n} pixels of skin came through"
 
 
+def tones():
+    """check/look.py on two strips before a made-up figure that face forwards and each other: both lie in the light, though the side they face is the inner one of the two."""
+    figure = made_up.figure()
+    corners, out = [], []
+    for side in (-1, 1):
+        corners += [(.15 * side + s * .03, y, .4 + s * .03 * side) for y in (1.2, 1) for s in (-1, 1)]
+        out += [(-side / 2 ** .5, 0, 1 / 2 ** .5)] * 4
+    figure.parts.append(("Clothes/coat", np.array(corners), np.array(out), [{figure.bone["chest"]: 1}] * 8, np.array([0, 2, 1, 1, 2, 3, 4, 6, 5, 5, 6, 7])))
+    with tempfile.TemporaryDirectory() as home:
+        file = os.path.join(home, "strips.vrm")
+        figure.save(file)
+        vrm = look.Vrm(file)
+    for m in vrm.g["materials"]:
+        if m["name"] == "coat": m.update(pbrMetallicRoughness={"baseColorFactor": [1, 0, 0, 1]}, extensions={"VRMC_materials_mtoon": {"shadeColorFactor": [0, 0, 1]}})
+    yield SEEN
+    p = vrm.picture({}, 0, np.array([0, -1.1, 0]), .5, 200, 1)
+    light, shade = ((p == c).all(2).sum() for c in ([255, 0, 0], [0, 0, 255]))
+    if shade or not light: yield f"{light} pixels in the light, {shade} in the shade"
+
+
 def bends():
     """Seen from the bone above, in the T-pose: an elbow takes the forearm forwards and never up or down, a knee takes the shin backwards and never sideways."""
     for id, p in stances.poses().items():
@@ -186,7 +206,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("skin through cloth is found", comes_through), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

@@ -68,7 +68,7 @@ class Vrm(pose.Glb):
         return np.einsum("pk,pkij->pij", weights / np.maximum(weights.sum(1, keepdims=True), 1e-9), bones[self.table(p["attributes"]["JOINTS_0"]).astype(int)])
 
     def face(self, given, yaw=0, pitch=0, stood=None):
-        """The parts for draw.picture with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
+        """The parts for draw.picture, which are wound outwards, with these expressions, and round them the outline: grown along the normals, its far side only. stood: from pose.stand; without it, as in the file."""
         out, w = [], self.weights(given)
         towards = draw.axes(yaw, pitch)[2] * [1, -1, -1]
         for i, p in self.parts:
@@ -97,7 +97,7 @@ class Vrm(pose.Glb):
         return out
 
     def picture(self, given, yaw, centre, span, size, fine=2, pitch=0, stood=None):
-        return draw.picture(self.face(given, yaw, pitch, stood), yaw, pitch, centre, span, size, fine)[0]
+        return draw.picture(self.face(given, yaw, pitch, stood), yaw, pitch, centre, span, size, fine, outwards=True)[0]
 
 
 def sheet(vrm, kind):

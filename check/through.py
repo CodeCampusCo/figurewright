@@ -132,7 +132,7 @@ def shot(vrm, stood, yaw, pitch, wide=420):
     """The figure from there, what came through in red."""
     points = vrm.stand(stood)
     at, w, centre = vrm.through(points, yaw, pitch)
-    p = draw.picture(vrm.face({}, yaw, pitch, stood), yaw, pitch, centre, w * vrm.tall / FINE, w, 2)[0]
+    p = draw.picture(vrm.face({}, yaw, pitch, stood), yaw, pitch, centre, w * vrm.tall / FINE, w, 2, outwards=True)[0]
     p.reshape(-1, 3)[at] = RED
     out, k = np.full((wide, wide, 3), 255.), min(w, wide)
     a, b = (w - k) // 2, (wide - k) // 2
