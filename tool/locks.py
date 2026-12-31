@@ -47,6 +47,13 @@ def nearest(P, skin):
     return skin[0][i], skin[1][i]
 
 
+def room(P, F, skin):
+    """The least that these faces stand off the skin, at their corners and in their middle; below 0 they lie inside."""
+    V = np.vstack([P[sorted({i for f in F for i in f})]] + [P[np.array([f for f in F if len(f) == n])].mean(1) for n in sorted({len(f) for f in F})])
+    at, U = nearest(V, skin)
+    return ((V - at) * U).sum(1).min()
+
+
 def lock(points, sight, inside, width, height, lift=0.0, rows=22, across=7, root=.006, skin=None, clear=.004, name=""):
     """Points and faces of a closed lock: outside a hill of that height, behind flat, its tip one point. The root sinks by root under the surface.
     lift: how far the whole lock is raised, so that neighbours do not cut through each other. across: an odd number.
@@ -81,10 +88,13 @@ def lock(points, sight, inside, width, height, lift=0.0, rows=22, across=7, root
 
 def wide_lock(left, right, inside, thick=.004, bulge=.0015, groove=.0015, rows=32, across=9, root=.006, skin=None, clear=.004, name=""):
     """Points and faces of a closed lock between two edges, rows of (x, y, z, deep) from the root to the tip they share. Neighbours share an edge until they part.
-    bulge: how far the middle stands out; groove: how far the edges are drawn in, so that the seam between two locks shows. The rest as for lock(); over skin it gives about the room asked for in its middle, less at its edges and where the skin slants across it (half at 40 degrees)."""
-    if (gap := np.linalg.norm(np.subtract(left[-1], right[-1])[:3])) > 1e-4: raise ValueError(f"{name or 'a lock'}: its edges end {gap * 1000:.1f} mm apart, and they have to share their tip")
+    bulge: how far the middle stands out; groove: how far the edges are drawn in, so that the seam between two locks shows. The rest as for lock(); over skin it gives about the room asked for in its middle, less at its edges and where the skin slants across it. When less than half of it is left below the root, that is printed."""
+    name, left, right = name or "a lock", np.asarray(left, float), np.asarray(right, float)
+    if not (np.isfinite(left).all() and np.isfinite(right).all()): raise ValueError(f"{name}: a point of its edges is no number")
+    if (gap := abs(left[-1] - right[-1]).max()) > 1e-4: raise ValueError(f"{name}: its edges end {gap * 1000:.1f} mm apart, in place or in depth, and they have to share their tip")
     t, q = np.linspace(0, 1, rows), np.linspace(-1, 1, across)
     L, R = path(left, rows), path(right, rows)
+    if np.linalg.norm((R - L)[0, :3]) < 1e-4: raise ValueError(f"{name}: its edges begin in one point")
     w = (q[None, :, None] + 1) / 2
     P = ((1 - w) * L[:, None] + w * R[:, None]).reshape(-1, 4)
     P, deep = P[:, :3], P[:, 3]
@@ -92,6 +102,10 @@ def wide_lock(left, right, inside, thick=.004, bulge=.0015, groove=.0015, rows=3
         g = slope(P, inside)
         P = P - ((inside(*P.T) - deep) / np.maximum((g * g).sum(1), 1e-6))[:, None] * g
     N = outward(P, inside)
+    if not np.isfinite(np.hstack([P, N])).all(): raise ValueError(f"{name}: at row {np.argwhere(~np.isfinite(np.hstack([P, N])))[0, 0] // across} of {rows} the surface has no slope: do its edges run through the head?")
+    G = P.reshape(rows, across, 3)
+    side = (np.cross(G[:-1, -1] - G[:-1, 0], np.gradient(G[:, across // 2], axis=0)[:-1]) * N.reshape(rows, across, 3)[:-1, across // 2]).sum(1)      # which way each row lies, seen from outside
+    if (side * side[0]).min() <= 0: raise ValueError(f"{name}: its edges cross at row {(side * side[0] <= 0).argmax()} of {rows}")
     T, Q = np.repeat(t, across), np.tile(q, rows)
     end = np.clip((1 - T) / .2, 0, 1) ** .6
     up = (bulge * (1 - Q ** 2) - groove * np.clip((T - .2) / .3, 0, 1) * abs(Q) ** 5) * end - root * np.clip(1 - T / .18, 0, 1) ** 2
@@ -108,6 +122,9 @@ def wide_lock(left, right, inside, thick=.004, bulge=.0015, groove=.0015, rows=3
             P = P + N * (out * (1 - k) + out.max(1, keepdims=True) * k).reshape(-1, 1)      # at the tip all across give way alike
     top, under = ((P + N * h[:, None]).reshape(rows, across, 3) for h in (up, low))
     made = pointed(np.concatenate([top, under[:, ::-1]], 1), None, [tuple(range(2 * across))[::-1]])
-    i = rows // 2 * across + across // 2
-    turned = np.dot(np.cross(P[i + 1] - P[i - 1], P[i + across] - P[i - across]), N[i]) < 0
-    return made.p, [f[::-1] for f in made.f] if turned else made.f
+    F = [f[::-1] for f in made.f] if side[0] < 0 else made.f
+    if skin is not None:
+        below = rows * 3 // 10 * 2 * across      # where the lift is whole
+        kept = room(made.p, [f for f in F if min(f) >= below], skin)
+        if kept < clear / 2: print(f"{name}: {kept * 1000:.1f} mm of room are left over the skin, asked were {clear * 1000:.1f}")
+    return made.p, F

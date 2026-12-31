@@ -290,17 +290,20 @@ A line `points never get as deep as asked` means that a look passes beside the h
         z, y = (300 - u) * .0015, 1.5 - (v - 200) * .0015
         return np.column_stack([0 * u + .2, y, z]), np.column_stack([0 * u, y, z])      # from .2 m beside the head to its middle
 
-    seam = np.vstack([edge([(150, 130, 0), (165, 170, 0)], front, inside),
-                      edge([(262, 215, 0), (270, 250, .008)], left_side, inside)])      # one edge, read on in the second view where the first sees it edge-on
+    tip = edge([(290, 272, .006)], left_side, inside)      # once, for both edges
+    upper = np.vstack([edge([(138, 128, 0), (158, 140, 0)], front, inside),
+                       edge([(262, 168, 0), (270, 215, 0), (283, 250, .003)], left_side, inside), tip])      # read on in the side view, where the front sees it edge-on
+    lower = np.vstack([edge([(134, 134, 0), (150, 160, 0)], front, inside),
+                       edge([(245, 205, 0), (262, 248, .003)], left_side, inside), tip])
+    points, faces = wide_lock(upper, lower, inside, skin=skin, name="Sweep")
 
-- An edge runs from the root to the tip, 3 to 7 points. `deep` as for a slim lock, in metres.
-- Both edges end in the same point: put the one tip into both. Edges that end apart are refused.
-- Two neighbours use the same rows down to where they part, then each its own.
-- Which edge is called left does not matter.
-- `bulge` and `groove`, 1.5 mm each: how round it is and how deep the seam. A thin loose one: `thick` .003, `root` .004.
-- Over skin about the 4 mm asked for are left, about 3 at the edges, half where the skin slants by 40 degrees across the lock.
+- An edge runs from the root to the tip, 4 to 10 points, 3 cm apart on that head; the two need not have the same number. `deep` as for a slim lock, in metres.
+- Refused, with the row: edges that end apart in place or depth, begin in one point or cross. Which edge is called left does not matter.
+- Two neighbours use the same rows down to where they part. Each edge is a smooth curve through all its points, so what comes after the fork bends it before the fork as well: give each its first own point about 1 cm on. On a made-up head that brought the seam from 2.6 mm apart to .4; the groove hides about 1.5.
+- `bulge` and `groove`, 1.5 mm each: how round it is and how deep the seam. A thin loose one: `thick` .003, `root` .004. More `rows` where the head bends sharply; the 32 it has did for every lock there.
+- `skin`: about the 4 mm asked for are left, 3 at the edges, 2 where the skin slants by 40 degrees across the lock; nothing is raised at the root. If less than half is left, that is printed with the lock's name: a larger `clear`, or edges further off the skin.
 
-Its form comes from one head of 34 such locks. There the skin was cleared in one pass and one lock lay .9 mm inside it; the tool does two, which moved the five locks that touch skin by up to 3 mm and left them 1.7 mm or more.
+Its form comes from one head of 34 such locks; all figures here are from it or from the check. Seams there lay up to .9 mm apart at the edges as read, 1.1 on the finished locks, and 2.2 in one pair that is raised off the skin by different amounts: look at such a seam from the side. The skin was cleared in one pass there and one lock lay .9 mm inside it; the tool does two, which moved the five locks that touch skin by up to 3 mm and left them 1.7 mm or more.
 
 ### Hair that hangs
 
