@@ -65,12 +65,13 @@ def joints(vrm, turns):
 
 
 def raised(vrm):
-    """For each pose of either thigh: the widest place between two neighbours, and how far a first joint has left the belt."""
+    """For each pose of either thigh and of both: the widest place between two neighbours, and how far a first joint has left the belt."""
     rest = joints(vrm, {})
     for how, turn in RAISED.items():
-        for side, m in (("left", turn), ("right", np.diag([-1, 1, 1]) @ turn @ np.diag([-1, 1, 1]))):
-            now = joints(vrm, {side + "UpperLeg": m})
-            yield f"{side} thigh {how}", np.linalg.norm(now - np.roll(now, 1, 0), axis=2).max(), np.linalg.norm(now[:, 0] - rest[:, 0], axis=1).max()
+        left, right = {"leftUpperLeg": turn}, {"rightUpperLeg": np.diag([-1, 1, 1]) @ turn @ np.diag([-1, 1, 1])}
+        for side, m in (("left thigh", left), ("right thigh", right), ("both thighs", {**left, **right})):
+            now = joints(vrm, m)
+            yield f"{side} {how}", np.linalg.norm(now - np.roll(now, 1, 0), axis=2).max(), np.linalg.norm(now[:, 0] - rest[:, 0], axis=1).max()
 
 
 def together(vrm):
@@ -82,9 +83,9 @@ def together(vrm):
 def follow(vrm):
     rest = joints(vrm, {})
     way = lambda p: (p[:, -1] - p[:, 0]) / np.linalg.norm(p[:, -1] - p[:, 0], axis=1)[:, None]
-    for side in ("left", "right"):
-        most = np.degrees(np.arccos(np.clip((way(rest) * way(joints(vrm, {side + "UpperLeg": about("x", -90)}))).sum(1), -1, 1))).max()
-        if most < FOLLOWS: yield f"{side}: raised by 90 degrees, the thigh turns no chain by more than {most:.0f}"
+    for side, own in (("left", rest[:, 0, 0] > 0), ("right", rest[:, 0, 0] < 0)):
+        most = np.degrees(np.arccos(np.clip((way(rest) * way(joints(vrm, {side + "UpperLeg": about("x", -90)}))).sum(1), -1, 1)))[own].max()
+        if most < FOLLOWS: yield f"{side}: raised by 90 degrees, the thigh turns no chain on its side by more than {most:.0f}"
 
 
 def seen_to_fail(vrm):
@@ -123,10 +124,15 @@ def thinned(vrm):
 
 def refused():
     """What the build says to a table it cannot use."""
-    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("both ways at once", {"shares": SHARES, "thighs": 100})):
+    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100})):
         said = []
-        moves.hang(hang(**how), said.append, {}, {"hips": 0})
+        moves.hang(hang(**how), said.append, {}, {"hips": 0, "spine": 0})
         if not said: yield f"it takes {what}"
+    for what, shares, taken in (("a table that gives no chain a share", [[21, 0], [22, 1], [23, 0]], ()), ("a name that is taken", SHARES, ("skirt2_left",))):
+        bones, cloth = {"hips": (None, chains.Vector((0, 0, .9))), **{b: ("hips", chains.Vector()) for b in taken}}, skirt()
+        try: chains.Chains({}, "", [cloth], bones).hang(hang(shares=shares), [cloth])
+        except SystemExit: continue
+        yield f"it takes {what}"
     said = []
     moves.hang(hang(shares=SHARES), said.append, {}, {"hips": 0})
     if said: yield f"it refuses a good table: {said}"

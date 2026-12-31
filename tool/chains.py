@@ -2,7 +2,7 @@
 import json, math, os, re
 from mathutils import Vector
 import fit
-from moves import fail
+from moves import fail, joints
 from weights import clamp, mix, rolled, smooth
 
 place = lambda p: Vector((p[0], -p[2], p[1]))   # parts.json has y up and z forward, Blender z up and y back
@@ -17,9 +17,8 @@ class Chains:
     def __init__(self, S, here, meshes, bones): self.S, self.here, self.meshes, self.bones = S, here, meshes, bones; self.made, self.weights, self.front, self.pushers, self.turning = [], {}, {}, {}, {}
     def add(self, name, points, root, K):
         names = [f"{name}_{i}" for i in range(len(points))]
-        if names[0] in self.bones: fail([f"two chains are named {name}"])
         self.made.append((name, names, K))
-        for i, p in enumerate(points): self.bones[names[i]] = (names[i - 1] if i else rolled(root, p, self.bones), p)
+        joints(self.bones, {names[i]: (names[i - 1] if i else rolled(root, p, self.bones), p) for i, p in enumerate(points)})
     def hang(self, K, pieces, ease=clamp):
         """One entry: its pieces share one chain, or a curtain of chains, or each goes along a curve of its own."""
         (self.curves if "along" in K else self.curtain if "chains" in K else self.single)(K, pieces, ease)
@@ -29,7 +28,7 @@ class Chains:
         root = K["from"]
         for side, a in (("right", -d), ("left", d)):
             s = next((x + (y - x) * (a - u) / (v - u) for (u, x), (v, y) in zip(K["shares"], K["shares"][1:]) if u <= a <= v), 0)
-            if s > 0: b = f"{name}_{side}"; self.bones[b] = (root, p); self.turning[b] = (root, p, side + "UpperLeg", round(s, 4), False); root = b
+            if s > 0: b = f"{name}_{side}"; joints(self.bones, {b: (root, p)}); self.turning[b] = (root, p, side + "UpperLeg", round(s, 4), False); root = b
         return root
     def heights(self, K, P):
         ends = [max(p.z for p in P), min(p.z for p in P)]; ends = ends[::-1] if K.get("up") else ends; a, b = K.get("start", ends[0]), K.get("end", ends[1]); n = K["joints"]; way = -1 if b < a else 1
@@ -74,6 +73,7 @@ class Chains:
                 while clear and fit.room(p, clear) < .006: p = p + out * .002   # clear of what it is tested against
                 line.append(p)
             side = math.degrees(min(a, 2 * math.pi - a)) <= K.get("thighs", -1) + 1e-6; sides.append(side); self.add(f"{name}{i}", line, self.shared(f"{name}{i}", K, (math.degrees(a) + 180) % 360 - 180, line[0]) if "shares" in K else K["from"] if not side else "leftUpperLeg" if a < math.pi else "rightUpperLeg", K)   # what the thighs push they carry too
+        if "shares" in K and not any(f"{name}{i}_left" in self.turning for i in range(n)): fail([f'{name}: no chain takes a share of a thigh; "shares" gives none where a chain hangs'])
         at = [z * way for z in Z]
         def weight(p):
             f = (turn(p) - first) / step; f = max(0, min(f, n - 1)) if gap else f % n
