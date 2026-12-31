@@ -8,7 +8,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import look, made_up, mends, pose, stances, through
+import lift, look, made_up, mends, pose, stances, through
 
 os.chdir(os.path.join(HERE, ".."))
 run = lambda *a, **how: subprocess.run(a, capture_output=True, text=True, **how)
@@ -212,6 +212,23 @@ def bends():
                 if now[2] * way < -.01: yield f"{id} at {share}: {bone} bends the wrong way"
 
 
+def lifts():
+    """The lifted set says what check/lift.py makes of the old one, and leaves every arm where it pointed."""
+    fours = [side + bone for side in ("left", "right") for bone in ("Shoulder", "UpperArm")]
+    apart = lambda a, b, bones: max(angle(a.get(bone, np.eye(3)).T @ b.get(bone, np.eye(3))) for bone in bones)
+    arm = lambda turns, side: turns.get(side + "Shoulder", np.eye(3)) @ turns.get(side + "UpperArm", np.eye(3))
+    motions, poses = pose.motions(), stances.poses()
+    for id in [id for id, m in motions.items() if "of" not in m] + [id for id, p in poses.items() if "of" not in p and lift.posed(p)]:
+        if id + "-lifted" not in {**motions, **poses}: yield f"{id} has no lifted one: python3 check/lift.py set"
+    pairs = [(f"{id} at {t:.2f} s", pose.moment(m["of"], t)[0], pose.moment(id, t)[0]) for id, m in motions.items() if "of" in m for t in np.arange(.1, sum(long for _, long in pose.clips(id)), .2)]
+    pairs += [(id, stances.stance(p["of"]), stances.stance(id)) for id, p in poses.items() if "of" in p]
+    for what, old, new in pairs:
+        yield SEEN
+        if (off := apart(lift.lifted(old), new, fours)) > 1: yield f"{what}: a shoulder is {off:.1f} degrees from what check/lift.py gives"      # between two keys a file is up to .9 off; chosen
+        if (off := max(angle(arm(old, side).T @ arm(new, side)) for side in ("left", "right"))) > 1: yield f"{what}: an arm is turned away by {off:.1f} degrees"
+        if (off := apart(old, new, {*old, *new} - {*fours})) > .1: yield f"{what}: something besides the shoulders is turned by {off:.1f} degrees"
+
+
 def tries():
     """check/mends.py in a folder of its own: how often may one try?"""
     with tempfile.TemporaryDirectory() as home:
@@ -253,7 +270,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("a joint that rolls wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("a joint that rolls wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

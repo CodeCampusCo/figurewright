@@ -1,8 +1,8 @@
 """A character in the poses of motions/poses.json, which test its joints, without a browser.
 
-    python3 check/stances.py model.vrm folder [pose ...]
+    python3 check/stances.py model.vrm folder [lifted, or pose ...]
 
-For each pose one picture of the whole figure, <pose>.png, and one close to each joint that it tests, <pose>-<place>.png: from eight sides, half-way into the pose in the two rows above, fully in it in the two below. form.md is for the one who judges them. Needs numpy. Skirts and long hair hang as they would after holding the pose until they are at rest; the preview holds a moment for one second only, so a skirt can hang up to 2 cm otherwise there. Locks and folds do not push each other, and nothing is pushed by a part without a collider, as in the preview. That needs node. Without it they stay stiff, so legs may pass through them, and form.md says so."""
+All poses but the lifted ones, only the lifted ones, or those named. For each pose one picture of the whole figure, <pose>.png, and one close to each joint that it tests, <pose>-<place>.png: from eight sides, half-way into the pose in the two rows above, fully in it in the two below. form.md is for the one who judges them. Needs numpy. Skirts and long hair hang as they would after holding the pose until they are at rest; the preview holds a moment for one second only, so a skirt can hang up to 2 cm otherwise there. Locks and folds do not push each other, and nothing is pushed by a part without a collider, as in the preview. That needs node. Without it they stay stiff, so legs may pass through them, and form.md says so."""
 import json, os, sys
 import numpy as np
 import look, pose
@@ -63,7 +63,8 @@ def grounded(vrm, stood):
 
 if __name__ == "__main__":
     if len(sys.argv) < 3: sys.exit(__doc__)
-    file, out, wanted = sys.argv[1], sys.argv[2], sys.argv[3:] or list(poses())
+    file, out, wanted = sys.argv[1], sys.argv[2], sys.argv[3:]
+    if wanted in ([], ["lifted"]): wanted = [id for id, p in poses().items() if ("of" in p) == bool(wanted)]
     if unknown := set(wanted) - set(poses()): sys.exit(f"no pose {', '.join(unknown)}; there are {', '.join(poses())}")
     draw.LIGHT = np.array([-.12, -.35, .93])
     vrm, form = look.Vrm(file), FORM
