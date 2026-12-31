@@ -92,6 +92,7 @@ def lock(points, width, thick, material, facing=None, root=.1, tip=3.0, gloss=No
         return (q[0], q[1], v)
     high = lambda i, s: thick * (1 - abs(s) ** 2.2) * min(1, taper[i] * 1.3)
     ring = [[place(i, a, high(i, a)) for a in s] + [place(i, a, -.4 * high(i, a)) for a in s[-2:0:-1]] for i in range(n)]
+    ring[-1] = [tuple(c[-1])] * len(ring[0])
     piece = pointed(ring, material)
     if gloss:
         mat, at, tall, places = gloss

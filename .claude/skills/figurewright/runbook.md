@@ -155,6 +155,7 @@ Files without a folder are the character's own.
 | Neck | a closed piece named `Neck`, not fused with the body ("A head from its drawn lines") | `body.py` |
 | Shirt | tubes as the cut, then dropped | `tool/wear.py` |
 | Skirt | cone as the cut, then dropped | `tool/wear.py` |
+| Locks between two traced edges | `wide_lock()`: closed, a groove along each side, laid on the head ("A lock between two traced edges", below) | `tool/locks.py`, `hair.py` |
 | Slim locks | `lock()`: four points of a curve, a width and a height, laid on the head ("A slim lock from the drawing", below) | `tool/locks.py`, `hair.py` |
 | Free locks, the older way | `lock()`: closed lens-shaped lock along points (x, depth, v). Pushing it out of the clothes and writing the guide its chain follows (`guides`, below) is up to the character's script | `tool/kit.py`, `hair.py` |
 | Hair mass | a function from the read outlines, made a closed mesh ("Hair", below) | `tool/field.py`, `hair.py` |
@@ -240,7 +241,7 @@ From one head of hair: to the shoulder, fringe swept to one side, ears free, on 
 ### Any hair
 
 - **Mass**: half width, front and back by height, read off front, side and back, and how full the diagonal is, from the turned view (exponent 2.1; 2 is an oval). `tool/field.py` meshes it closed, at 3 mm. Even the read rows out over 12 mm, or they show as bands. Near the crown measure downwards, not sideways, or it gets a plate. Wall 7 mm at the crown, 10 mm below; 2 mm broke.
-- **Locks**: closed, between two traced edges that meet in the tip; neighbours share an edge until they part; roots 6 mm in the mass. Grooves cut into the one surface came out ragged, and free lens-shaped locks bulged like sausages. Lay the edges on the surface down its slope; by angle they pinch at the crown. Give all points of an edge one rule for their depth, or it creases where the rule changes.
+- **Locks**: closed, between two traced edges that meet in the tip (`wide_lock()` in `tool/locks.py`); neighbours share an edge until they part; roots 6 mm in the mass. Grooves cut into the one surface came out ragged, and free lens-shaped locks bulged like sausages. Lay the edges on the surface down its slope; by angle they pinch at the crown. Give all points of an edge one rule for their depth, or it creases where the rule changes.
 - **Trace an edge in the view that shows it, then look at it in the turned view before building.** Front and side of the drawing differed by 4 cm for one sweep.
 - **Fringe**: measure where the outer lash ends, and keep every lock outside it. A white gap between fringe and far cheek at 45 degrees is closed by a lock that runs back from the fringe's edge, edge-on to the front. Before calling a fringe too far forward, lay its outline on the drawing: here it was within 2 px, and a missing lock was the cause.
 - **Skin**: stay 4 mm off it, along its evened normal; point by point it comes out faceted.
@@ -261,15 +262,45 @@ For slim locks with a tip of their own, there up to about 25 mm wide. A wide swe
 - `sight(u, v)`: from where to where one looks at that pixel, two rows of points. This is where a view's scale goes in.
 - `inside(x, y, z)`: how far under that surface a place lies, the function that the mass is made from.
 
+For example, with x to the character's left, y up and z forward: in the front view a pixel is .0015 m, the middle of the head is column 128, and row 200 lies 1.5 m high. The character's left is on the picture's right, and rows count downwards:
+
+    def front(u, v):
+        x, y = (u - 128) * .0015, 1.5 - (v - 200) * .0015
+        return np.column_stack([x, y, 0 * u + .2]), np.column_stack([x, y, 0 * u - .05])      # from .2 m in front of the head to .05 behind its middle
+
+A tip at pixel (170, 260) is at x .063, y 1.41. Find the same tip in the side view, at the same height; say it is .07 in front of the head's middle there. Its third number is then `inside(.063, 1.41, .07)`, and the point is `(170, 260, inside(.063, 1.41, .07))`.
+
+A line `points never get as deep as asked` means that a look passes beside the head or is too shallow there: the lock runs along the outline instead. Move the point inwards, or ask for less depth. Close to the outline a quarter of a pixel can move a place by 7 mm.
+
 1. Enlarge the front view 6 to 8 times. Take one lock for each drawn tip.
 2. Point 4 is the tip. Point 1 is the root: on the parting, or 5 mm above where the drawn line fades, inside the mass.
 3. Points 2 and 3 are handles and lie off the lock's middle line: 2 from the root the way the lock sets out, 3 from the tip back the way it comes in, each about a third of its length. Draw the curve over the drawing and move them until it runs within 1 px of the middle between the lock's two drawn edges.
-4. `deep` is 0 at the root. For the tip find the same height in the side or the turned view and read how far it lies behind the surface's outline. That is the way along the look; `deep` is the shortest way to the surface, less where the surface slants (there an eighth less). Tips hidden there go in even steps between their neighbours: 0 at the temple to 23 mm at the parting. Begin the handles at 0 and a third of the tip's; they may be below 0.
+4. `deep` is 0 at the root. For a tip seen in two views `inside` gives it, as in the example. It is the shortest way to the surface, not the way along the look. Tips hidden there go in even steps between their neighbours: 0 at the temple to 23 mm at the parting. Begin the handles at 0 and a third of the tip's; they may be below 0.
 5. `width`: as drawn, then wider until neighbours overlap down to where they part, for what does not overlap is a slit. 9 to 31 mm.
 6. `height`: 2 mm for the thinnest, 4.5 for the widest.
 7. `lift`: every other lock .8 to 1 mm, or two that overlap cut through each other in a ragged line.
-8. Look from 0, 45, 90 and -45 degrees before building. A slit: wider. A knob at the root: deeper in the mass. A dark wedge under the fringe from the side: both handles 3 mm deeper. `skin` keeps the lock 4 mm off the skin by itself.
+8. Look from 0, 45, 90 and -45 degrees before building. A slit: wider. A knob at the root: deeper in the mass. A dark wedge under the fringe from the side: both handles 3 mm deeper. `skin` keeps the lock about 4 mm off the skin by itself, except at its root; where the skin slants by 40 degrees across the lock, about 2.
 9. Lay the band of light over a copy of the locks with many more points (`rows` 80, `across` 21), or it sinks in between the points of the thin ones.
+
+### A lock between two traced edges
+
+`wide_lock(left, right, inside, skin=...)` in `tool/locks.py`, for sweeps, sheets and locks that share an edge. `sight` and `inside` are as for a slim lock, `front` is the one from its example. In the side view of the character's left, with the face to the picture's left, a pixel of .0015 m and the head's middle in column 300:
+
+    def left_side(u, v):
+        z, y = (300 - u) * .0015, 1.5 - (v - 200) * .0015
+        return np.column_stack([0 * u + .2, y, z]), np.column_stack([0 * u, y, z])      # from .2 m beside the head to its middle
+
+    seam = np.vstack([edge([(150, 130, 0), (165, 170, 0)], front, inside),
+                      edge([(262, 215, 0), (270, 250, .008)], left_side, inside)])      # one edge, read on in the second view where the first sees it edge-on
+
+- An edge runs from the root to the tip, 3 to 7 points. `deep` as for a slim lock, in metres.
+- Both edges end in the same point: put the one tip into both. Edges that end apart are refused.
+- Two neighbours use the same rows down to where they part, then each its own.
+- Which edge is called left does not matter.
+- `bulge` and `groove`, 1.5 mm each: how round it is and how deep the seam. A thin loose one: `thick` .003, `root` .004.
+- Over skin about the 4 mm asked for are left, about 3 at the edges, half where the skin slants by 40 degrees across the lock.
+
+Its form comes from one head of 34 such locks. There the skin was cleared in one pass and one lock lay .9 mm inside it; the tool does two, which moved the five locks that touch skin by up to 3 mm and left them 1.7 mm or more.
 
 ### Hair that hangs
 
@@ -401,7 +432,7 @@ Pictures and reports go to `check/out/`. Each script's second line says what it 
 | Does that picture stand as the preview does? | `check/pose.sh <character>`: `OK` or `OFF` for each motion. It compares the bones, and everything on springs held at the moment and caught in the swing, not the points of the skin. `python3 check/made_up.py out.vrm` writes a figure with springs of many kinds to try it on. Needs numpy and node as well; `PYTHON` names a python that has it |
 | Do its lines lie on the drawn ones? | `python3 check/overlay.py <character> out.png [expression]`: red the outline, blue the edges inside it. For each view it needs `"over"` in `sheet.json`: `{"yaw": 45, "at": [x, y], "height": metres, "metre": metres in a pixel}`; `at` is the pixel where the file's own middle (x 0, depth 0) shows at that height. It reads only PNG with 8 bits a channel, no palette, not interlaced: save a JPEG sheet as such first |
 | Has the skin holes, or faces wound the wrong way? | `python3 check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
-| Do locks end in one point, and does a slim one lie on the head? | `python3 check/locks.py`: `OK` lines, or `FAULT` and exit 1. Needs no character: for changes to `tool/locks.py` and to `lock()` or `tress()` in `tool/kit.py` |
+| Do locks end in one point and lie on the head, off the skin? | `python3 check/locks.py`: `OK` lines, or `FAULT` and exit 1. Needs no character: for changes to `tool/locks.py` and to `lock()` or `tress()` in `tool/kit.py` |
 | Does the mouth tool cut and sew cleanly? | `python3 check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
 | Does the inner side of a lowered arm keep its shape? | `blender -b --factory-startup --python-exit-code 1 --python check/armpit.py`: `OK` lines, or `WRONG` and exit 1. A made-up shoulder, no character: it tests the tool, look at yours yourself |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |

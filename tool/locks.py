@@ -1,5 +1,5 @@
 """Locks of hair laid on the head: lock(), slim, from four points of a curve, a width and a height; wide_lock(), between two traced edges. numpy only; metres.
-A point is (u, v, deep): two numbers that say where in a view it is seen, and how far under the hair's outer surface it lies, below 0 outside. The curve of a slim lock runs in these three, and only then is each of its points laid on the head, so it cannot leave the surface between them."""
+A point is (u, v, deep): two numbers that say where in a view it is seen, and how far under the hair's outer surface it lies, below 0 outside. The curve of a slim lock runs in these three, and only then is each of its points laid on the head, so it cannot leave the surface between them. Between the rows of points the faces are straight: more rows where the head bends sharply."""
 import numpy as np
 from kit import path, pointed
 
@@ -11,23 +11,26 @@ def curve(points, t):
     return (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * b + 3 * t * t * (1 - t) * c + t ** 3 * d
 
 
-def place(points, sight, inside, samples=1251):
+def place(points, sight, inside, name="", samples=1251):
     """(u, v, deep) as places on the head. sight(u, v): from where to where one looks there, two rows of points; inside(x, y, z): how far under the surface a place lies, as for tool/field.py.
-    Where the look never gets so deep it is the deepest place on its way."""
+    A look that never gets so deep, as beside the outline, gives the deepest place on its way, and that is printed."""
     u, v, deep = np.asarray(points, float).T
     near, far = (np.asarray(p, float) for p in sight(u, v))
     way = near[:, None] + (far - near)[:, None] * np.linspace(0, 1, samples)[None, :, None]
     d = inside(*np.moveaxis(way, 2, 0)) - deep[:, None]
     met, row = (d > 0).any(1), np.arange(len(u))
+    if not met.all():
+        short = np.where(met, 0, -d.max(1))
+        print(f"{name or 'a lock'}: {(~met).sum()} of {len(u)} points never get as deep as asked, the worst is number {short.argmax()} from the root, by {short.max() * 1000:.1f} mm")
     i = np.maximum(np.where(met, (d > 0).argmax(1), d.argmax(1)), 1)
     a, b = d[row, i - 1], d[row, i]
     k = np.where(met, np.clip(-a / np.where(b == a, 1, b - a), 0, 1), 1)[:, None]
     return way[row, i - 1] * (1 - k) + way[row, i] * k
 
 
-def edge(points, sight, inside):
+def edge(points, sight, inside, name=""):
     """A traced edge for wide_lock(): (u, v, deep) as (x, y, z, deep). Pieces of one edge read in several views are put together with np.vstack."""
-    return np.column_stack([place(points, sight, inside), np.asarray(points, float)[:, 2]])
+    return np.column_stack([place(points, sight, inside, name), np.asarray(points, float)[:, 2]])
 
 
 def slope(P, inside, e=.0005): return np.stack([inside(*(P + d).T) - inside(*(P - d).T) for d in np.eye(3) * e], 1) / (2 * e)
@@ -44,18 +47,21 @@ def nearest(P, skin):
     return skin[0][i], skin[1][i]
 
 
-def lock(points, sight, inside, width, height, lift=0.0, rows=22, across=7, root=.006, skin=None, clear=.004):
+def lock(points, sight, inside, width, height, lift=0.0, rows=22, across=7, root=.006, skin=None, clear=.004, name=""):
     """Points and faces of a closed lock: outside a hill of that height, behind flat, its tip one point. The root sinks by root under the surface.
-    lift: how far the whole lock is raised, so that neighbours do not cut through each other. skin: (points, outward normals) to stay clear of. across: an odd number."""
+    lift: how far the whole lock is raised, so that neighbours do not cut through each other. across: an odd number.
+    skin: (points, outward normals); where the lock comes nearer than clear it is raised along its own outward way. That leaves about clear, less where the skin slants against the lock (half of it at 40 degrees), and nothing is raised at the root, the first tenth. name: for what is printed."""
     t, q = np.linspace(0, 1, rows), np.linspace(-1, 1, across)
     soft = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     w = width / 2 * np.minimum(1, .72 + 1.1 * t) * (1 - t ** 3.4) ** .9
     h = height * (1 - t ** 2.2) ** .8 * (.25 + .75 * soft(t / .25))
-    M = place(curve(points, t), sight, inside)
+    M = place(curve(points, t), sight, inside, name)
     D = np.gradient(M, axis=0)
-    D /= np.linalg.norm(D, axis=1, keepdims=True)
+    if (long := np.linalg.norm(D, axis=1, keepdims=True)).min() < 1e-6: raise ValueError(f"{name or 'a lock'}: its curve stands still at row {long.argmin()}: are two of its points the same?")
+    D = D / long
     S = np.cross(D, outward(M, inside))
-    S /= np.linalg.norm(S, axis=1, keepdims=True)
+    if (long := np.linalg.norm(S, axis=1, keepdims=True)).min() < 1e-3: raise ValueError(f"{name or 'a lock'}: its curve runs straight into the head at row {long.argmin()}")
+    S = S / long
     N = np.cross(S, D)
     M = M + N * (lift - root * np.clip(1 - t / .25, 0, 1) ** 1.5)[:, None]
     flat = M[:, None] + S[:, None] * (w[:, None] * q)[..., None]
@@ -68,14 +74,15 @@ def lock(points, sight, inside, width, height, lift=0.0, rows=22, across=7, root
             out = np.maximum(out, (e[2:] + e[:-2]) / 2)
         flat = flat + N[:, None] * out[:, None, None]
     P = flat + N[:, None] * (h[:, None] * (1 - q * q) - .0002)[..., None]
-    P, tip, last = np.vstack([P[:-1].reshape(-1, 3), P[-1, across // 2]]), (rows - 1) * across, (rows - 2) * across
-    F = [(i + j, i + (j + 1) % across, i + across + (j + 1) % across, i + across + j) for i in range(0, last, across) for j in range(across)]      # the last of each row is the flat back
-    return P, F + [(last + j, last + (j + 1) % across, tip) for j in range(across)] + [tuple(range(across))[::-1]]
+    P[-1] = P[-1, across // 2]
+    made = pointed(P, None, [tuple(range(across))[::-1]])      # the last side of each ring is the flat back
+    return made.p, made.f
 
 
-def wide_lock(left, right, inside, thick=.004, bulge=.0015, groove=.0015, rows=32, across=9, root=.006, skin=None, clear=.004):
+def wide_lock(left, right, inside, thick=.004, bulge=.0015, groove=.0015, rows=32, across=9, root=.006, skin=None, clear=.004, name=""):
     """Points and faces of a closed lock between two edges, rows of (x, y, z, deep) from the root to the tip they share. Neighbours share an edge until they part.
-    bulge: how far the middle stands out; groove: how far the edges are drawn in, so that the seam between two locks shows. The rest as for lock(), but at its edges it may come nearer to the skin than clear, by about the groove."""
+    bulge: how far the middle stands out; groove: how far the edges are drawn in, so that the seam between two locks shows. The rest as for lock(); over skin it gives about the room asked for in its middle, less at its edges and where the skin slants across it (half at 40 degrees)."""
+    if (gap := np.linalg.norm(np.subtract(left[-1], right[-1])[:3])) > 1e-4: raise ValueError(f"{name or 'a lock'}: its edges end {gap * 1000:.1f} mm apart, and they have to share their tip")
     t, q = np.linspace(0, 1, rows), np.linspace(-1, 1, across)
     L, R = path(left, rows), path(right, rows)
     w = (q[None, :, None] + 1) / 2
@@ -90,14 +97,15 @@ def wide_lock(left, right, inside, thick=.004, bulge=.0015, groove=.0015, rows=3
     up = (bulge * (1 - Q ** 2) - groove * np.clip((T - .2) / .3, 0, 1) * abs(Q) ** 5) * end - root * np.clip(1 - T / .18, 0, 1) ** 2
     low = up - thick * end - .0004
     if skin is not None:
-        at, U = nearest(P, skin)
-        out = (np.maximum(clear - ((P + N * low[:, None] - at) * U).sum(1), 0) / np.maximum((U * N).sum(1), .5) * np.clip((T - .1) / .15, 0, 1)).reshape(rows, across)
-        for k in range(14):      # spread first, then evened, or it comes out faceted
-            e = np.pad(out, 1, "edge")
-            mean = (e[2:, 1:-1] + e[:-2, 1:-1] + e[1:-1, 2:] + e[1:-1, :-2]) / 4
-            out = np.maximum(out, mean) if k < 6 else mean
-        k = np.clip((t[:, None] - .7) / .25, 0, 1)
-        P = P + N * (out * (1 - k) + out.max(1, keepdims=True) * k).reshape(-1, 1)      # at the tip all across give way alike
+        for _ in range(2):      # the evening takes room away again; once leaves slanted skin bare
+            at, U = nearest(P, skin)
+            out = (np.maximum(clear - ((P + N * low[:, None] - at) * U).sum(1), 0) / np.maximum((U * N).sum(1), .5) * np.clip((T - .1) / .15, 0, 1)).reshape(rows, across)
+            for k in range(14):      # spread first, then evened, or it comes out faceted
+                e = np.pad(out, 1, "edge")
+                mean = (e[2:, 1:-1] + e[:-2, 1:-1] + e[1:-1, 2:] + e[1:-1, :-2]) / 4
+                out = np.maximum(out, mean) if k < 6 else mean
+            k = np.clip((t[:, None] - .7) / .25, 0, 1)
+            P = P + N * (out * (1 - k) + out.max(1, keepdims=True) * k).reshape(-1, 1)      # at the tip all across give way alike
     top, under = ((P + N * h[:, None]).reshape(rows, across, 3) for h in (up, low))
     made = pointed(np.concatenate([top, under[:, ::-1]], 1), None, [tuple(range(2 * across))[::-1]])
     i = rows // 2 * across + across // 2
