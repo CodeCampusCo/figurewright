@@ -155,7 +155,7 @@ def main():
     file, out, *ids = sys.argv[1:]
     if caught := "caught" in ids: ids.remove("caught")
     if "lifted" in ids: ids = [id + "-lifted" for id in ids if id != "lifted"] or [id for id, m in pose.motions().items() if "of" in m]
-    if unknown := [i for i in ids if i not in pose.motions()]: sys.exit(f"no motion {unknown[0]}; there are {', '.join(pose.motions())}")
+    for id in ids: pose.known(id)
     vrm = Dressed(file)
     covered, skin = sum(c.sum() for c in vrm.covered), sum(len(c) for c, s in zip(vrm.covered, vrm.skin) if s)
     if not covered: sys.exit("FAILED: no skin counts as covered, so nothing was looked at")

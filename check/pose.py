@@ -114,19 +114,30 @@ class Clip(Glb):
         return turns, hips
 
 
-def motions(): return {m["id"]: m for m in json.load(open(os.path.join(HERE, "../motions/motions.json")))}
+def motions(own=False):
+    """What motions.json names, by id; with own, what the user has in local/motions too."""
+    all_ = {}
+    for folder in ("motions", "local/motions")[:1 + own]:
+        file = os.path.join(HERE, "..", folder, "motions.json")
+        for m in json.load(open(file, encoding="utf-8")) if os.path.exists(file) else []: all_.setdefault(m["id"], {**m, "folder": folder})      # an id that both have is the tool's
+    return all_
+
+
+def known(id):
+    if id not in (all_ := motions(own=True)): sys.exit(f"no motion {id}; there are {', '.join(all_)}")
 
 
 def clips(id):
-    """The files of a motion of motions.json, each with the seconds that it is played."""
-    return [(c, f.get("seconds", c.duration)) for f in motions()[id]["files"] for c in [Clip(os.path.join(HERE, "../motions", f["file"] + ".vrma"))]]
+    """The files of a motion, each with the seconds that it is played."""
+    m = motions(own=True)[id]
+    return [(c, f.get("seconds", c.duration)) for f in m["files"] for c in [Clip(os.path.join(HERE, "..", m["folder"], f["file"] + ".vrma"))]]
 
 
 def moment(id, t):
-    """What Clip.pose gives, for a motion of motions.json: its files one after another. A loop begins again after its end; any other motion holds its last pose."""
+    """What Clip.pose gives, for a motion: its files one after another. A loop begins again after its end; any other motion holds its last pose."""
     parts = clips(id)
     whole = sum(long for _, long in parts)
-    t = t % whole if motions()[id].get("loop") else min(max(t, 0), whole)
+    t = t % whole if motions(own=True)[id].get("loop") else min(max(t, 0), whole)
     for c, long in parts:
         if t <= long or c is parts[-1][0]: return c.pose(min(t, c.duration))
         t -= long

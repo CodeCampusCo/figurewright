@@ -13,14 +13,15 @@ export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: 
 export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true};
 
 /// Several files as one motion.
-async function clipOf(motion, vrm) {
+async function clipOf(motion, vrm, folder) {
   if (motion === DRAWN) return {duration: 1, pose: () => ({rotations: {}, hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
-  const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../motions/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
+  const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../${folder}/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
 }
 
 export class Stage {
   view = {yaw: 0, pitch: 4, zoom: 1, frame: "body", pan: [0, 0]};
+  motions = []; own = [];   // the tool's, which the checks play, and the user's in local/motions
   speed = 1; paused = false; face = null; gaze = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
   static async create(canvas, size) { const s = new Stage(); await s.#start(canvas, size); return s; }
   async #start(canvas, size) {
@@ -32,6 +33,7 @@ export class Stage {
     this.key = new THREE.DirectionalLight(0xffffff, 2.6); this.form = new THREE.Group().add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 0.9), this.key, this.key.target);
     this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
     this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
+    this.own = (await json("../local/motions/motions.json").catch(e => { console.warn(e); return []; })).filter(m => !this.motions.some(o => o.id === m.id));
   }
 
   async load(name) {
@@ -65,8 +67,8 @@ export class Stage {
 
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
   async play(id, {fresh = false} = {}) {
-    const motion = [DRAWN, ...this.motions].find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"`);
-    this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm)); if (this.wanted !== id) return;
+    const all = [DRAWN, ...this.motions, ...this.own], motion = all.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"; there are ${all.map(m => m.id).join(", ")}`);
+    this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm, this.own.includes(motion) ? "local/motions" : "motions")); if (this.wanted !== id) return;
     if (motion.travel) motion.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.#place(); }
     this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
   }

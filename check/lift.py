@@ -102,7 +102,8 @@ def extra():
     for m in pose.motions().values():
         if "of" in m: continue
         for f in m["files"]: motion(os.path.join(MOTIONS, f["file"] + ".vrma"), os.path.join(MOTIONS, f["file"] + "_lifted.vrma"))
-        motions.append({**m, "id": m["id"] + "-lifted", "name": m["name"] + ", lifted", "group": "Shoulders lifted", "of": m["id"], "files": [{**f, "file": f["file"] + "_lifted"} for f in m["files"]]})
+        m = {k: v for k, v in m.items() if k not in ("group", "folder")}      # the preview has one button for both
+        motions.append({**m, "id": m["id"] + "-lifted", "name": m["name"] + ", lifted", "of": m["id"], "files": [{**f, "file": f["file"] + "_lifted"} for f in m["files"]]})
     write("motions.json", [" " + line(m) for m in motions])
     poses = [q for p in stances.poses().values() if "of" not in p and (q := posed(p))]
     write("poses.json", [" " + line({k: v for k, v in p.items() if k != "turns"})[:-1] + ',\n  "turns": {' + ",\n            ".join(f"{line(bone)}: {line(t)}" for bone, t in p["turns"].items()) + "}}" for p in poses])
