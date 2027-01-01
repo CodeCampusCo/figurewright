@@ -6,7 +6,7 @@ Figurewright makes VRM characters by script. The user is agents; the preview is 
 - Build with `tool/build.sh <character> [part ...]`. With the same Blender on the same system, the same sources give the same file, byte for byte: after a change that should change nothing, compare the hash.
 - Check your own work from every side and in motion, then show the first round with its known faults (of a head, first mend what is plainly off); each fault gets a fixed number of tries, counted by `check/mends.py` ("Mending" in SKILL.md). Checks need the preview server.
 - `characters/` belongs to whoever uses the tool and stays out of git, scripts, drawings and models alike. Nothing in the tool, the checks or the docs may need a particular character.
-- Test motions are CC0 files. Add others only with a licence that lets anyone reuse them, and note it in `motions/README.md`.
+- Test motions are CC0 files, but for those that `motions/README.md` names with their terms. Add others only if anyone may reuse and pass them on, and note it there.
 - The preview plays files as they are: mend a fault in the character, not in the page.
 - Changing the tool, the checks or the docs: [CONTRIBUTING.md](CONTRIBUTING.md) has a way of checking your own work.
 - All text in the repo and the page is English.

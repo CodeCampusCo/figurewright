@@ -61,4 +61,4 @@ Open an [issue](https://github.com/CodeCampusCo/figurewright/issues) with your s
 
 ## Licence
 
-The code is [MIT](LICENSE). The motion clips (`.vrma`) are CC0, by Quaternius: [motions/README.md](motions/README.md). Libraries under `preview/vendor` keep their own: [LICENSES.md](preview/vendor/LICENSES.md). The characters you make are not covered by this licence. What others may do with one stands in its own file, from `authors` and `terms` in its `parts.json`; what you leave out gets the strictest term. Use only drawings you have the rights to.
+The code is [MIT](LICENSE). The motion clips (`.vrma`) are CC0, by Quaternius, but for the `cmu_` ones, which may not be resold: [motions/README.md](motions/README.md). Libraries under `preview/vendor` keep their own: [LICENSES.md](preview/vendor/LICENSES.md). The characters you make are not covered by this licence. What others may do with one stands in its own file, from `authors` and `terms` in its `parts.json`; what you leave out gets the strictest term. Use only drawings you have the rights to.

@@ -1,8 +1,16 @@
 # Test motions
 
-The `.vrma` files are clips of the Universal Animation Library [1](https://quaternius.com/packs/universalanimationlibrary.html) (`ual1_`) and [2](https://quaternius.com/packs/universalanimationlibrary2.html) (`ual2_`) by [Quaternius](https://quaternius.com), converted to VRM Animation. They are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, credit not required, given with thanks.
+The `ual` files are clips of the Universal Animation Library [1](https://quaternius.com/packs/universalanimationlibrary.html) (`ual1_`) and [2](https://quaternius.com/packs/universalanimationlibrary2.html) (`ual2_`) by [Quaternius](https://quaternius.com), converted to VRM Animation. They are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, credit not required, given with thanks.
 
-`motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet; `run` stays on the spot for the checks, and the button "Run" plays `run-forward`; walking has a button for each, `walk-forward` and `walk`.
+**Not CC0: the `cmu_` files**, from the [Carnegie Mellon University Motion Capture Database](http://mocap.cs.cmu.edu/). `cmu_13_41` is a piece of its motion 13_41, a jump, taken from the BVH conversion by Bruce Hahne, who places "no additional restrictions" on it, and put onto the skeleton of the other clips. Its arms were opened, or the hands would pass through clothes: by 10 degrees where they hang, fading out until they are level, and by up to 9 more in the crouch. The database says of its data:
+
+> The motion capture data may be copied, modified, or redistributed without permission.
+
+> This data is free for use in research projects. You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form.
+
+So these files and their lifted versions may be passed on and built into what you sell, but not sold themselves. Whoever publishes results is asked to write: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+
+`motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet; `run` stays on the spot for the checks, and the button "Run" plays `run-forward`; walking has a button for each, `walk-forward` and `walk`. The button "Jump" plays `jump-plain`; `jump` is an older one of three clips.
 
 ## Your own
 
@@ -20,7 +28,7 @@ Put `.vrma` files of your own in `local/motions/`, which git ignores, with a `mo
 
 A living shoulder rises with the arm. In these clips the shoulder bone hardly does. So there is an extra set beside the old one: each `id` ends in `-lifted`, and the buttons of the preview play it. `of` names the entry it was made from. The old clips and poses are unchanged and stay the ones that the checks play unless told otherwise. A pose in which nothing was missing, such as `stand`, has no lifted one.
 
-**What was changed in the CC0 files**: the `_lifted.vrma` files are the clips above with new keys for both shoulder bones and both upper arms, 30 a second and at the old keys; everything else in them is as it was. They are CC0 as well. The arm points where it did and keeps its roll. As its root moves, a hand ends up to 4 cm from where it was, and the distance between the hands changes by up to 3 cm. `python3 check/lift.py set` makes the set anew, `python3 check/lift.py in.vrma out.vrma` lifts a clip of your own.
+**What was changed**: the `_lifted.vrma` files are the clips above with new keys for both shoulder bones and both upper arms, 30 a second and at the old keys; everything else in them is as it was. Each has the terms of the clip it was made from. The arm points where it did and keeps its roll. As its root moves, a hand ends up to 4 cm from where it was, and the distance between the hands changes by up to 3 cm. `python3 check/lift.py set` makes the set anew, `python3 check/lift.py in.vrma out.vrma` lifts a clip of your own.
 
 **How far** is a choice made by eye beside photographs of people, not a measured law: nothing until the arm is 30 degrees above hanging, 9 degrees of lift with the arm level, 19 at 124, 35 at 168, 40 straight up; and forward by a fifth of the angle that the arm points forward.
 
