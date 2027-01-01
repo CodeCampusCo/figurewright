@@ -134,6 +134,7 @@ def old_hair(S, meshes, chains):
     """The hair still has keys of its own, "guides" and "ring": the same chains, not yet entries in "moves"."""
     G = S.get("guides"); R = S.get("ring")
     if not G: return
+    if isinstance(G["pull"], list): fail(['"guides": "pull" is one number here; a list, one for each joint, goes with "hang" in "moves"'])
     of = lambda ok: [o for o in meshes if ok(o.name)]; same = {**{k: G[k] for k in ("pull", "drag", "hit")}, "gravity": .1, "from": "head", "pushed_by": ["head", "neck", "chest", "arms"]}; lines = json.load(open(os.path.join(chains.here, G["file"])))
     chains.hang({**same, "along": G["file"], "joints": G["joints"], "start": G["from"], "closer": G["closer"]}, of(lambda n: n.split("_Art")[0] in lines))
     if R: chains.hang({**same, "name": "back", "chains": R["chains"], "gap": 2 * R["front_gap"], "joints": R["joints"], "start": R["from"], "end": R["to"], "axis": R["centre"]}, of(lambda n: re.search(R["parts"], n)), smooth)

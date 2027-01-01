@@ -20,6 +20,6 @@ for f in sys.argv[1:]:
     else:
         for x in E.get('VRMC_springBone', {}).get('springs', []):
             J = x['joints']
-            if under(J[0]['node']): add([j['node'] for j in J], [sorted({round(j.get(k, d), 2) for j in J[:-1]}) for k, d in (('stiffness', 1), ('dragForce', .5), ('gravityPower', 0), ('hitRadius', 0))])
+            if under(J[0]['node']): add([j['node'] for j in J], [list(dict.fromkeys(round(j.get(k, d), 2) for j in J[:-1])) for k, d in (('stiffness', 1), ('dragForce', .5), ('gravityPower', 0), ('hitRadius', 0))])
     print('\n' + f.split('/')[-1], 'VRM0' if 'VRM' in E else 'VRM1', '| chains x (joints, cm, stiffness, drag, gravity, radius)')
     for k, n in sorted(rows.items(), key=lambda r: -r[0][1])[:9]: print('  ', n, 'x', k)
