@@ -24,6 +24,8 @@ def save(g, rest, out):
 def toon(g, S, extras):
     """The materials that Blender wrote become toon materials. extras: material name -> its light and shade colours."""
     first = lambda table, name: next(row[1:] for row in table if re.search(row[0], name))
+    for row in S["edge"]:
+        if len(row) > 2 and not (len(row) == 3 and type(row[2]) in (int, float) and 0 < row[2] <= 1): sys.exit(f"EDGE {row}: an entry is [pattern, edge, soft], soft above 0 and at most 1")
     lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
     for m in g["materials"]:
         x = extras.get(m["name"], {}); pbr = m["pbrMetallicRoughness"]; tex = pbr.get("baseColorTexture"); base = pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]
@@ -32,7 +34,6 @@ def toon(g, S, extras):
         wide, *line = first(S["outline"], "skin" if "deep" in x else m["name"])   # line: the drawn line's own colour, if one is given
         if wide: wide += x.get("deep", 0)   # skin sunk under the nose's line draws the skin's outline from down there (tool/groove.py)
         edge, *soft = first(S["edge"], m["name"])   # soft: how far to either side of the edge light passes into shade, if given
-        if soft and not (len(soft) == 1 and type(soft[0]) in (int, float) and 0 < soft[0] <= 1): sys.exit(f'EDGE of {m["name"]}: an entry is [pattern, edge, soft], soft above 0 and at most 1, not {soft}')
         toon = {"specVersion": "1.0", "transparentWithZWrite": False, "renderQueueOffsetNumber": 0, "shadeColorFactor": [min(1, b * r) for b, r in zip(base, ratio)],
                 "shadingShiftFactor": -edge, "shadingToonyFactor": 1 - soft[0] if soft else 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
         if tex: tex.pop("texCoord", None); toon["shadeMultiplyTexture"] = {"index": tex["index"]}   # one set of texture coordinates is all there is; Blender writes -1 for it when the mesh has been joined
