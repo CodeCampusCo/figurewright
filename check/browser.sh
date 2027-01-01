@@ -1,7 +1,7 @@
 # Sourced by the checks. `page address javascript [picture]` opens a page on the preview's server, runs the script, prints what it returns as plain lines, and may take a picture. What goes wrong is printed instead, and the status is 1.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); SITE=${FIGUREWRIGHT_URL:-http://127.0.0.1:${FIGUREWRIGHT_PORT:-8797}}
 curl -sf -o /dev/null "$SITE/preview/" || { echo "The preview is not running: python3 preview/serve.py"; exit 1; }
-LONGEST=600   # seconds that a script may take; chosen, far above the longest check, which takes half a minute
+LONGEST=600   # seconds that a script may take; chosen, far above the longest check
 page(){ local s="fw-$$-$RANDOM$RANDOM" r bad; ab(){ agent-browser --session "$s" "$@" 2>&1; }
   r=$(answer "$@"); bad=$?; ab close > /dev/null; printf %s "$r" | python3 -I -c 'import json,sys; t=sys.stdin.read()
 try: print(json.loads(t))
