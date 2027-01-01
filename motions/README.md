@@ -13,7 +13,9 @@ The database says of its data:
 
 > This data is free for use in research projects. You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form.
 
-So these files and their lifted versions may be passed on and built into what you sell, but not sold themselves. Whoever publishes results is asked to write: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+So these files and their lifted versions may be passed on and built into what you sell, but not sold themselves. Of those who publish results the database asks, without demanding it:
+
+> If you publish results obtained using this data, we would appreciate it if you would send the citation to your published paper to jkh+mocap@cs.cmu.edu, and also would add this text to your acknowledgments section: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 `motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet. Walking has two buttons, `walk-forward` and `walk` on the spot. The button "Run" plays `jog`; `run` on the spot and `run-forward` are faster and there for the checks. The button "Jump" plays `jump-plain`; `jump` is an older one of three clips.
 
