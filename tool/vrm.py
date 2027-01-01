@@ -57,12 +57,14 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=
     face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
     expressions = {e: {"morphTargetBinds": [{"node": face_node, "index": targets.index(k), "weight": 1.0}], "isBinary": False, "overrideBlink": "none", "overrideLookAt": "none", "overrideMouth": "none"} for e, k in shapes.items() if k in targets}
     toon(g, S, extras)
-    at = lambda b: bones[b][1] if b in bones else 0 * bones["hips"][1]   # Armature stands at 0
-    shape = lambda b, a, t, r: {"node": node[b], "shape": {"capsule": {"offset": gl(a - at(b)), "tail": gl(t - at(b)), "radius": r}} if t else {"sphere": {"offset": gl(a - at(b)), "radius": r}}}
+    node[None] = next(i for i, x in enumerate(g["nodes"]) if node["hips"] in x.get("children", []))   # what hangs on no bone is on the node above the hips, which stands at 0
+    at = lambda b: bones[b][1] if b else Vector()
+    PLANE = "VRMC_springBone_extended_collider"; level = lambda a, r: {"extensions": {PLANE: {"specVersion": "1.0", "shape": {"plane": {"offset": [round(c, 6) + 0.0 for c in gl(a + Vector((0, 0, r)))], "normal": [0, 1, 0]}}}}}   # a player that scales the figure need not scale the ball's radius
+    shape = lambda b, a, t, r: {"node": node[b], "shape": {"capsule": {"offset": gl(a - at(b)), "tail": gl(t - at(b)), "radius": r}} if t else {"sphere": {"offset": gl(a - at(b)), "radius": r}}, **({} if b else level(a, r))}
     colliders = [shape(*c) for L in pushers.values() for c in L]; groups, n = [], 0
     for name, L in pushers.items(): groups.append({"name": name, "colliders": list(range(n, n + len(L)))}); n += len(L)
     swinging = [{"name": c, **({"center": node[centre]} if centre else {}), **({"colliderGroups": [list(pushers).index(k) for k in by]} if by else {}), "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, by, joints in springs]
-    g["extensionsUsed"] = sorted({*g["extensionsUsed"], "VRMC_vrm"} | ({"VRMC_springBone"} if springs else set()) | ({"VRMC_node_constraint"} if turning or any(c for *_, c in helpers.values()) else set()))
+    g["extensionsUsed"] = sorted({*g["extensionsUsed"], "VRMC_vrm"} | ({"VRMC_springBone"} if springs else set()) | ({PLANE} if any(not b for L in pushers.values() for b, *_ in L) else set()) | ({"VRMC_node_constraint"} if turning or any(c for *_, c in helpers.values()) else set()))
     for b, (_, _, c) in helpers.items():
         if c: kind, source, how = c; g["nodes"][node[b]].setdefault("extensions", {})["VRMC_node_constraint"] = {"specVersion": "1.0", "constraint": {kind: {"source": node[source], **how}}}
     for b, (_, _, source, share, roll) in turning.items(): g["nodes"][node[b]].setdefault("extensions", {})["VRMC_node_constraint"] = {"specVersion": "1.0", "constraint": {"roll": {"source": node[source], "rollAxis": "X", "weight": share}} if roll else {"rotation": {"source": node[source], "weight": share}}}

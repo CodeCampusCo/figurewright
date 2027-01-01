@@ -40,7 +40,7 @@ def colliders(S, bones):
     wrong = []
     for name, L in S.get("colliders", {}).items():
         for c in L if isinstance(L, list) else [L]:
-            good = isinstance(c, dict) and (c.get("fit") in FITS and FITS[c["fit"]] - {"legs": {"over"}, "chains": {"which"}}.get(c["fit"], set()) <= c.keys() <= FITS[c["fit"]] and (c["fit"] != "chains" or HANG["name"](c["of"]) and number(.001, 2)(c["radius"]) and ("which" not in c or isinstance(c["which"], list) and c["which"] and all(whole(0)(i) for i in c["which"]))) if "fit" in c else {"bone", "at", "radius"} <= c.keys() <= {"bone", "at", "to", "radius"} and c["bone"] in bones and triple(c["at"]) and triple(c.get("to", c["at"])) and number(.001, 2)(c["radius"]))
+            good = isinstance(c, dict) and (c.get("fit") in FITS and FITS[c["fit"]] - {"legs": {"over"}, "chains": {"which"}}.get(c["fit"], set()) <= c.keys() <= FITS[c["fit"]] and (c["fit"] != "chains" or HANG["name"](c["of"]) and number(.001, 2)(c["radius"]) and ("which" not in c or isinstance(c["which"], list) and c["which"] and all(whole(0)(i) for i in c["which"]) and len({*c["which"]}) == len(c["which"]))) if "fit" in c else {"bone", "at", "radius"} <= c.keys() <= {"bone", "at", "to", "radius"} and c["bone"] in bones and triple(c["at"]) and triple(c.get("to", c["at"])) and number(.001, 2)(c["radius"]))
             if not good: wrong.append(f'collider {name}: {c} is neither {{"bone", "at", "to", "radius"}} with a bone there is, nor {{"fit": "chest", "over", "count"}}, {{"fit": "upperArms", "over"}}, {{"fit": "legs"}} with or without "over", {{"fit": "floor"}}, nor {{"fit": "chains", "of", "radius"}} with or without "which"')
     return wrong
 def own_joints(S, bones, person):

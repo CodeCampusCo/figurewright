@@ -72,7 +72,7 @@ class Chains:
     def curtain(self, K, pieces, ease):
         name, n, gap = K["name"], K["chains"], math.radians(K.get("gap", 0)); P = [v.co for o in pieces for v in o.data.vertices]; Z, way = self.heights(K, P); near_ = K.get("axis"); root = self.bones[K["from"]][1]; cx, cy = (near_[0], -near_[1]) if near_ else (root.x, root.y)
         turn = lambda p: math.atan2(p.x - cx, cy - p.y) % (2 * math.pi)   # 0 straight ahead, a quarter to its left
-        step = (2 * math.pi - gap) / (n - 1) if gap else 2 * math.pi / n; first = gap / 2 if gap else step / 2; sides = []; clear = [c for k in K["pushed_by"] if not self.fits_later(k) for c in self.pusher(k)]
+        step = (2 * math.pi - gap) / (n - 1) if gap else 2 * math.pi / n; first = gap / 2 if gap else step / 2; sides = []; clear = [c for k in K["pushed_by"] if not self.fits_later(k) for c in self.pusher(k) if c[0]]   # the floor, which has no bone, would only move them outward
         for i in range(n):
             a = first + step * i; out = Vector((math.sin(a), -math.cos(a), 0)); line, r = [], None
             for z in Z:
@@ -107,11 +107,11 @@ class Chains:
         if name not in self.pushers: self.pushers[name] = [c for k in self.listed(name) for c in ({"chest": self.chest, "upperArms": self.arms, "legs": lambda k: self.legs(name, k.get("over")), "floor": self.floor, "chains": self.hung}[k["fit"]](k) if "fit" in k else [(k["bone"], place(k["at"]), place(k["to"]) if "to" in k else None, k["radius"])])]
         return self.pushers[name]
     def clothed(self, k, scale=1): return fit.tree([o for o in self.meshes if o.name == "Body" or k["over"] and re.search(k["over"], o.name)], lambda c: True, scale)
-    def floor(self, k): return [("Armature", Vector((0, 0, -100 - self.S.get("lift", 0))), None, 100)]   # a ball so large that its top is level (100 m, chosen), on the node above the hips, which stays when a player lowers them
+    def floor(self, k): return [(None, Vector((0, 0, -100 - self.S.get("lift", 0))), None, 100)]   # on no bone, since all come down with the hips. The writer makes it a plane; the ball, its top level with the floor (100 m, chosen), is for players that know no planes
     def hung(self, k):
         """Capsules on the joints of a curtain that hangs already, for what lies over it. Set back towards its axis by their radius, so that their outer side is the chain's line."""
-        made, chains = [], [(names, K) for name, names, K in self.made if (n := re.fullmatch(k["of"] + r"(\d+)", name)) and int(n[1]) in k.get("which", [int(n[1])])]
-        if len(chains) < len(k.get("which", [0])): fail([f'a collider lies along chains of {k["of"]}, and no entry before hangs them' + (f': {k["which"]}' if "which" in k else "")])
+        of, which = k["of"], k.get("which"); made, chains = [], [(names, K) for name, names, K in self.made if "chains" in K and K["name"] == of and (which is None or int(name[len(of):]) in which)]
+        if len(chains) < len(which or [0]): fail([f'a collider lies along chains of the curtain {of}, and no entry before hangs them' + (f': {which}' if which else "")])
         for names, K in chains:
             x, y = (K["axis"][0], -K["axis"][1]) if "axis" in K else self.bones[K["from"]][1].xy
             for a, b in zip(names, names[1:]):

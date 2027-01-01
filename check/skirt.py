@@ -88,14 +88,14 @@ def sash(home, *pushed_by):
     r = subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(HERE, "../tool/assemble.py"), "--", os.path.join(home, "parts.json"), file], capture_output=True, text=True)
     if r.returncode: sys.exit("FAULT the figure with a sash does not go together: " + (r.stdout + r.stderr)[-1500:])
     vrm = look.Vrm(file)
-    r = subprocess.run(["node", os.path.join(HERE, "swing.mjs"), file], input=json.dumps([{"turns": {}}, {"motion": "sit", "t": 2.5}, *({"motion": m, "t": t, "caught": True} for m, t in MOVES)]), capture_output=True, text=True)
+    r = subprocess.run(["node", os.path.join(HERE, "swing.mjs"), file], input=json.dumps([{"turns": {}}, {"motion": "sit", "t": 2.5}, {"motion": "sit", "t": 2.5, "scale": 2}, *({"motion": m, "t": t, "caught": True} for m, t in MOVES)]), capture_output=True, text=True)
     if r.returncode: sys.exit("FAULT the sash cannot be swung: " + r.stderr[-1500:])
     return vrm, [np.array(m).reshape(-1, 4, 4).transpose(0, 2, 1) for m in json.loads(r.stdout)]
 
 
 def lies(made):
-    """Where the joints of the sash are at rest, how deep it lies under the floor in sitting (metres), and how often it goes through the skirt in each of the MOVES. The skirt here is the faces between the lines of its chains."""
-    vrm, (rest, sits, *moments) = made
+    """Where the joints of the sash are at rest, how deep it lies under the floor in sitting (metres), also where a player makes the figure twice as large, and how often it goes through the skirt in each of the MOVES. The skirt here is the faces between the lines of its chains."""
+    vrm, (rest, sits, large, *moments) = made
     names = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}
     own = [names[f"Sash_{i}"] for i in range(SASH["joints"])]
     times = [0] * len(moments)
@@ -108,17 +108,32 @@ def lies(made):
                 if abs(np.linalg.det(m)) < 1e-12: continue
                 x, y, t = np.linalg.solve(m, u - p)
                 times[n] += bool(x >= 0 and y >= 0 and x + y <= 1 and 0 <= t <= 1)
-    return rest[own][:, :3, 3], -sits[own][1:, 1, 3].min(), times
+    return rest[own][:, :3, 3], [-now[own][1:, 1, 3].min() for now in (sits, large)], times
 
 
-def pushed(both, bare):
-    (rest, deep, times), (rest_, deep_, times_) = lies(both), lies(bare)
-    if (off := np.linalg.norm(rest - rest_, axis=1).max()) > OFF: yield f"at rest it stands {1000 * off:.0f} mm off its place"
-    if deep > 0: yield f"in sitting it lies {1000 * deep:.0f} mm under the floor"
-    if deep_ < UNDER: yield f"without the floor it lies only {1000 * deep_:.0f} mm under it: this check sees nothing"
-    for (motion, _), n, n_ in zip(MOVES, times, times_):
-        if n: yield f"in {motion} the skirt goes through it"
-        if not n_: yield f"in {motion} the skirt does not go through it without the collider either: this check sees nothing"
+def pushed(both, under, floor):
+    """under, floor: with that collider alone."""
+    (rest, deep, times), (_, deep_, times_), (rest_, held, times__) = lies(both), lies(under), lies(floor)
+    if (off := np.linalg.norm(rest - rest_, axis=1).max()) > OFF: yield f"at rest the skirt pushes it {1000 * off:.0f} mm off its place"
+    for how, d, d_, d__ in zip(("", ", twice as large,"), deep, deep_, held):
+        if max(d, d__) > 0: yield f"in sitting{how} it lies {1000 * max(d, d__):.0f} mm under the floor"
+        if d_ < UNDER: yield f"without the floor{how} it lies only {1000 * d_:.0f} mm under it: this check sees nothing"
+    for (motion, _), n, n_, n__ in zip(MOVES, times, times_, times__):
+        if n or n_: yield f"in {motion} the skirt goes through it"
+        if not n__: yield f"in {motion} the skirt does not go through it without the collider either: this check sees nothing"
+
+
+def level():
+    """The floor has no part in where a curtain's chains hang, even at its height."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    low, at = skirt(), []
+    for v in low.data.vertices: v.co.z -= HEM
+    for by in ([], ["floor"]):
+        bones = {"hips": (None, chains.Vector((0, 0, BELT - HEM)))}
+        hung = chains.Chains({"colliders": {"floor": {"fit": "floor"}}}, "", [low], bones)
+        hung.hang(hang(start=BELT - HEM, end=.001, pushed_by=by, hit=[.005, .05]), [low])
+        at.append([tuple(p) for _, p in bones.values()])
+    if at[0] != at[1]: yield f"it moves a joint by {max(np.linalg.norm(np.subtract(a, b)) for a, b in zip(*at)):.3f} m"
 
 
 def joints(vrm, turns):
@@ -232,15 +247,15 @@ def refused():
         except SystemExit as e:
             if good or "collider legs" not in str(e) or "Rod_" not in str(e): yield f"with a joint beside the thigh that is {hit} thick it says: {e}"
     over = {"under": {"fit": "chains", "of": "skirt", "radius": .05}}
-    for what, c in (("a radius of 0", {"radius": 0}), ("no radius", {"radius": None}), ("no chain", {"which": []}), ("a chain by half", {"which": [1.5]}), ("a pattern for a name", {"of": "skirt.*"}), ("a floor with a radius", {"fit": "floor"})):
+    for what, c in (("a radius of 0", {"radius": 0}), ("no radius", {"radius": None}), ("no chain", {"which": []}), ("a chain by half", {"which": [1.5]}), ("a chain twice", {"which": [1, 1]}), ("a pattern for a name", {"of": "skirt.*"}), ("a floor with a radius", {"fit": "floor"})):
         if not moves.colliders({"colliders": {"under": {k: v for k, v in {**over["under"], **c}.items() if v is not None}}}, BONES): yield f"as a collider it takes {what}"
     for c in (over["under"], {**over["under"], "which": [0, 3]}, {"fit": "floor"}):
         if said := moves.colliders({"colliders": {"under": c}}, BONES): yield f"it refuses a good collider: {said}"
     rod_, cloth = {**SASH, "name": "Rod", "joints": 4, "pushed_by": ["under"]}, skirt()
-    for what, which, entries, good in (("the skirt first", None, "SR", True), ("what it pushes first", None, "RS", False), ("a chain that there is not", [0, CHAINS], "SR", False), ("a skirt that pushes itself", None, "s", False)):
+    for what, which, entries, good in (("the skirt first", None, "SR", True), ("what it pushes first", None, "RS", False), ("a chain that there is not", [0, CHAINS], "SR", False), ("a skirt that pushes itself", None, "s", False), ("a chain that is no curtain", None, "1R", False)):
         hung = chains.Chains({"colliders": {"under": {**over["under"], **({"which": which} if which else {})}}}, "", [cloth, rod], dict(bones))
         try:
-            for e in entries: hung.hang({"S": hang(shares=SHARES), "s": hang(shares=SHARES, pushed_by=["under"], hit=[.005, .05]), "R": rod_}[e], [rod if e == "R" else cloth])
+            for e in entries: hung.hang({"S": hang(shares=SHARES), "s": hang(shares=SHARES, pushed_by=["under"], hit=[.005, .05]), "R": rod_, "1": {**rod_, "name": "skirt1", "pushed_by": []}}[e], [rod if e in "R1" else cloth])
             hung.springs()
             if not good: yield f"it takes {what}"
         except SystemExit as e:
@@ -317,11 +332,11 @@ def heaviest():
 
 
 bad = 0
-with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other, tempfile.TemporaryDirectory() as third, tempfile.TemporaryDirectory() as fourth, tempfile.TemporaryDirectory() as fifth:
+with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other, tempfile.TemporaryDirectory() as third, tempfile.TemporaryDirectory() as fourth, tempfile.TemporaryDirectory() as fifth, tempfile.TemporaryDirectory() as sixth:
     vrm, torn = figure(home, shares=SHARES), figure(other, thighs=101.5)
     tail = figure(third, carrier=f"skirt{CARRIES}_1", shares=SHARES)
-    held, free = sash(fourth, "under", "floor"), sash(fifth)
-    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("what hangs from a joint of the skirt goes with the cloth", carried(tail)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("where five bones move a point, the lightest goes", heaviest()), ("each joint gets its own pull and gravity", each_joint(tail)), ("a \"soft\" chain bends as one curve, and without it is seen not to", one_curve()), ("the skirt and the floor push a sash that hangs over them, and without them it is seen to go through", pushed(held, free)), ("a table that cannot be used is refused", refused())):
+    both, under, floor = sash(fourth, "under", "floor"), sash(fifth, "under"), sash(sixth, "floor")
+    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("what hangs from a joint of the skirt goes with the cloth", carried(tail)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("where five bones move a point, the lightest goes", heaviest()), ("each joint gets its own pull and gravity", each_joint(tail)), ("a \"soft\" chain bends as one curve, and without it is seen not to", one_curve()), ("the skirt and the floor push a sash that hangs over them, and without them it is seen to go through", pushed(both, under, floor)), ("the floor moves no chain of a curtain", level()), ("a table that cannot be used is refused", refused())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))

@@ -1,6 +1,6 @@
 // Where every node of a character is with its skirt and hair hanging or swinging, without a browser: the preview's own stage and player, run in node.
 //   node check/swing.mjs model.vrm < asked.json > places.json
-// asked: [{"motion": "walk", "t": 0.4, "caught": true}, {"turns": {"leftUpperLeg": [9 numbers of a matrix, row by row]}}, ...]. A motion is held at t for a second, as the preview shows a moment, or caught in the swing; a pose is held until things hang still.
+// asked: [{"motion": "walk", "t": 0.4, "caught": true}, {"turns": {"leftUpperLeg": [9 numbers of a matrix, row by row]}}, ...]. A motion is held at t for a second, as the preview shows a moment, or caught in the swing; a pose is held until things hang still. "scale" makes the whole figure larger or smaller, places too.
 // places: for each of them the matrix of each node in the world, by the file's numbers, column by column. Ends with 3 when this node is too old.
 import module from "node:module";
 import fs from "node:fs";
@@ -39,9 +39,9 @@ function rest() {
   return still === 60;
 }
 
-for (const {motion, t = 0, caught, turns} of JSON.parse(fs.readFileSync(0))) {
+for (const {motion, t = 0, caught, turns, scale = 1} of JSON.parse(fs.readFileSync(0))) {
   // each from the rest pose, whatever was asked before
-  stage.travelled = vrm.scene.position.z = 0; vrm.humanoid.resetNormalizedPose(); vrm.humanoid.update(); vrm.scene.updateMatrixWorld(true); vrm.springBoneManager?.reset();
+  vrm.scene.scale.setScalar(scale); stage.travelled = vrm.scene.position.z = 0; vrm.humanoid.resetNormalizedPose(); vrm.humanoid.update(); vrm.scene.updateMatrixWorld(true); vrm.springBoneManager?.reset();
   if (turns) {
     const rotations = Object.fromEntries(Object.entries(turns).filter(([bone]) => vrm.humanoid.getNormalizedBoneNode(bone)).map(([bone, m]) => [bone, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().set(...m)))]));
     stage.motion = {}; stage.clip = {duration: 1, pose: () => ({rotations: {...rotations}, hips: new THREE.Vector3(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};

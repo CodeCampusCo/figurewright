@@ -97,6 +97,16 @@ def lifted_alone(bare, up, thinned=False):
                 if (off := np.abs(v - w).max()) > (NORMAL if k.startswith("NORMAL") else STILL): yield f"{m['name']}: {k} is off by {off:.4f}"
 
 
+def floor(*files):
+    """The plane, and the top of the ball for players that know none."""
+    for vrm in files:
+        c = next(c for c in vrm.g["extensions"]["VRMC_springBone"]["colliders"] if "extensions" in c)
+        plane, ball = c["extensions"]["VRMC_springBone_extended_collider"]["shape"]["plane"], c["shape"]["sphere"]
+        if [*plane["offset"], *plane["normal"]] != [0, 0, 0, 0, 1, 0]: yield f"the plane is {plane}"
+        if abs(ball["offset"][1] + ball["radius"]) > STILL: yield f"the ball's top is at {ball['offset'][1] + ball['radius']}"
+        if vrm.g["nodes"][c["node"]].get("translation", [0, 0, 0]) != [0, 0, 0] or "hips" not in [vrm.g["nodes"][i].get("name") for i in vrm.g["nodes"][c["node"]]["children"]]: yield f"it hangs on node {c['node']}"
+
+
 def everything(vrm):
     """What has to be in the file for the question above to mean something."""
     x = vrm.g["extensions"]
@@ -161,7 +171,7 @@ with tempfile.TemporaryDirectory() as home:
     thin = {"margin": .005, "off": THIN}
     figure(home, "thin-bare", release=thin), figure(home, "thin-up", lift=LIFT, release=thin)
     thinned = [pose.Glb(os.path.join(home, f"thin-{name}-release.vrm")) for name in ("bare", "up")]
-    for question, faults in (("the made-up figure has all that has a place", everything(bare)), ("with \"place\" a sole goes with the bones of its own place", own_place(bare)), ("with \"skin\" it is seen not to", seen_to_fail(skin)), ("the lifted figure differs by the lift alone", lifted_alone(bare, up)), ("the release is cut", smaller(up, release[1])), ("it too differs by the lift alone", lifted_alone(*release)), ("another is thinned", smaller(up, thinned[1], .9)), ("it reaches as far, but for the lift", lifted_alone(*thinned, thinned=True)), ("a thing in the hand is the same", things(home)), ("a lift that makes no sense is refused", refused())):
+    for question, faults in (("the made-up figure has all that has a place", everything(bare)), ("with \"place\" a sole goes with the bones of its own place", own_place(bare)), ("with \"skin\" it is seen not to", seen_to_fail(skin)), ("the lifted figure differs by the lift alone", lifted_alone(bare, up)), ("the floor lies at 0 in all of them", floor(bare, up, *release, *thinned)), ("the release is cut", smaller(up, release[1])), ("it too differs by the lift alone", lifted_alone(*release)), ("another is thinned", smaller(up, thinned[1], .9)), ("it reaches as far, but for the lift", lifted_alone(*thinned, thinned=True)), ("a thing in the hand is the same", things(home)), ("a lift that makes no sense is refused", refused())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))
