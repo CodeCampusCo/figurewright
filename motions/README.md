@@ -2,7 +2,12 @@
 
 The `ual` files are clips of the Universal Animation Library [1](https://quaternius.com/packs/universalanimationlibrary.html) (`ual1_`) and [2](https://quaternius.com/packs/universalanimationlibrary2.html) (`ual2_`) by [Quaternius](https://quaternius.com), converted to VRM Animation. They are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, credit not required, given with thanks.
 
-**Not CC0: the `cmu_` files**, from the [Carnegie Mellon University Motion Capture Database](http://mocap.cs.cmu.edu/). `cmu_13_41` is a piece of its motion 13_41, a jump, taken from the BVH conversion by Bruce Hahne, who places "no additional restrictions" on it, and put onto the skeleton of the other clips. Its arms were opened, or the hands would pass through clothes: by 10 degrees where they hang, fading out until they are level, and by up to 9 more in the crouch. The database says of its data:
+**Not CC0: the `cmu_` files**, from the [Carnegie Mellon University Motion Capture Database](http://mocap.cs.cmu.edu/). They were taken from the BVH conversion by Bruce Hahne, who places "no additional restrictions" on it, put onto the skeleton of the other clips, and the arms opened, or the hands would pass through clothes:
+
+- `cmu_13_41` is a piece of motion 13_41, a jump. Arms: 10 degrees where they hang, fading out until they are level, and up to 9 more in the crouch.
+- `cmu_02_03` is one stride of motion 02_03, a run, made into a loop, with the feet held to the floor and the head levelled. Arms: 16 degrees, forearm and hand 12 more.
+
+The database says of its data:
 
 > The motion capture data may be copied, modified, or redistributed without permission.
 
@@ -10,7 +15,7 @@ The `ual` files are clips of the Universal Animation Library [1](https://quatern
 
 So these files and their lifted versions may be passed on and built into what you sell, but not sold themselves. Whoever publishes results is asked to write: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
 
-`motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet; `run` stays on the spot for the checks, and the button "Run" plays `run-forward`; walking has a button for each, `walk-forward` and `walk`. The button "Jump" plays `jump-plain`; `jump` is an older one of three clips.
+`motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet. Walking has two buttons, `walk-forward` and `walk` on the spot. The button "Run" plays `jog`; `run` on the spot and `run-forward` are faster and there for the checks. The button "Jump" plays `jump-plain`; `jump` is an older one of three clips.
 
 ## Your own
 
