@@ -2,7 +2,7 @@
 
 The `.vrma` files are clips of the Universal Animation Library [1](https://quaternius.com/packs/universalanimationlibrary.html) (`ual1_`) and [2](https://quaternius.com/packs/universalanimationlibrary2.html) (`ual2_`) by [Quaternius](https://quaternius.com), converted to VRM Animation. They are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, credit not required, given with thanks.
 
-`motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet; `run` stays on the spot for the checks, and the button "Run" plays `run-forward`.
+`motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet; `run` stays on the spot for the checks, and the button "Run" plays `run-forward`; walking has a button for each, `walk-forward` and `walk`.
 
 ## Your own
 
