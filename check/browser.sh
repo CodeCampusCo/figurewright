@@ -3,13 +3,11 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); SITE=${FIGUREWRIGHT_URL:-htt
 curl -sf -o /dev/null "$SITE/preview/" || { echo "The preview is not running: python3 preview/serve.py"; exit 1; }
 LONGEST=600   # seconds that a script may take; chosen, far above the longest check
 page(){ local s="fw-$$-$RANDOM$RANDOM" r bad; ab(){ agent-browser --session "$s" "$@" 2>&1; }
-  r=$(answer "$@"); bad=$?; ab close > /dev/null; printf %s "$r" | python3 -I -c 'import json,sys; t=sys.stdin.read()
-try: print(json.loads(t))
-except ValueError: print(t)'; return $bad; }
-# agent-browser waits half a minute for an answer, and a script may take longer: so it is started, and asked until it is done.
-answer(){ local r end=$((SECONDS + LONGEST))
-  r=$(ab open "$SITE/$1") && r=$(ab wait --fn 'window.ready === true') && r=$(ab eval "(async()=>{$2})().then(r => { window.said = [r]; }, e => { window.said = ['ERROR ' + (e?.stack ?? e)]; window.failed = true; }); 0") || { echo "$r"; return 1; }
-  while r=$(ab eval '!window.said') && [ "$r" = true ]; do [ $SECONDS -lt $end ] || { echo "FAILED: no answer in $LONGEST seconds"; return 1; }; sleep .2; done
-  [ "$r" = false ] && r=$(ab eval 'window.said[0]') && printf %s "$r" || { echo "$r"; return 1; }
-  [ -z "$3" ] || r=$(ab screenshot --full "$3") || { echo; echo "$r"; return 1; }
-  [ "$(ab eval '!window.failed')" = true ]; }
+  r=$(answer "$@"); bad=$?; ab close > /dev/null; [ $bad = 0 ] || { echo "$r"; return 1; }
+  printf %s "$r" | python3 -I -c 'import json,sys; said, threw = json.load(sys.stdin); print(said); sys.exit(threw)'; }
+# What the script returned or threw, and whether it threw. agent-browser waits half a minute for an answer, and a script may take longer: so it is started, and asked until it is done.
+answer(){ local r p end=$((SECONDS + LONGEST))
+  r=$(ab open "$SITE/$1") && r=$(ab wait --fn 'window.ready === true') && r=$(ab eval "window.said = null; (async()=>{$2})().then(r => { window.said = [r, false]; }, e => { window.said = ['ERROR ' + (e?.stack ?? e), true]; }); 0") || { echo "$r"; return 1; }
+  while r=$(ab eval 'window.said') || { echo "$r"; return 1; }; [ "$r" = null ]; do [ $SECONDS -lt $end ] || { echo "FAILED: no answer in $LONGEST seconds"; return 1; }; sleep .2; done
+  [ -z "$3" ] || p=$(ab screenshot --full "$3") || { echo "$p"; return 1; }
+  echo "$r"; }
