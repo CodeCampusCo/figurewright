@@ -2,7 +2,7 @@
 
 The `ual` files are clips of the Universal Animation Library [1](https://quaternius.com/packs/universalanimationlibrary.html) (`ual1_`) and [2](https://quaternius.com/packs/universalanimationlibrary2.html) (`ual2_`) by [Quaternius](https://quaternius.com), converted to VRM Animation. They are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, credit not required, given with thanks.
 
-**Not CC0: the `cmu_` files**, from the [Carnegie Mellon University Motion Capture Database](http://mocap.cs.cmu.edu/). They were taken from the BVH conversion by Bruce Hahne, who places "no additional restrictions" on it, put onto the skeleton of the other clips, and the arms opened, or the hands would pass through clothes:
+**Not CC0: the `cmu_` files**, from the [Carnegie Mellon University Motion Capture Database](http://mocap.cs.cmu.edu/). They were taken from the BVH conversion by Bruce Hahne, who places "no additional restrictions" on it, and put onto the skeleton of the other clips. The arms were opened, because the people captured have wider shoulders for the length of their legs than our figures, whose hands passed into the body. One setting for each clip, tried on four different figures:
 
 - `cmu_13_41` is a piece of motion 13_41, a jump. Arms: 10 degrees where they hang, fading out until they are level, and up to 9 more in the crouch.
 - `cmu_02_03` is one stride of motion 02_03, a run, made into a loop, with the feet held to the floor and the head levelled. Arms: 16 degrees, forearm and hand 12 more.
