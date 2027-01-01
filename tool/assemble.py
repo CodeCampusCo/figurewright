@@ -26,10 +26,11 @@ for k, (p, v) in list(bones.items()):
     if k.startswith("left"): bones["right" + k[4:]] = (p.replace("left", "right"), Vector((-v.x, v.y, v.z)))
 humanoid = list(bones); U = round(bones["head"][1].z / 1.335, 4)   # the lengths below were found on a figure whose head joint is that high
 turning = weights.rolls(bones, "elbow" in S); moves.joints(bones, {k: v[:2] for k, v in turning.items()})   # after humanoid: a program that asks for the bones of a person must not get these
+helpers = moves.own_joints(S, bones, humanoid); moves.joints(bones, {k: (p, Vector(v)) for k, (p, v, _) in helpers.items()})
 body = bpy.data.objects.get("Body"); face = lambda o: re.search(S["face"], o.name)
 moves.fail([f'{o.name} has shapes, but "face" does not name it: they would be lost' for o in meshes if o.data.shape_keys and not face(o)])
 hung = chains.Chains(S, here, meshes, bones); chains.old_hair(S, meshes, hung); own_ = [o.name for o in meshes if o.name in hung.weights or face(o) or re.search(moves.OWN, o.name)]
-order = moves.sort(S, [o.name for o in meshes if o.name not in own_], own_, humanoid)
+order = moves.sort(S, [o.name for o in meshes if o.name not in own_], own_, [*humanoid, *helpers])
 for i, e in enumerate(S.get("moves", [])):
     if pieces := [bpy.data.objects[n] for n, entry, _ in order if entry is e and "hang" in e]: hung.hang(e["hang"], pieces)
 for n, e, _ in order:
@@ -48,6 +49,7 @@ stiff = weights.stiff({n: (e["with"], [v.co for v in bpy.data.objects[n].data.ve
 for name, entry, near in [*((n, {}, []) for n in own_), *order]:
     o = bpy.data.objects[name]; how = entry.get("with"); P = [v.co for v in o.data.vertices]
     if how == "skin" and not body: moves.fail([f"{name} moves with the skin, and there is no Body"])
+    if "by" in entry: have[name] = [weights.spread(row, p, bones) for p, row in zip(P, weights.told(os.path.join(here, entry["by"]), name, P, bones))]; continue
     rows = weights.like(o, [bpy.data.objects[n] for n in near], have) if near else skin(o, body) if how == "skin" else [own("Body")(p) for p in P] if how == "place" else [trunk(p) for p in P] if how == "trunk" else [{stiff[name]: 1.0}] * len(P) if how else [{entry["hang"]["from"] if entry else "head": 1.0}] * len(P) if name in hung.weights else [own(name)(p) for p in P]
     if how == "skin": rows = hung.above(name, P, rows, trunk)
     if not near and how not in bones: rows = [weights.spread(row, p, bones) for p, row in zip(P, rows)]
@@ -98,13 +100,13 @@ def export(**only):
     return tmp
 def write(out):
     for o in arm.children: weights.four(o, turning)
-    vrm.write(export(), out, S, bones, humanoid, extras, shapes, *springs, [(e, place) for e, place, _ in held], turning)
+    vrm.write(export(), out, S, bones, humanoid, extras, shapes, *springs, [(e, place) for e, place, _ in held], turning, helpers)
 write(out)
 for e, place, o in held: bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); vrm.thing(export(use_selection=True), f"{out[:-4]}-{o.name}", S, extras, e, place)
 if "margin" in release: trim.cut(bpy.data.objects["Clothes"])
 if "off" in release:
     for n in ("Clothes", "Hair", "Face"):
-        if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U / (2 if n == "Face" else 1), names, release.get("whole"), turning)
+        if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U / (2 if n == "Face" else 1), names, release.get("whole"), turning, helpers)
 for e, _, o in held:
     if release and not e.get("release", True): bpy.data.objects.remove(o)
 if release: write(out[:-4] + "-release.vrm")
