@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { Player, loadMotion } from "./player.js";
 
-const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop
+const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen)
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
@@ -85,6 +85,13 @@ export class Stage {
     if (!this.clip) return; if (this.motion.travel) { this.travelled += this.motion.pace * dt; this.#place(); }
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
+  }
+  /// Whether the T-pose stands with hair and cloth come to rest, so that going on would change nothing. Ask after each step that was drawn.
+  rests(dt) {
+    if (this.motion !== DRAWN || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
+    const now = [...this.vrm.springBoneManager?.joints ?? []].map(j => V().setFromMatrixPosition((j.child ?? j.bone).matrixWorld));
+    if (this.rest?.from.length !== now.length || now.some((p, k) => p.distanceTo(this.rest.from[k]) > STILL)) this.rest = {from: now, age: 0};
+    return (this.rest.age += dt) > 1;
   }
   #face() { const em = this.vrm.expressionManager; if (!em) return; for (const n of Object.keys(em.expressionMap)) if (this.face) em.setValue(n, n === this.face ? 1 : 0); else if (n !== "relaxed" && n !== "happy") em.setValue(n, 0); this.#look(); }
   /// Where the eyes look: null ahead, "viewer", a point of the picture (0 to 1 from the left and the top) as {x, y}, or [degrees to its left, degrees down].

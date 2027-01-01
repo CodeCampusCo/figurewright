@@ -34,7 +34,8 @@ function reference() {
   return [...lines, ...drawing.lines(notes), `Open: ${address()}`].join("\n");
 }
 const untouched = () => !stage.marks.length && !drawing.marks.length && !drawing.moved.size, copyLabel = () => ask?.state === "waiting" && untouched() ? "Looks right, copy answer" : "Copy for agent";
-let kept = 0; const keep = () => { clearTimeout(kept); kept = setTimeout(() => { $("copy").textContent = copyLabel(); if (!bare && current) history.replaceState(null, "", address()); if ($("text").offsetParent) $("text").textContent = reference(); }, 150); };
+/// Whatever changes the picture calls keep or wake: when nothing moves, nothing is drawn.
+let kept = 0, frame = 0, loop = null; const wake = () => { stage.rest = null; if (loop && !frame) frame = requestAnimationFrame(loop); }, keep = () => { wake(); clearTimeout(kept); kept = setTimeout(() => { $("copy").textContent = copyLabel(); if (!bare && current) history.replaceState(null, "", address()); if ($("text").offsetParent) $("text").textContent = reference(); }, 150); };
 
 function list() {
   const row = (label, title, where, m, drop_) => { const note = make("textarea", {rows: 1, placeholder: "What should change?", value: notes.get(m) ?? "", oninput: () => { notes.set(m, note.value); keep(); }}); note.setAttribute("aria-label", `Note for spot ${label}`);
@@ -100,7 +101,11 @@ function draw() {
 window.redraw = draw; if (!first) say("No characters yet. Ask your agent to make one, then reload."); else await open(first, {motion: q.get("motion") ?? DRAWN.id, at: q.has("t") ? num("t", 0) : null, spots: (q.get("spots") ?? "").split("*").filter(Boolean)});
 if (q.has("drawing")) await showDrawing(true, q.get("drawing")); else if (ask && !bare && [...q.keys()].every(k => k === "character") && [...asked().keys()].length > 1) location.replace(`?${asked()}`);
 if (!bare) {   // the checks move time on themselves
-  let last = performance.now(); requestAnimationFrame(function loop(now) { if (!stage.paused) stage.step(Math.min(0.05, (now - last) / 1000) * stage.speed); last = now; draw(); requestAnimationFrame(loop); });
+  let last = null; loop = now => {
+    const dt = last === null ? 0 : Math.min(0.05, (now - last) / 1000) * stage.speed; if (!stage.paused) stage.step(dt); draw();
+    const on = !stage.paused && !drawn && stage.clip && !stage.rests(dt); last = on ? now : null; frame = on ? requestAnimationFrame(loop) : 0;
+  }; wake();
+  new ResizeObserver(wake).observe($("view")); document.addEventListener("visibilitychange", wake); canvas.addEventListener("webglcontextrestored", wake);
   // A character that was built again is shown again, at the same moment and with the same spots.
   setInterval(async () => { const a = await readAsk(); if ((a?.ask ?? 0) !== (ask?.ask ?? 0)) { ask = a; if (a) { location.assign(`?${asked()}`); return; } showAsk(); keep(); }
     const url = `../characters/${current}/out/${current}.vrm`, r = await fetch(url, {method: "HEAD", cache: "no-store"}).catch(() => null), now = r?.ok && r.headers.get("last-modified"); if (!now || now === stage.stamp || now !== open.seen) { open.seen = now; return; } const old = stage.marks ?? [], said = old.map(m => notes.get(m)); await open(current, {motion: stage.motion?.id, at: stage.paused ? stage.time : null, spots: old.map(spotText)}); stage.marks.forEach((m, i) => notes.set(m, said[i])); list(); }, 2000);
