@@ -200,7 +200,7 @@ def thinned():
             b.head, b.tail = (way * x, 0, HIGH), (way * x, 0, HIGH + .03)
             if above: b.parent = arm.data.edit_bones[side + above]
     bpy.ops.object.mode_set(mode="OBJECT")
-    trim.bend(arm)
+    trim.bend(arm, {side + "LowerArmBend": (side + "UpperArm", None, side + "LowerArm", .5, False) for side in ("left", "right")})
     for side in ("left", "right"):
         upper, lower, joint = (arm.pose.bones[side + b].matrix.to_quaternion() for b in ("UpperArm", "LowerArm", "LowerArmBend"))
         off = np.degrees(joint.rotation_difference(upper.slerp(lower, .5)).angle)

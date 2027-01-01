@@ -25,14 +25,14 @@ bones = {k: (p, Vector(v)) for k, (p, v) in placed.items()}
 for k, (p, v) in list(bones.items()):
     if k.startswith("left"): bones["right" + k[4:]] = (p.replace("left", "right"), Vector((-v.x, v.y, v.z)))
 humanoid = list(bones); U = round(bones["head"][1].z / 1.335, 4)   # the lengths below were found on a figure whose head joint is that high
-turning = weights.rolls(bones, "elbow" in S); bones.update({k: v[:2] for k, v in turning.items()})   # after humanoid: a program that asks for the bones of a person must not get these
+turning = weights.rolls(bones, "elbow" in S); moves.joints(bones, {k: v[:2] for k, v in turning.items()})   # after humanoid: a program that asks for the bones of a person must not get these
 body = bpy.data.objects.get("Body"); face = lambda o: re.search(S["face"], o.name)
 moves.fail([f'{o.name} has shapes, but "face" does not name it: they would be lost' for o in meshes if o.data.shape_keys and not face(o)])
 hung = chains.Chains(S, here, meshes, bones); chains.old_hair(S, meshes, hung); own_ = [o.name for o in meshes if o.name in hung.weights or face(o) or re.search(moves.OWN, o.name)]
 order = moves.sort(S, [o.name for o in meshes if o.name not in own_], own_, humanoid)
 for i, e in enumerate(S.get("moves", [])):
     if pieces := [bpy.data.objects[n] for n, entry, _ in order if entry is e and "hang" in e]: hung.hang(e["hang"], pieces)
-springs = hung.springs()
+springs = hung.springs(); turning.update(hung.turning)
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature")); bpy.context.collection.objects.link(arm)
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="EDIT")
@@ -100,7 +100,7 @@ for e, place, o in held: bpy.ops.object.select_all(action="DESELECT"); o.select_
 if "margin" in release: trim.cut(bpy.data.objects["Clothes"])
 if "off" in release:
     for n in ("Clothes", "Hair", "Face"):
-        if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U / (2 if n == "Face" else 1), names, release.get("whole"))
+        if n in bpy.data.objects: trim.thin(bpy.data.objects[n], release["off"] * U / (2 if n == "Face" else 1), names, release.get("whole"), turning)
 for e, _, o in held:
     if release and not e.get("release", True): bpy.data.objects.remove(o)
 if release: write(out[:-4] + "-release.vrm")

@@ -1,0 +1,148 @@
+"""Do the chains of a skirt stay beside each other when one thigh is raised? Puts a made-up figure in a short skirt together with tool/assemble.py and moves the file that comes out; springs and colliders are left out.
+
+    blender -b --factory-startup --python-exit-code 1 --python check/skirt.py
+
+With "shares" neighbours have to keep together and the first joints have to stay at the belt. With "thighs" both have to be seen to fail: there a chain goes wholly with a thigh or with the hips, and the cloth between two such chains is torn.
+OK or FAULT for each question; with a fault it ends with 1."""
+import json, math, os, subprocess, sys, tempfile
+import bpy
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, "../tool"), HERE]      # check/ has a chains.py too
+import chains, look, moves, pose, trim
+
+BELT, HEM, CHAINS, JOINTS = 1.0, .74, 28, 4
+SHARES = [[-180, 0], [-60, 0], [0, .45], [30, 1], [60, .95], [100, .2], [130, 0], [180, 0]]
+APART = .22      # metres, chosen: how far two neighbours may come apart, tips included. At rest .06; the widest here .17 with "shares" and .41 with "thighs", with the thigh level .15 and .34
+FOLLOWS = 80      # degrees, chosen: how far the chain before a thigh has to turn with it when that is raised by 90; here it turns by 89
+LEFT = .001      # metres, chosen: how far a first joint may leave its place
+BONES = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, 1.15, 0]], "neck": ["chest", [0, 1.35, 0]], "head": ["neck", [0, 1.42, 0]],
+         "leftUpperLeg": ["hips", [.08, .9, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]],
+         "leftUpperArm": ["chest", [.16, 1.3, 0]], "leftLowerArm": ["leftUpperArm", [.4, 1.3, 0]], "leftHand": ["leftLowerArm", [.62, 1.3, 0]]}
+
+
+def about(axis, degrees):
+    a = math.radians(degrees) / 2
+    return pose.matrix(np.array([*(np.eye(3)["xyz".index(axis)] * math.sin(a)), math.cos(a)]))
+
+
+RAISED = {"straight ahead, level": about("x", -90), "ahead, past level": about("x", -115), "ahead and out to the side": about("y", 35) @ about("x", -110), "out to the side": about("z", 45), "behind": about("x", 30)}
+
+
+def tube(name, rows, across=96):
+    """rows: height, half width, half depth."""
+    a, n = np.linspace(0, 2 * math.pi, across, endpoint=False), len(rows)
+    m = bpy.data.meshes.new(name)
+    m.from_pydata([(w * math.sin(k), -d * math.cos(k), z) for z, w, d in rows for k in a], [], [(i * across + j, i * across + (j + 1) % across, (i + 1) * across + (j + 1) % across, (i + 1) * across + j) for i in range(n - 1) for j in range(across)])
+    m.materials.append(bpy.data.materials.new("skin"))
+    o = bpy.data.objects.new(name, m)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def skirt(): return tube("Skirt", [(z, .15 + .1 * (BELT + .04 - z) / (BELT + .04 - HEM), .11 + .07 * (BELT + .04 - z) / (BELT + .04 - HEM)) for z in np.linspace(BELT + .04, HEM, 40)])
+def hang(**how): return {"name": "skirt", "from": "hips", "chains": CHAINS, "joints": JOINTS, "start": BELT, "pull": .5, "gravity": .2, "drag": .6, "pushed_by": [], **how}
+
+
+def figure(home, **how):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    tube("Body", [(z, .15, .1) for z in np.linspace(.1, 1.3, 60)])
+    tube("Head", [(z, .08, .08) for z in np.linspace(1.42, 1.6, 8)])
+    skirt()
+    bpy.ops.export_scene.gltf(filepath=os.path.join(home, "all.glb"), export_format="GLB")
+    json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": BONES, "moves": [{"parts": "^Skirt$", "with": "trunk", "hang": hang(**how)}]}, open(os.path.join(home, "parts.json"), "w"))
+    file = os.path.join(home, "made-up.vrm")
+    r = subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(HERE, "../tool/assemble.py"), "--", os.path.join(home, "parts.json"), file], capture_output=True, text=True)
+    if r.returncode: sys.exit("FAULT the figure does not go together: " + (r.stdout + r.stderr)[-1500:])
+    return look.Vrm(file)
+
+
+def joints(vrm, turns):
+    """The places of the joints: chain, joint, x y z."""
+    names, stood = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}, pose.stand(vrm, turns)
+    return np.array([[stood[names[f"skirt{i}_{k}"]][:3, 3] for k in range(JOINTS)] for i in range(CHAINS)])
+
+
+def raised(vrm):
+    """For each pose of either thigh and of both: the widest place between two neighbours, and how far a first joint has left the belt."""
+    rest = joints(vrm, {})
+    for how, turn in RAISED.items():
+        left, right = {"leftUpperLeg": turn}, {"rightUpperLeg": np.diag([-1, 1, 1]) @ turn @ np.diag([-1, 1, 1])}
+        for side, m in (("left thigh", left), ("right thigh", right), ("both thighs", {**left, **right})):
+            now = joints(vrm, m)
+            yield f"{side} {how}", np.linalg.norm(now - np.roll(now, 1, 0), axis=2).max(), np.linalg.norm(now[:, 0] - rest[:, 0], axis=1).max()
+
+
+def together(vrm):
+    for how, wide, left in raised(vrm):
+        if wide > APART: yield f"{how}: two neighbours are {wide:.2f} m apart"
+        if left > LEFT: yield f"{how}: a first joint has gone {left:.3f} m from the belt"
+
+
+def follow(vrm):
+    rest = joints(vrm, {})
+    way = lambda p: (p[:, -1] - p[:, 0]) / np.linalg.norm(p[:, -1] - p[:, 0], axis=1)[:, None]
+    for side, own in (("left", rest[:, 0, 0] > 0), ("right", rest[:, 0, 0] < 0)):
+        most = np.degrees(np.arccos(np.clip((way(rest) * way(joints(vrm, {side + "UpperLeg": about("x", -90)}))).sum(1), -1, 1)))[own].max()
+        if most < FOLLOWS: yield f"{side}: raised by 90 degrees, the thigh turns no chain on its side by more than {most:.0f}"
+
+
+def seen_to_fail(vrm):
+    """The thigh straight ahead is enough."""
+    how, wide, left = next(raised(vrm))
+    if wide <= APART: yield f"{how}: neighbours are only {wide:.2f} m apart, so this check sees nothing"
+    if left <= LEFT: yield f"{how}: no first joint leaves the belt, so this check sees nothing"
+
+
+def thinned(vrm):
+    """For the release the tool bends the figure in Blender, which knows no constraints: the chains have to stand there as in a player."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bones = {"hips": (None, chains.place(BONES["hips"][1])), "leftUpperLeg": ("hips", chains.place(BONES["leftUpperLeg"][1])), "rightUpperLeg": ("hips", chains.place([-.08, .9, 0]))}
+    cloth = skirt()
+    hung = chains.Chains({}, "", [cloth], bones)
+    hung.hang(hang(shares=SHARES), [cloth])
+    names, stood = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}, pose.stand(vrm, {})
+    bones = {k: (above, chains.place(stood[names[k]][:3, 3])) for k, (above, _) in bones.items()}      # the file's places, up to 2 mm from these
+    arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
+    bpy.context.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name, (above, at) in bones.items():
+        b = arm.data.edit_bones.new(name)
+        b.head, b.tail = at, at + chains.Vector((0, 0, .03))
+        if above: b.parent = arm.data.edit_bones[above]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    trim.bend(arm, hung.turning)
+    turn = np.array((arm.pose.bones["leftUpperLeg"].matrix @ arm.data.bones["leftUpperLeg"].matrix_local.inverted()).to_3x3())
+    swap = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])      # Blender has z up, the file y
+    there = joints(vrm, {"leftUpperLeg": swap @ turn @ swap.T})
+    off = max(np.linalg.norm(swap @ np.array(arm.pose.bones[f"skirt{i}_{k}"].head) - there[i, k]) for i in range(CHAINS) for k in range(JOINTS))
+    if np.linalg.norm(there - joints(vrm, {}), axis=2).max() < .1: yield "no chain moves: this check sees nothing"
+    if off > .001: yield f"a joint is {1000 * off:.0f} mm off"
+
+
+def refused():
+    """What the build says to a table it cannot use."""
+    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100})):
+        said = []
+        moves.hang(hang(**how), said.append, {}, {"hips": 0, "spine": 0})
+        if not said: yield f"it takes {what}"
+    for what, shares, taken in (("a table that gives no chain a share", [[21, 0], [22, 1], [23, 0]], ()), ("a name that is taken", SHARES, ("skirt2_left",))):
+        bones, cloth = {"hips": (None, chains.Vector((0, 0, .9))), **{b: ("hips", chains.Vector()) for b in taken}}, skirt()
+        try: chains.Chains({}, "", [cloth], bones).hang(hang(shares=shares), [cloth])
+        except SystemExit: continue
+        yield f"it takes {what}"
+    said = []
+    moves.hang(hang(shares=SHARES), said.append, {}, {"hips": 0})
+    if said: yield f"it refuses a good table: {said}"
+
+
+bad = 0
+with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other:
+    vrm, torn = figure(home, shares=SHARES), figure(other, thighs=101.5)
+    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("a table that cannot be used is refused", refused())):
+        faults = list(faults)
+        bad += bool(faults)
+        print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))
+sys.exit(bad > 0)

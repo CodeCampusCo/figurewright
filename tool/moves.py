@@ -7,7 +7,7 @@ number = lambda least, most: lambda v: type(v) in (int, float) and least <= v <=
 whole = lambda least: lambda v: type(v) is int and v >= least
 triple = lambda v: isinstance(v, list) and len(v) == 3 and all(map(number(-10, 10), v))
 HANG = {"name": lambda v: isinstance(v, str) and re.fullmatch("[A-Za-z]+", v), "from": None, "joints": whole(2), "chains": whole(2), "along": lambda v: isinstance(v, str), "start": number(-10, 10), "end": number(-10, 10), "up": lambda v: v is True, "gap": number(0, 359), "axis": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(-10, 10), v)),
-    "thighs": number(0, 180), "closer": number(0, .99), "centre": None, "pull": number(0, 10), "gravity": number(0, 100), "drag": number(0, 1), "pushed_by": lambda v: isinstance(v, list) and all(isinstance(k, str) for k in v), "hit": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(0, 1), v)) and v[0] <= v[1]}   # None: a bone
+    "thighs": number(0, 180), "shares": lambda v: isinstance(v, list) and len(v) > 1 and all(isinstance(p, list) and len(p) == 2 and number(-180, 180)(p[0]) and number(0, 1)(p[1]) for p in v) and all(a[0] < b[0] for a, b in zip(v, v[1:])) and v[0][1] == v[-1][1] and (v[0][1] == 0 or v[-1][0] - v[0][0] == 360), "closer": number(0, .99), "centre": None, "pull": number(0, 10), "gravity": number(0, 100), "drag": number(0, 1), "pushed_by": lambda v: isinstance(v, list) and all(isinstance(k, str) for k in v), "hit": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(0, 1), v)) and v[0] <= v[1]}   # None: a bone
 def hang(K, say, S, bones):
     if not isinstance(K, dict): return say('"hang" holds keys and values')
     for k, v in K.items():
@@ -16,8 +16,9 @@ def hang(K, say, S, bones):
         elif HANG[k] and not HANG[k](v): say(f'"{k}" cannot be {v!r}')
     for k in ("from", "joints", "pull", "gravity", "drag", "pushed_by", *([] if "along" in K else ["name"]), *(["hit"] if K.get("pushed_by") else [])):
         if k not in K: say(f'"hang" needs "{k}"')
-    for k, ok in (("along", not K.keys() & {"chains", "name", "end", "up"}), ("gap", "chains" in K), ("axis", "chains" in K), ("thighs", "chains" in K), ("up", "chains" not in K), ("closer", "along" in K and K.get("joints", 0) > 2)):
-        if k in K and not ok: say(f'"{k}" does not go with the other keys: a curtain has "chains", with "gap", "axis" and "thighs"; curves have "along", with "closer" from 3 joints on; one chain has neither')
+    for k, ok in (("along", not K.keys() & {"chains", "name", "end", "up"}), ("gap", "chains" in K), ("axis", "chains" in K), ("thighs", "chains" in K), ("shares", "chains" in K and "thighs" not in K), ("up", "chains" not in K), ("closer", "along" in K and K.get("joints", 0) > 2)):
+        if k in K and not ok: say(f'"{k}" does not go with the other keys: a curtain has "chains", with "gap", "axis" and "thighs" or "shares"; curves have "along", with "closer" from 3 joints on; one chain has neither')
+    if "shares" in K and K.get("from") != "hips": say('"shares" goes with "from": "hips" only')
     if K.get("chains") == 2 and not K.get("gap"): say("a curtain closed all round needs 3 chains or more")
     for k in K.get("pushed_by", []) if HANG["pushed_by"](K.get("pushed_by", [])) else []:
         if k not in S.get("colliders", {}): say(f'pushed_by: "colliders" has no "{k}"')
@@ -40,6 +41,9 @@ def colliders(S, bones):
     return wrong
 def fail(wrong):
     if wrong: sys.exit("\n".join("MOVES " + w for w in wrong))
+def joints(bones, new):
+    """Puts joints that the tool makes among the bones: name -> (what it hangs from, its place). Blender cuts a name after 63 bytes."""
+    fail([f'the tool makes a joint "{n}": that name is taken or longer than 63 bytes, so rename the bone or what hangs' for n in new if n in bones or len(n.encode()) > 63]); bones.update(new)
 
 def sort(S, names, others, bones):
     """names: the pieces that need an entry. others: those that have their weights already. Gives (piece, its entry, the pieces it is like), each after those it is like."""
