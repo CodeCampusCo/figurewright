@@ -6,6 +6,7 @@ Looks at the skin, and at one tube of cloth round both thighs that moves with it
 For a skirt on the thighs ("hang" with "thighs" in parts.json) it says whether the cloth above its chains goes with the skin in front and the trunk behind.
 It also puts the left leg in the poses of TURNS and counts the triangles in a patch of the outer hip that end up flat or turned over.
 Ends with 1 when more turn over than TURNS allows, a dip is DIP or more, an edge EDGE or more, a share of a point lies outside 0 and 1, the shares of a point do not make one, or a point in the middle does not go with both legs alike.
+With "groin" along the edge of the briefs the legs' share has to be nearly the same all along that edge and small in the crotch, and below it the inner side of a thigh has to be free of the other leg; without it all three have to be seen to fail. Further out it may dip up to DIP_EDGE.
 With "groin": "soft" only the middle has to be full. Further out it folds, and there the dip has to be DIP or more: a control that the check still sees the line that shows there."""
 import math, os, sys
 import bpy
@@ -27,8 +28,11 @@ HIP = BONES["leftUpperLeg"][1]
 ACROSS = (.04, .06, .08, .10, .12, .135)   # from the inner to the outer side of the thigh; the body is .15 wide to each side
 ROUND = 96      # points in one ring of the made-up body
 DIP, EDGE = 10, 40      # mm, both chosen
+DIP_EDGE = 25      # mm, chosen: the same for the passage along the briefs' edge, which dips 18 towards the side; the fold of "soft" has 44
 OVER = 60      # triangles that may turn over with the thigh straight ahead, where the belly hides the fold; chosen, the passage along the groin has 45
 SOFT = 10      # the same for "soft" with the leg turned out; chosen, it has 2
+EDGE_OF_BRIEFS = {"edge": [[0, .76, .75], [.02, .80, .765], [.06, .855, .80], [.11, .89, .85], [.15, .90, .90]], "over": [[.05, .09], [.13, .16], [.09, .16]]}      # on the made-up body
+ALONG, CROTCH, OTHER = .3, .5, .05      # the legs' share: how much it may differ along that edge, the most in the crotch 2 cm above it, and the most of the other leg in the inner side of a thigh 4 cm below it. All chosen; along the edge it is .18, .35 and 0, without the setting .72, .70 and .14
 ahead, aside, toes_out = (lambda d: Matrix.Rotation(math.radians(-d), 3, "X")), (lambda d: Matrix.Rotation(math.radians(-d), 3, "Y")), (lambda d: Matrix.Rotation(math.radians(d), 3, "Z"))
 TURNS = (("straight ahead by 90 degrees", ahead(90), OVER, OVER), ("ahead by 45 and out to the side by 40", aside(40) @ ahead(45), 0, 0), ("turned out by 30 round its own axis, ahead by 60 and out to the side by 30", aside(30) @ ahead(60) @ toes_out(30), 0, SOFT))
 
@@ -70,6 +74,16 @@ def longest(points, o):
     return 1000 * np.linalg.norm(points[e[:, 0]] - points[e[:, 1]], axis=1).max()
 
 
+def along_edge(shares):
+    """How much the legs' share differs between points of the skin on the briefs' edge, how large it is in the crotch, 2 cm above the edge, and what the right leg has of it on the inner side of the left thigh, 4 cm below."""
+    legs = lambda x, y, z: sum(w for b, w in shares(Vector((x, y, z))).items() if "Leg" in b or "Foot" in b)
+    rows = np.array(EDGE_OF_BRIEFS["edge"]).T
+    at = [(x, way * .1 * math.sqrt(1 - (x / .15) ** 2), np.interp(x, rows[0], rows[1 if way < 0 else 2])) for x in np.linspace(0, .15, 31) for way in (-1, 1)]
+    there = [legs(*p) for p in at]
+    inner = [shares(Vector((.008, y, z - .04))) for _, y, z in at[:2]]
+    return max(there) - min(there), max(legs(0, y, z + .02) for x, y, z in at[:2]), max(sum(w for b, w in s.items() if b.startswith("right")) / sum(w for b, w in s.items() if "Leg" in b) for s in inner)
+
+
 def turned_over(o, rows, turn):
     """How many triangles at the outside of the left hip end up flat or inside out when the left leg turns so: there cloth and skin come apart, and a dark mark shows."""
     P, h, M = np.array([v.co for v in o.data.vertices]), np.array(HIP), np.array(turn)
@@ -108,7 +122,7 @@ def band(body, cloth):
 def main():
     body, cloth = tube("Body", 0, .5, 1.12), tube("LowerCloth", .008, .5, 1.04)
     bad = False
-    for way, S in (("along the groin", {}), ("soft", {"groin": "soft"})):
+    for way, S in (("along the groin", {}), ("soft", {"groin": "soft"}), ("along the edge", {"groin": EDGE_OF_BRIEFS})):
         own, _, skin = weights.field(S, BONES, 1)
         of_skin = own("Body")
         for what, o, rows in (("skin", body, [of_skin(v.co) for v in body.data.vertices]), ("cloth", cloth, skin(cloth, body))):
@@ -117,8 +131,8 @@ def main():
             if None in (middle, *across): wrong.append(f"nothing to measure at {[round(x, 3) for x, v in zip((HIP.x, *ACROSS), (middle, *across)) if v is None]} m from the middle")
             else:
                 if middle >= DIP: wrong.append("a dip over the middle")
-                if S and max(across) < DIP: wrong.append("the fold that this way leaves further out is not seen")
-                if not S and max(across) >= DIP: wrong.append("a fold")
+                if way == "soft" and max(across) < DIP: wrong.append("the fold that this way leaves further out is not seen")
+                if way != "soft" and max(across) >= (DIP_EDGE if S else DIP): wrong.append("a fold")
             if edge >= EDGE: wrong.append("a torn edge")
             if any(w < -1e-9 or w > 1 + 1e-9 for r in rows for w in r.values()): wrong.append("a share outside 0 and 1")
             if any(abs(sum(r.values()) - 1) > 1e-6 for r in rows): wrong.append("shares that do not make one")
@@ -131,6 +145,10 @@ def main():
                 n = turned_over(o, rows, turn)
                 print("OK" if n <= most else "WRONG", f"{way}, the leg {how}: {n} triangles flat or turned over at the outer hip, {most} at most")
                 bad |= n > most
+        differs, crotch, other = along_edge(of_skin)
+        held = differs < ALONG and crotch < CROTCH and other < OTHER if way == "along the edge" else differs > ALONG and crotch > CROTCH and other > OTHER
+        print("OK" if held else "WRONG", f"{way}: the legs' share differs by {differs:.2f} along the briefs' edge and is {crotch:.2f} in the crotch, and the other leg has {other:.2f} of a thigh's inner side" + ("" if way == "along the edge" else ", which this has to see"))
+        bad |= not held
         legs = [[sum(w for b, w in of_skin(Vector((0, y, z))).items() if b.startswith(side) and ("Leg" in b or "Foot" in b)) for side in ("left", "right")] for y in (-.1, 0, .1) for z in np.arange(.05, 1, .05)]
         alike = all(abs(a - b) < 1e-6 for a, b in legs) and max(map(sum, legs)) > .99
         print("OK" if alike else "WRONG", f"{way}: a point in the middle {'goes' if alike else 'does not go'} with both legs alike")

@@ -465,14 +465,22 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 | `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
 | `"like": "<pattern>"` | takes the weights of the nearest surface among the pieces it names | folds, lines, shine, buttons: they stay on what they lie on. It may name a piece that is itself `like` another; a loop fails |
 
-**The groin.** The skin passes from the hips to the thigh in one of two ways, and all that moves `with: skin` follows. Choose before the clothes are made: a skirt or trousers fitted to one do not fit the other.
+**The groin.** The skin passes from the hips to the thigh in one of three ways, and all that moves `with: skin` follows. Choose before the clothes are made: a skirt or trousers fitted to one do not fit the other.
 
 | `"groin"` in `parts.json` | Sitting | Leg out to the side |
 |---|---|---|
 | left out: along the groin, from the crotch up to the outside of the hip | no fold line between thigh and belly from the front, seen on two slim figures; from the side a thin piece of one can show on bare skin, and a short dark mark at the outer hip | a sharp crease at the outer hip, 45 and 48 degrees on them; half-way into a squat a V over both groins |
 | `"soft"` | a line from the belly down to the side of the hip | a soft bend, 15 and 21 degrees |
+| `{"edge": ..., "over": ...}`: along the leg's edge of the briefs | no line, on the one slim figure that was tried | a soft bend there |
 
-Leave it out for a slim figure. Take `"soft"` for a stout one: along the groin the one that was tried, in memory only and before the passage was made longer at the outside, got creases at the flank and a dark fleck there with the knee up. The two slim figures were .14 wide from the middle to the side at the hip joint, the stout one .23, on a figure whose head joint is 1.335 m high; nothing between was tried, so look at sitting, a raised knee and a side-step there. A figure made before this whose `parts.json` leaves `"groin"` out changes at its next build: look again at its skirt, and at the trousers below the belt, which can rise over its lower edge. Take `lap` out of an older `parts.json`: the build no longer knows it, and trousers do not need it.
+**Take the edge where bare skin and briefs are one piece and the briefs a colour on it.** With the other two their leg edge crosses the passage and zigzags in every deep pose, and the crotch goes with the legs: a broad flat floor in a wide squat. In this form:
+
+    "groin": {"edge": [[0, .818, .804], [.02, .852, .821], [.062, .912, .857], [.11, .944, .908], [.16, .952, .951]],
+              "over": [[.05, .09], [.13, .16], [.09, .16]]}
+
+`edge` is read off the briefs, in metres on the figure itself, from the middle outwards: how far from the middle, the height in front, the height behind. `over` says how far above the edge the passage begins and how far below it ends, in front, behind and at the side, as lengths on a figure whose head joint is 1.335 m high. Keep the two near each other: their proportion alone says how far the edge itself goes with the leg, .29 of the way in front and at the side and .42 behind with these. With far more below than above it stays behind with the hips, the other way round it goes with the leg, and where front, side and back differ much it is no longer one line. Shorter behind, the seat ended square in the deepest squat. Left there: a small pouch of the briefs between the thighs. Not tried under clothes.
+
+Without such briefs leave it out for a slim figure. Take `"soft"` for a stout one: along the groin the one that was tried, in memory only and before the passage was made longer at the outside, got creases at the flank and a dark fleck there with the knee up. The two slim figures were .14 wide from the middle to the side at the hip joint, the stout one .23, on a figure whose head joint is 1.335 m high; nothing between was tried, so look at sitting, a raised knee and a side-step there. A figure made before this whose `parts.json` leaves `"groin"` out changes at its next build: look again at its skirt, and at the trousers below the belt, which can rise over its lower edge. Take `lap` out of an older `parts.json`: the build no longer knows it, and trousers do not need it.
 
 The build prints which entry took which pieces: read it, since a pattern that is too wide takes pieces from the entries after it. A shape made on a piece that `face` does not name also fails, for it would be lost.
 
