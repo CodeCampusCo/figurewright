@@ -31,8 +31,10 @@ def toon(g, S, extras):
         ratio = [1, 1, 1] if unlit else [lin(l * s) / max(lin(l), 1e-4) for l, s in zip(light, shade)]
         wide, *line = first(S["outline"], "skin" if "deep" in x else m["name"])   # line: the drawn line's own colour, if one is given
         if wide: wide += x.get("deep", 0)   # skin sunk under the nose's line draws the skin's outline from down there (tool/groove.py)
+        edge, *soft = first(S["edge"], m["name"])   # soft: how far to either side of the edge light passes into shade, if given
+        if soft and not (len(soft) == 1 and type(soft[0]) in (int, float) and 0 < soft[0] <= 1): sys.exit(f'EDGE of {m["name"]}: an entry is [pattern, edge, soft], soft above 0 and at most 1, not {soft}')
         toon = {"specVersion": "1.0", "transparentWithZWrite": False, "renderQueueOffsetNumber": 0, "shadeColorFactor": [min(1, b * r) for b, r in zip(base, ratio)],
-                "shadingShiftFactor": -first(S["edge"], m["name"])[0], "shadingToonyFactor": 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
+                "shadingShiftFactor": -edge, "shadingToonyFactor": 1 - soft[0] if soft else 0.95, "giEqualizationFactor": 0.9, "outlineWidthMode": "worldCoordinates" if wide else "none"}
         if tex: tex.pop("texCoord", None); toon["shadeMultiplyTexture"] = {"index": tex["index"]}   # one set of texture coordinates is all there is; Blender writes -1 for it when the mesh has been joined
         if wide: toon.update(outlineWidthFactor=wide, outlineColorFactor=[lin(c) for c in (line[0] if line else [l * 0.32 for l in light])], outlineLightingMixFactor=0.0)
         m["extensions"] = {"VRMC_materials_mtoon": toon}; m.pop("extras", None)
