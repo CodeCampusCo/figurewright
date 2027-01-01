@@ -363,7 +363,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("thick soles do not sink in a crouch", soled), ("a joint or a spring that is set wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

@@ -71,22 +71,23 @@ export class Stage {
   async play(id, {fresh = false} = {}) {
     const all = [DRAWN, ...this.motions, ...this.own], motion = all.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"; there are ${all.map(m => m.id).join(", ")}`);
     this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm, this.own.includes(motion) ? "local/motions" : "motions")); if (this.wanted !== id) return;
-    if (motion.travel) clip.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.going = clip.pace ?? 0; this.#place(); }
+    if (motion.travel) clip.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.going = 0; this.#place(); }
     this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
   }
   get time() { return !this.clip ? 0 : this.motion.loop ? this.player.time % this.clip.duration : Math.min(this.player.time, this.clip.duration); }
-  /// Metres a second at which the foot on the floor stands still. It rolls from heel to ball, so the lowest of these four points counts; the ball lies ahead of the ankle by a seventh of the hips' height (chosen).
+  /// Metres a second, in the figure's own measure, at which the foot on the floor stands still; 0 if none goes back. It rolls from heel to ball, so the lowest of these four points counts; the ball lies ahead of the ankle by a seventh of the hips' height (chosen).
   #pace(clip) {
-    const h = this.vrm.humanoid, feet = ["leftFoot", "rightFoot"].map(b => h.getNormalizedBoneNode(b)); h.resetNormalizedPose(); this.vrm.scene.updateMatrixWorld(true);
-    const under = feet.flatMap(f => { const y = this.vrm.scene.position.y - f.getWorldPosition(V()).y; return [[f, V(0, y, 0)], [f, V(0, y, h.normalizedRestPose.hips.position[1] / 7)]]; });
-    const at = t => { const p = clip.pose(t); h.resetNormalizedPose(); for (const [b, q] of Object.entries(p.rotations)) h.getNormalizedBoneNode(b).quaternion.copy(q); h.getNormalizedBoneNode("hips").position.copy(p.hips); this.vrm.scene.updateMatrixWorld(true); return under.map(([f, v]) => f.localToWorld(v.clone())); };
+    const h = this.vrm.humanoid, own = (f, v) => this.vrm.scene.worldToLocal(f.localToWorld(v)), feet = ["leftFoot", "rightFoot"].map(b => h.getNormalizedBoneNode(b)); h.resetNormalizedPose(); this.vrm.scene.updateMatrixWorld(true);
+    const under = feet.flatMap(f => { const y = -own(f, V()).y; return [[f, V(0, y, 0)], [f, V(0, y, h.normalizedRestPose.hips.position[1] / 7)]]; });
+    const at = t => { const p = clip.pose(t); h.resetNormalizedPose(); for (const [b, q] of Object.entries(p.rotations)) h.getNormalizedBoneNode(b).quaternion.copy(q); h.getNormalizedBoneNode("hips").position.copy(p.hips); this.vrm.scene.updateMatrixWorld(true); return under.map(([f, v]) => own(f, v.clone())); };
     const n = 40, dt = clip.duration / n, v = []; for (let i = 0; i < n; i++) { const a = at(i * dt), b = at((i + 0.5) * dt), k = a.reduce((m, p, j) => p.y < a[m].y ? j : m, 0); v.push((a[k].z - b[k].z) / dt * 2); }
-    const back = v.filter(x => x > 0).sort((a, b) => a - b); return back[back.length >> 1];   // in a run both feet are off the floor for a while, and the lower one swings forward
+    const back = v.filter(x => x > 0).sort((a, b) => a - b); return back[back.length >> 1] ?? 0;   // in a run both feet are off the floor for a while, and the lower one swings forward
   }
   #place() { this.vrm.scene.position.z = this.travelled; this.grid.position.z = Math.round(this.travelled / 0.25) * 0.25; if (this.metres) { this.metres.visible = this.going > 0; this.metres.position.z = Math.round(this.travelled) - this.grid.position.z; } }
+  get #speed() { return (this.clip.pace ?? 0) * this.vrm.scene.scale.z; }
   /// Moves on by dt seconds, without drawing.
   step(dt) {
-    if (!this.clip) return; const more = (this.clip.pace ?? 0) - this.going; if (more || this.going) { this.going += Math.max(-GAIN * dt, Math.min(GAIN * dt, more)); this.travelled += this.going * dt; this.#place(); }
+    if (!this.clip) return; const more = this.#speed - this.going; if (more || this.going) { this.going += Math.max(-GAIN * dt, Math.min(GAIN * dt, more)); this.travelled += this.going * dt; this.#place(); }
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
   }
@@ -109,16 +110,16 @@ export class Stage {
   get gazed() { return this.vrm?.lookAt && this.gaze ? [this.vrm.lookAt.yaw, this.vrm.lookAt.pitch].map(Math.round) : null; }
   get faces() { const last = ["sad", "surprised", "angry", "blink", "blinkLeft", "blinkRight", "aa", "ih", "ou", "ee", "oh"], rank = n => n === "relaxed" ? -2 : n === "happy" ? -1 : last.indexOf(n) + 1;   // smiles first
     return Object.keys(this.vrm.expressionManager?.expressionMap ?? {}).filter(n => n !== "neutral" && !n.startsWith("look")).sort((a, b) => rank(a) - rank(b)); }
-  /// Shows one moment, with hair and cloth hanging as they would after holding it.
+  /// Shows one moment where the figure is, with hair and cloth hanging as they would after holding it.
   seek(t) {
     this.player.offset = null; this.player.oldFace = null; this.player.time = Math.max(0, Math.min(t, this.clip.duration - 1e-4)); this.ended = 0; this.player.step(0); this.#face();
     for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
   }
 
-  /// Comes to a moment the way it is reached in play, so that hair and cloth are caught in their swing.
+  /// Comes to a moment the way it is reached in play, so that hair and cloth are caught in their swing; one who travels is at full pace, and ends as far from where it was as the moments are apart, by the shorter way round a loop.
   arrive(t) {
     const d = this.clip.duration, end = Math.max(0, Math.min(t, d - 1e-4)), run = this.motion.loop ? end + d * Math.ceil(RUN_UP / d) : end, from = Math.max(0, run - RUN_UP), n = Math.round((run - from) * 60);
-    this.going = this.clip.pace ?? 0; this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
+    const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
     for (let i = 0; i < n; i++) this.step((run - from) / n);
   }
 

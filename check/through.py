@@ -159,7 +159,7 @@ def main():
     vrm = Dressed(file)
     covered, skin = sum(c.sum() for c in vrm.covered), sum(len(c) for c, s in zip(vrm.covered, vrm.skin) if s)
     if not covered: sys.exit("FAILED: no skin counts as covered, so nothing was looked at")
-    asked = [(id, round(float(whole * (k + .5) / TIMES), 2)) for id in ids or [id for id, m in pose.motions().items() if "of" not in m] for whole in [sum(long for _, long in pose.clips(id))] for k in range(TIMES)]
+    asked = [(id, round(float(whole * (k + .5) / TIMES), 2)) for id in ids or [id for id, m in pose.motions().items() if "of" not in m and (caught or "travel" not in m)] for whole in [sum(long for _, long in pose.clips(id))] for k in range(TIMES)]
     swung = pose.swung(file, [{"motion": id, "t": t, "caught": caught} for id, t in asked])
     if swung is None and vrm.g["extensions"].get("VRMC_springBone", {}).get("springs"): sys.exit("FAILED: a skirt that hangs stiff lets legs through that it would not, so nothing was counted")
     if swung is None: swung = [pose.stand(vrm, *pose.moment(id, t)) for id, t in asked]
