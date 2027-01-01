@@ -26,6 +26,7 @@ class Vrm(pose.Glb):
         x = self.g["extensions"]["VRMC_vrm"]
         self.expressions = {k: e for table in ("preset", "custom") for k, e in x["expressions"].get(table, {}).items()}
         head = x["humanoid"]["humanBones"]["head"]["node"]
+        self.lift = self.g["nodes"][x["humanoid"]["humanBones"]["hips"]["node"]].get("extras", {}).get("lift", 0)
         self.parts, held = [], []
         for i, node in enumerate(self.g["nodes"]):
             if "mesh" not in node: continue

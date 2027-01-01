@@ -24,7 +24,7 @@ class Dressed(look.Vrm):
         self.cloth = [n.startswith("Clothes") and not re.match("skin|underlayer", m) for n, m in names]
         self.faces = [self.table(p["indices"])[:, 0].astype(int).reshape(-1, 3) for _, p in self.parts]
         rest = [self.table(p["attributes"]["POSITION"]) * [1, -1, -1] for _, p in self.parts]
-        self.tall = np.ptp(np.vstack(rest)[:, 1])
+        self.tall = np.ptp(np.vstack(rest)[:, 1]) - self.lift
         self.at_rest(rest, [self.table(p["attributes"]["NORMAL"]) * [1, -1, -1] for _, p in self.parts])
 
     def view(self, points, yaw, pitch):
@@ -58,7 +58,7 @@ class Dressed(look.Vrm):
                             if pitch == 0: facing[k, i] += ((side > .8) & (best[at] < p[:, 2] + .0005)).sum()      # so steep that an inner wall, 2.5 mm behind, is not taken for the foremost
         turned = facing[:, 1] > facing[:, 0]
         seen, normals = [s[int(t)] for s, t in zip(seen, turned)], [-n if t else n for n, t in zip(normals, turned)]
-        rim = RIM * self.worlds()[self.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["head"]["node"]][1, 3] / 1.335
+        rim = RIM * (self.worlds()[self.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["head"]["node"]][1, 3] - self.lift) / 1.335
         bare = np.vstack([p[s] for p, s, skin in zip(rest, seen, self.skin) if skin])
         self.covered = [(~s & ~near(p, bare, rim))[f].all(1) if skin else np.zeros(len(f), bool) for p, s, f, skin in zip(rest, seen, self.faces, self.skin)]
         self.outer = [s[f].any(1) for s, f in zip(seen, self.faces)]

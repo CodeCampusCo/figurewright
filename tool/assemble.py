@@ -1,6 +1,6 @@
 """Parts of a character -> VRM 1.0. blender -b --factory-startup --python assemble.py -- parts.json out.vrm"""
 import bpy, json, os, re, sys, tempfile
-from mathutils import Vector
+from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, moves, sheet, trim, vrm, weights
 
 spec_path, out = sys.argv[sys.argv.index("--") + 1:]
@@ -47,7 +47,7 @@ for name, entry, near in [*((n, {}, []) for n in own_), *order]:
     o = bpy.data.objects[name]; how = entry.get("with"); P = [v.co for v in o.data.vertices]
     if how == "skin" and not body: moves.fail([f"{name} moves with the skin, and there is no Body"])
     if near: have[name] = weights.like(o, [bpy.data.objects[n] for n in near], have); continue
-    rows = skin(o, body) if how == "skin" else [trunk(p) for p in P] if how == "trunk" else [{stiff[name]: 1.0}] * len(P) if how else [{entry["hang"]["from"] if entry else "head": 1.0}] * len(P) if name in hung.weights else [own(name)(p) for p in P]
+    rows = skin(o, body) if how == "skin" else [own("Body")(p) for p in P] if how == "place" else [trunk(p) for p in P] if how == "trunk" else [{stiff[name]: 1.0}] * len(P) if how else [{entry["hang"]["from"] if entry else "head": 1.0}] * len(P) if name in hung.weights else [own(name)(p) for p in P]
     if how == "skin": rows = hung.above(name, P, rows, trunk)
     if how not in humanoid: rows = [weights.spread(row, p, bones) for p, row in zip(P, rows)]
     have[name] = [weights.mix(hung.weights[name](p), row) for p, row in zip(P, rows)] if name in hung.weights else rows
@@ -88,6 +88,9 @@ joined["Hair"] = [o for o in meshes if is_hair(o)]
 joined["Clothes"] = [o for o in meshes if o not in joined["Face"] and not is_hair(o)]
 for name, group in joined.items():
     if group: join(name, group)
+if rise := S.get("lift", 0):   # what stands on soles is made in the bare height, the soles below the floor: here the whole figure goes up onto them
+    up = Vector((0, 0, rise)); arm.data.transform(Matrix.Translation(up)); [m.transform(Matrix.Translation(up), shape_keys=True) for m in {o.data for o in arm.children}]
+    bones = {k: (p, v + up) for k, (p, v) in bones.items()}; springs = springs[0], {n: [(b, a + up, t and t + up, r) for b, a, t, r in L] for n, L in springs[1].items()}
 def export(**only):
     tmp = os.path.join(tempfile.mkdtemp(), "body.glb")
     bpy.ops.export_scene.gltf(**only, filepath=tmp, export_format="GLB", export_animations=False, export_morph=True, export_morph_normal=True, export_skins=True, export_all_influences=False, export_apply=False)

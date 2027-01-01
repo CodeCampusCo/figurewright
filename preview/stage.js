@@ -43,7 +43,7 @@ export class Stage {
     Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {}, marks: [], pieces: null, helpers: null, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
-    this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
+    this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
     this.show();
   }
   /// What is worn and shown together, by material: parts.json names the layers, and the first that fits counts.
@@ -128,18 +128,18 @@ export class Stage {
     set(null); Object.assign(this, {size, clay, hidden, view, face}); this.show(); return made;
   }
 
-  /// The spot under a point of the picture (0 to 1 from the left and the top), or null.
+  /// The spot under a point of the picture (0 to 1 from the left and the top), or null. A spot's place is the scripts', without the lift.
   async pick(x, y) {
     this.aim(); const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
     for (const o of this.meshes) o.boundingSphere = o.boundingBox = null;
     const hit = ray.intersectObjects(this.meshes.filter(o => o.visible), false).find(h => { const m = [h.object.material].flat()[h.face.materialIndex] ?? h.object.material; return !m.isOutline && m.visible !== false; }); if (!hit) return null;
     const {object: mesh, face} = hit, P = mesh.geometry.attributes.position, now = [face.a, face.b, face.c].map(i => mesh.getVertexPosition(i, V()).applyMatrix4(mesh.matrixWorld)), k = THREE.Triangle.getBarycoord(hit.point, ...now, V()) ?? V(1, 0, 0);
     const rest = V(); [face.a, face.b, face.c].forEach((i, n) => rest.addScaledVector(V().fromBufferAttribute(P, i), k.getComponent(n)));
-    return this.spot(mesh, [face.a, face.b, face.c][[k.x, k.y, k.z].indexOf(Math.max(k.x, k.y, k.z))], rest);
+    rest.y -= this.lift; return this.spot(mesh, [face.a, face.b, face.c][[k.x, k.y, k.z].indexOf(Math.max(k.x, k.y, k.z))], rest);
   }
   /// The spot at a place of the character standing in its T-pose; `material` keeps it on that layer.
   async spotAt(rest, material) {
-    let best = null; for (const mesh of this.meshes) { if (material && mesh.userData.name !== material) continue; const P = mesh.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const d = (P.getX(i) - rest.x) ** 2 + (P.getY(i) - rest.y) ** 2 + (P.getZ(i) - rest.z) ** 2; if (!best || d < best.d) best = {d, mesh, i}; } }
+    let best = null; for (const mesh of this.meshes) { if (material && mesh.userData.name !== material) continue; const P = mesh.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const d = (P.getX(i) - rest.x) ** 2 + (P.getY(i) - this.lift - rest.y) ** 2 + (P.getZ(i) - rest.z) ** 2; if (!best || d < best.d) best = {d, mesh, i}; } }
     return best && this.spot(best.mesh, best.i, rest);
   }
   async spot(mesh, vertex, rest) {

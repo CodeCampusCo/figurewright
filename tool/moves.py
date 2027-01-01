@@ -47,7 +47,7 @@ def joints(bones, new):
 
 def sort(S, names, others, bones):
     """names: the pieces that need an entry. others: those that have their weights already. Gives (piece, its entry, the pieces it is like), each after those it is like."""
-    moves = S.get("moves", []); wrong = colliders(S, bones) + [f'"{k}" is no longer read: say it in "moves"' for k in GONE if k in S]
+    moves = S.get("moves", []); wrong = colliders(S, bones) + [f'"{k}" is no longer read: say it in "moves"' for k in GONE if k in S] + ([f'"lift" is metres, from 0 to 1, and cannot be {S["lift"]!r}'] if "lift" in S and not number(0, 1)(S["lift"]) else [])
     for i, e in enumerate(moves):
         say = lambda what: wrong.append(f"entry {i + 1} ({e.get('parts')}): {what}")
         for k in e:
@@ -57,7 +57,7 @@ def sort(S, names, others, bones):
         if "hang" in e: hang(e["hang"], say, S, bones)
         if "grip" in e: grip(e, say, bones)
         if "release" in e and ("grip" not in e or type(e["release"]) is not bool): say('"release" is true or false, and goes with "grip"')
-        if "with" in e and e["with"] not in ("skin", "trunk", *bones): say(f'"with" is skin, trunk or a bone, and there is no bone "{e["with"]}"')
+        if "with" in e and e["with"] not in ("skin", "place", "trunk", *bones): say(f'"with" is skin, place, trunk or a bone, and there is no bone "{e["with"]}"')
         for k in ("parts", "like"):
             try: re.compile(e.get(k, ""))
             except re.error as x: say(f'"{k}" is not a pattern: {x}')
