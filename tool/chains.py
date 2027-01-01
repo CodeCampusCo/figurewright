@@ -72,7 +72,7 @@ class Chains:
     def curtain(self, K, pieces, ease):
         name, n, gap = K["name"], K["chains"], math.radians(K.get("gap", 0)); P = [v.co for o in pieces for v in o.data.vertices]; Z, way = self.heights(K, P); near_ = K.get("axis"); root = self.bones[K["from"]][1]; cx, cy = (near_[0], -near_[1]) if near_ else (root.x, root.y)
         turn = lambda p: math.atan2(p.x - cx, cy - p.y) % (2 * math.pi)   # 0 straight ahead, a quarter to its left
-        step = (2 * math.pi - gap) / (n - 1) if gap else 2 * math.pi / n; first = gap / 2 if gap else step / 2; sides = []; clear = [c for k in K["pushed_by"] if not self.fits_later(k) for c in self.pusher(k)]
+        step = (2 * math.pi - gap) / (n - 1) if gap else 2 * math.pi / n; first = gap / 2 if gap else step / 2; sides = []; clear = [c for k in K["pushed_by"] if not self.fits_later(k) for c in self.pusher(k) if c[0]]   # the floor, which has no bone, would only move them outward
         for i in range(n):
             a = first + step * i; out = Vector((math.sin(a), -math.cos(a), 0)); line, r = [], None
             for z in Z:
@@ -104,9 +104,19 @@ class Chains:
     def listed(self, name): c = self.S["colliders"][name]; return c if isinstance(c, list) else [c]
     def pusher(self, name):
         """What a name in "colliders" stands for: (bone, a, b or None, radius) each."""
-        if name not in self.pushers: self.pushers[name] = [c for k in self.listed(name) for c in ({"chest": self.chest, "upperArms": self.arms, "legs": lambda k: self.legs(name, k.get("over"))}[k["fit"]](k) if "fit" in k else [(k["bone"], place(k["at"]), place(k["to"]) if "to" in k else None, k["radius"])])]
+        if name not in self.pushers: self.pushers[name] = [c for k in self.listed(name) for c in ({"chest": self.chest, "upperArms": self.arms, "legs": lambda k: self.legs(name, k.get("over")), "floor": self.floor, "chains": self.hung}[k["fit"]](k) if "fit" in k else [(k["bone"], place(k["at"]), place(k["to"]) if "to" in k else None, k["radius"])])]
         return self.pushers[name]
     def clothed(self, k, scale=1): return fit.tree([o for o in self.meshes if o.name == "Body" or k["over"] and re.search(k["over"], o.name)], lambda c: True, scale)
+    def floor(self, k): return [(None, Vector((0, 0, -100 - self.S.get("lift", 0))), None, 100)]   # on no bone, since all come down with the hips. The writer makes it a plane; the ball, its top level with the floor (100 m, chosen), is for players that know no planes
+    def hung(self, k):
+        """Capsules on the joints of a curtain that hangs already, for what lies over it. Set back towards its axis by their radius, so that their outer side is the chain's line."""
+        of, which = k["of"], k.get("which"); made, chains = [], [(names, K) for name, names, K in self.made if "chains" in K and K["name"] == of and (which is None or int(name[len(of):]) in which)]
+        if len(chains) < len(which or [0]): fail([f'a collider lies along chains of the curtain {of}, and no entry before hangs them' + (f': {which}' if which else "")])
+        for names, K in chains:
+            x, y = (K["axis"][0], -K["axis"][1]) if "axis" in K else self.bones[K["from"]][1].xy
+            for a, b in zip(names, names[1:]):
+                p, q = self.bones[a][1], self.bones[b][1]; d = (q - p).normalized(); back = Vector((x - p.x, y - p.y, 0)); back = (back - d * back.dot(d)).normalized() * k["radius"]; made.append((a, p + back, q + back, k["radius"]))
+        return made
     def chest(self, k): U = round(self.bones["head"][1].z / 1.335, 4); t = self.clothed(k, 1 / U); return [("chest", Vector(a) * U, None if b is None else Vector(b) * U, float(r) * U) for a, b, r in fit.fill(fit.seen(t), t, k["count"])]
     def arms(self, k):
         t = self.clothed(k); made = []
@@ -128,9 +138,11 @@ class Chains:
 
     def springs(self):
         """Gives (chain, centre, names of what pushes it, its joints with their settings) for each chain, and what each of those names stands for."""
-        out = []
+        out = []; still = {b for _, names, _ in self.made for b in names}
         for name, names, K in self.made:
-            solid = [c for k in K["pushed_by"] for c in self.pusher(k)]; low, high = K.get("hit", (0, 0)); at = [self.bones[b][1] for b in names]; joints = []
+            solid = [c for k in K["pushed_by"] for c in self.pusher(k)]
+            if late := next((b for b, *_ in solid if b in still), None): fail([f"{name}: {late} pushes it and is hung later, or is its own: a player moves what pushes first"])
+            still -= {*names}; low, high = K.get("hit", (0, 0)); at = [self.bones[b][1] for b in names]; joints = []
             for i, b in enumerate(names):   # each as thick as the room it has at rest, so that none starts inside a collider; the pull back grows with the bone's length, or a short bone snaps back and shakes
                 j = min(i, len(names) - 2); pull, gravity = (v[min(j, len(v) - 1)] if isinstance(v, list) else v for v in (K["pull"], K["gravity"])); k = pull * (at[j + 1] - at[j]).length * 60; joints.append((b, {"hitRadius": round(max(low, min(high, fit.room(at[j + 1], solid))), 4) if solid else 0, "stiffness": round(k, 3), "gravityPower": round(gravity * k, 3), "gravityDir": [0, -1, 0], "dragForce": K["drag"]}))
             out.append((name, K.get("centre"), K["pushed_by"], joints))
