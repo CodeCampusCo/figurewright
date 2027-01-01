@@ -1,4 +1,4 @@
-"""Do the chains of a skirt stay beside each other when one thigh is raised? Puts a made-up figure in a short skirt together with tool/assemble.py and moves the file that comes out, also with a tail and a bead that hang from the skirt itself; springs and colliders are left out.
+"""Do the chains of a skirt stay beside each other when one thigh is raised? Puts a made-up figure in a short skirt together with tool/assemble.py and moves the file that comes out, also with a tail and a bead that hang from the skirt itself; springs, colliders and the release of what hangs there are left out.
 
     blender -b --factory-startup --python-exit-code 1 --python check/skirt.py
 
@@ -10,7 +10,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "../tool"), HERE]      # check/ has a chains.py too
-import chains, look, moves, pose, trim
+import chains, look, moves, pose, trim, weights
 
 BELT, HEM, CHAINS, JOINTS = 1.0, .74, 28, 4
 SHARES = [[-180, 0], [-60, 0], [0, .45], [30, 1], [60, .95], [100, .2], [130, 0], [180, 0]]
@@ -155,7 +155,7 @@ def thinned(vrm):
 
 def refused():
     """What the build says to a table it cannot use."""
-    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100}), ("a centre that swings itself, which VRM forbids", {"centre": "skirt2_1"})):
+    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("thighs with another bone than the hips", {"thighs": 100, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100}), ("a centre that swings itself, which VRM forbids", {"centre": "skirt2_1"})):
         said = []
         moves.hang(hang(**how), said.append, {}, {"hips": 0, "spine": 0})
         if not said: yield f"it takes {what}"
@@ -164,20 +164,43 @@ def refused():
         try: chains.Chains({}, "", [cloth], bones).hang(hang(shares=shares), [cloth])
         except SystemExit: continue
         yield f"it takes {what}"
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bones = {k: (above, chains.place(at)) for k, (above, at) in BONES.items()}
+    bones.update({"right" + k[4:]: (above.replace("left", "right"), chains.Vector((-at.x, at.y, at.z))) for k, (above, at) in list(bones.items()) if k.startswith("left")})
+    body, rod = tube("Body", [(z, .15, .1) for z in np.linspace(.1, 1.3, 60)]), tube("Rod", [(z, .006, .006) for z in np.linspace(.84, .5, 30)], 8)
+    for v in rod.data.vertices: v.co.x += .14
+    for good, hit in ((True, .01), (False, .07)):      # the rod stands .06 beside the thigh's middle
+        hung = chains.Chains({"colliders": {"legs": {"fit": "legs"}}}, "", [body, rod], dict(bones))
+        hung.hang({"name": "Rod", "from": "hips", "joints": 4, "pull": .5, "gravity": .2, "drag": .6, "pushed_by": ["legs"], "hit": [hit, .08]}, [rod])
+        try:
+            least = min(r for *_, r in hung.springs()[1]["legs"])
+            if not good or least <= 0: yield f"with a joint beside it that is {hit} thick it makes a thigh of {least:.3f}"
+        except SystemExit as e:
+            if good or "collider legs" not in str(e) or "Rod_" not in str(e): yield f"with a joint beside the thigh that is {hit} thick it says: {e}"
     with tempfile.TemporaryDirectory() as home:
         said = figure(home, carrier=f"skirt{CHAINS}_1", shares=SHARES)
-        if not isinstance(said, str) or "no entry before it hangs a chain" not in said: yield "it takes a joint that no chain has"
-    for what, how in (("table", {"shares": SHARES}), ("joint to hang from", {"from": "Tail_L_2"})):
+        if not isinstance(said, str) or "no entry hangs a chain with a joint" not in said: yield "it takes a joint that no chain has"
+    for what, how in (("table", {"shares": SHARES}), ("joint to hang from", {"from": "Tail-L_2"})):
         said = []
         moves.hang(hang(**how), said.append, {}, {"hips": 0})
         if said: yield f"it refuses a good {what}: {said}"
+
+
+def heaviest():
+    """What is bent for the release has the weights that the file keeps."""
+    m = bpy.data.meshes.new("point")
+    m.from_pydata([(0, 0, 0)], [], [])
+    o = bpy.data.objects.new("point", m)
+    for b, w in (("a", .1), ("b", .3), ("c", .2), ("d", .25), ("e", .15)): o.vertex_groups.new(name=b).add([0], w, "REPLACE")
+    weights.four(o, {})
+    if (left := sorted(o.vertex_groups[g.group].name for g in m.vertices[0].groups)) != [*"bcde"]: yield f"of a, the lightest, to e there stay {left}"
 
 
 bad = 0
 with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other, tempfile.TemporaryDirectory() as third:
     vrm, torn = figure(home, shares=SHARES), figure(other, thighs=101.5)
     tail = figure(third, carrier=f"skirt{CARRIES}_1", shares=SHARES)
-    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("what hangs from a joint of the skirt goes with the cloth", carried(tail)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("a table that cannot be used is refused", refused())):
+    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("what hangs from a joint of the skirt goes with the cloth", carried(tail)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("where five bones move a point, the lightest goes", heaviest()), ("a table that cannot be used is refused", refused())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))

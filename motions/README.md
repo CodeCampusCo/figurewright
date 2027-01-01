@@ -18,7 +18,7 @@ A living shoulder rises with the arm. In these clips the shoulder bone hardly do
 
 Apply `VRMC_node_constraint`, a part of VRM 1.0, after the motion and before the springs: the joints in the arms hang on it, as `roll`, and with `elbow` in `parts.json` also as `rotation`; so do the chains of a skirt with `shares`. Not every program does: there such a skirt hangs from the hips, with only its springs and what pushes them.
 
-Work out a spring that begins below a joint of another spring after that one: a tail of cloth over a skirt hangs so. `VRMC_springBone` allows it and leaves the order between two such springs open; the other way round the lower one comes a frame late. Only three-vrm was tried.
+Work out a spring that begins below a joint of another spring after that one: a tail of cloth over a skirt hangs so. `VRMC_springBone` allows it and leaves the order between two such springs open. Only three-vrm was tried.
 
 Skin on the shoulder bone (`bare_shoulder` in `parts.json`) moves only if something turns that bone. If your motions never lift it, do the same in the player, after the motion and before the constraints and springs:
 

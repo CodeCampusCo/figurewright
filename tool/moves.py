@@ -3,7 +3,7 @@ import math, re, sys
 
 OWN = "^(Body$|Neck$|Hand_|Finger_)"   # the names that the tool's own part makers give: these need no entry
 GONE = "whole wear stiff legs body digits skirt own_chains".split()
-JOINT = r"[A-Za-z]\w*_[0-9]+"   # a joint of a chain that an earlier entry hangs, such as skirt10_2: what rests on something that swings hangs from it
+JOINT = ".+_[0-9]+"   # a joint of a chain, such as skirt10_2, for what rests on something that swings; whether there is one shows once the chains are made
 number = lambda least, most: lambda v: type(v) in (int, float) and least <= v <= most
 whole = lambda least: lambda v: type(v) is int and v >= least
 triple = lambda v: isinstance(v, list) and len(v) == 3 and all(map(number(-10, 10), v))
@@ -19,7 +19,7 @@ def hang(K, say, S, bones):
         if k not in K: say(f'"hang" needs "{k}"')
     for k, ok in (("along", not K.keys() & {"chains", "name", "end", "up"}), ("gap", "chains" in K), ("axis", "chains" in K), ("thighs", "chains" in K), ("shares", "chains" in K and "thighs" not in K), ("up", "chains" not in K), ("closer", "along" in K and K.get("joints", 0) > 2)):
         if k in K and not ok: say(f'"{k}" does not go with the other keys: a curtain has "chains", with "gap", "axis" and "thighs" or "shares"; curves have "along", with "closer" from 3 joints on; one chain has neither')
-    if "shares" in K and K.get("from") != "hips": say('"shares" goes with "from": "hips" only')
+    if K.keys() & {"thighs", "shares"} and K.get("from") != "hips": say('"thighs" and "shares" go with "from": "hips" only')
     if K.get("chains") == 2 and not K.get("gap"): say("a curtain closed all round needs 3 chains or more")
     for k in K.get("pushed_by", []) if HANG["pushed_by"](K.get("pushed_by", [])) else []:
         if k not in S.get("colliders", {}): say(f'pushed_by: "colliders" has no "{k}"')
