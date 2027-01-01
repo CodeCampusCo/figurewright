@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { Player, loadMotion } from "./player.js";
 
-const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen)
+const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4, GAIN = 12;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen); metres a second gained or lost in each second by one who sets off or stops, so that the hair is not torn along (chosen)
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
@@ -23,7 +23,7 @@ async function clipOf(motion, vrm, folder) {
 export class Stage {
   view = {yaw: 0, pitch: 4, zoom: 1, frame: "body", pan: [0, 0]};
   motions = []; own = [];   // the tool's, which the checks play, and the user's in local/motions
-  speed = 1; paused = false; face = null; gaze = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
+  speed = 1; going = 0; paused = false; face = null; gaze = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
   static async create(canvas, size) { const s = new Stage(); await s.#start(canvas, size); return s; }
   async #start(canvas, size) {
     this.size = size;   // () => [width, height]
@@ -33,6 +33,7 @@ export class Stage {
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.5, 1.5, 1.5); this.flat = new THREE.Group().add(new THREE.AmbientLight(0xffffff, 1.2), sun);
     this.key = new THREE.DirectionalLight(0xffffff, 2.6); this.form = new THREE.Group().add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 0.9), this.key, this.key.target);
     this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
+    this.metres = new THREE.GridHelper(40, 40, 0xb0aba0, 0xb0aba0); this.metres.visible = false; this.grid.add(this.metres);   // shown to one who travels: at a run the fine lines pass too fast for the eye
     this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
     try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
@@ -70,26 +71,28 @@ export class Stage {
   async play(id, {fresh = false} = {}) {
     const all = [DRAWN, ...this.motions, ...this.own], motion = all.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"; there are ${all.map(m => m.id).join(", ")}`);
     this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm, this.own.includes(motion) ? "local/motions" : "motions")); if (this.wanted !== id) return;
-    if (motion.travel) motion.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.#place(); }
+    if (motion.travel) clip.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.going = clip.pace ?? 0; this.#place(); }
     this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
   }
   get time() { return !this.clip ? 0 : this.motion.loop ? this.player.time % this.clip.duration : Math.min(this.player.time, this.clip.duration); }
-  /// Metres a second at which the foot on the floor stands still.
+  /// Metres a second at which the foot on the floor stands still. It rolls from heel to ball, so the lowest of these four points counts; the ball lies ahead of the ankle by a seventh of the hips' height (chosen).
   #pace(clip) {
-    const h = this.vrm.humanoid, at = t => { const p = clip.pose(t); h.resetNormalizedPose(); for (const [b, q] of Object.entries(p.rotations)) h.getNormalizedBoneNode(b).quaternion.copy(q); h.getNormalizedBoneNode("hips").position.copy(p.hips); h.update(); this.vrm.scene.updateMatrixWorld(true); return ["leftFoot", "rightFoot"].map(b => h.getRawBoneNode(b).getWorldPosition(V())); };
-    const n = 40, dt = clip.duration / n, v = []; for (let i = 0; i < n; i++) { const a = at(i * dt), b = at((i + 0.5) * dt), k = a[0].y < a[1].y ? 0 : 1; v.push((a[k].z - b[k].z) / dt * 2); }
-    return v.sort((a, b) => a - b)[n >> 1];
+    const h = this.vrm.humanoid, feet = ["leftFoot", "rightFoot"].map(b => h.getNormalizedBoneNode(b)); h.resetNormalizedPose(); this.vrm.scene.updateMatrixWorld(true);
+    const under = feet.flatMap(f => { const y = this.vrm.scene.position.y - f.getWorldPosition(V()).y; return [[f, V(0, y, 0)], [f, V(0, y, h.normalizedRestPose.hips.position[1] / 7)]]; });
+    const at = t => { const p = clip.pose(t); h.resetNormalizedPose(); for (const [b, q] of Object.entries(p.rotations)) h.getNormalizedBoneNode(b).quaternion.copy(q); h.getNormalizedBoneNode("hips").position.copy(p.hips); this.vrm.scene.updateMatrixWorld(true); return under.map(([f, v]) => f.localToWorld(v.clone())); };
+    const n = 40, dt = clip.duration / n, v = []; for (let i = 0; i < n; i++) { const a = at(i * dt), b = at((i + 0.5) * dt), k = a.reduce((m, p, j) => p.y < a[m].y ? j : m, 0); v.push((a[k].z - b[k].z) / dt * 2); }
+    const back = v.filter(x => x > 0).sort((a, b) => a - b); return back[back.length >> 1];   // in a run both feet are off the floor for a while, and the lower one swings forward
   }
-  #place() { this.vrm.scene.position.z = this.travelled; this.grid.position.z = Math.round(this.travelled / 0.25) * 0.25; }
+  #place() { this.vrm.scene.position.z = this.travelled; this.grid.position.z = Math.round(this.travelled / 0.25) * 0.25; if (this.metres) { this.metres.visible = this.going > 0; this.metres.position.z = Math.round(this.travelled) - this.grid.position.z; } }
   /// Moves on by dt seconds, without drawing.
   step(dt) {
-    if (!this.clip) return; if (this.motion.travel) { this.travelled += this.motion.pace * dt; this.#place(); }
+    if (!this.clip) return; const more = (this.clip.pace ?? 0) - this.going; if (more || this.going) { this.going += Math.max(-GAIN * dt, Math.min(GAIN * dt, more)); this.travelled += this.going * dt; this.#place(); }
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
   }
   /// Whether the T-pose stands with hair and cloth come to rest, so that going on would change nothing. Ask after each step that was drawn.
   rests(dt) {
-    if (this.motion !== DRAWN || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
+    if (this.motion !== DRAWN || this.going || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
     const now = [...this.vrm.springBoneManager?.joints ?? []].map(j => V().setFromMatrixPosition((j.child ?? j.bone).matrixWorld));
     if (this.rest?.from.length !== now.length || now.some((p, k) => p.distanceTo(this.rest.from[k]) > STILL)) this.rest = {from: now, age: 0};
     return (this.rest.age += dt) > 1;
@@ -115,7 +118,7 @@ export class Stage {
   /// Comes to a moment the way it is reached in play, so that hair and cloth are caught in their swing.
   arrive(t) {
     const d = this.clip.duration, end = Math.max(0, Math.min(t, d - 1e-4)), run = this.motion.loop ? end + d * Math.ceil(RUN_UP / d) : end, from = Math.max(0, run - RUN_UP), n = Math.round((run - from) * 60);
-    this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
+    this.going = this.clip.pace ?? 0; this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
     for (let i = 0; i < n; i++) this.step((run - from) / n);
   }
 
