@@ -6,9 +6,10 @@ GONE = "whole wear stiff legs body digits skirt own_chains".split()
 JOINT = ".+_[0-9]+"   # a joint of a chain, such as skirt10_2, for what rests on something that swings; whether there is one shows once the chains are made
 number = lambda least, most: lambda v: type(v) in (int, float) and least <= v <= most
 whole = lambda least: lambda v: type(v) is int and v >= least
+each = lambda ok: lambda v: ok(v) or isinstance(v, list) and v and all(map(ok, v))   # one for the whole chain, or one for each joint, the last for those that follow
 triple = lambda v: isinstance(v, list) and len(v) == 3 and all(map(number(-10, 10), v))
 HANG = {"name": lambda v: isinstance(v, str) and re.fullmatch("[A-Za-z]+", v), "from": None, "joints": whole(2), "chains": whole(2), "along": lambda v: isinstance(v, str), "start": number(-10, 10), "end": number(-10, 10), "up": lambda v: v is True, "gap": number(0, 359), "axis": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(-10, 10), v)),
-    "thighs": number(0, 180), "shares": lambda v: isinstance(v, list) and len(v) > 1 and all(isinstance(p, list) and len(p) == 2 and number(-180, 180)(p[0]) and number(0, 1)(p[1]) for p in v) and all(a[0] < b[0] for a, b in zip(v, v[1:])) and v[0][1] == v[-1][1] and (v[0][1] == 0 or v[-1][0] - v[0][0] == 360), "closer": number(0, .99), "centre": None, "pull": number(0, 10), "gravity": number(0, 100), "drag": number(0, 1), "pushed_by": lambda v: isinstance(v, list) and all(isinstance(k, str) for k in v), "hit": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(0, 1), v)) and v[0] <= v[1]}   # None: a bone
+    "thighs": number(0, 180), "shares": lambda v: isinstance(v, list) and len(v) > 1 and all(isinstance(p, list) and len(p) == 2 and number(-180, 180)(p[0]) and number(0, 1)(p[1]) for p in v) and all(a[0] < b[0] for a, b in zip(v, v[1:])) and v[0][1] == v[-1][1] and (v[0][1] == 0 or v[-1][0] - v[0][0] == 360), "closer": number(0, .99), "centre": None, "pull": each(number(0, 10)), "gravity": each(number(0, 100)), "drag": number(0, 1), "pushed_by": lambda v: isinstance(v, list) and all(isinstance(k, str) for k in v), "hit": lambda v: isinstance(v, list) and len(v) == 2 and all(map(number(0, 1), v)) and v[0] <= v[1]}   # None: a bone
 def hang(K, say, S, bones):
     if not isinstance(K, dict): return say('"hang" holds keys and values')
     for k, v in K.items():
@@ -17,6 +18,8 @@ def hang(K, say, S, bones):
         elif HANG[k] and not HANG[k](v): say(f'"{k}" cannot be {v!r}')
     for k in ("from", "joints", "pull", "gravity", "drag", "pushed_by", *([] if "along" in K else ["name"]), *(["hit"] if K.get("pushed_by") else [])):
         if k not in K: say(f'"hang" needs "{k}"')
+    for k in ("pull", "gravity"):
+        if isinstance(K.get(k), list) and whole(2)(K.get("joints")) and len(K[k]) >= K["joints"]: say(f'"{k}" has {len(K[k])} values for {K["joints"] - 1} joints: the last of a chain is only its tip')
     for k, ok in (("along", not K.keys() & {"chains", "name", "end", "up"}), ("gap", "chains" in K), ("axis", "chains" in K), ("thighs", "chains" in K), ("shares", "chains" in K and "thighs" not in K), ("up", "chains" not in K), ("closer", "along" in K and K.get("joints", 0) > 2)):
         if k in K and not ok: say(f'"{k}" does not go with the other keys: a curtain has "chains", with "gap", "axis" and "thighs" or "shares"; curves have "along", with "closer" from 3 joints on; one chain has neither')
     if K.keys() & {"thighs", "shares"} and K.get("from") != "hips": say('"thighs" and "shares" go with "from": "hips" only')
