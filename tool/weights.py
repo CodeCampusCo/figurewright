@@ -116,7 +116,7 @@ def spread(row, p, bones):
     for bone in [b for b in row if f"{b}Twist1" in bones]:
         w, t, steps = out.pop(bone), along(bone, p, bones), (0, *SHARES)
         for i, (a, b) in enumerate(zip(steps, steps[1:])):
-            if a <= t <= b: f = (t - a) / (b - a); names = [bone if s == 0 else f"{bone}Twist{SHARES.index(s) + 1}" for s in (a, b)]; out.update({n: x for n, x in zip(names, (w * (1 - f), w * f)) if x > 0}); break
+            if a <= t <= b: f = (t - a) / (b - a); names = [bone if s == 0 else f"{bone}Twist{SHARES.index(s) + 1}" for s in (a, b)]; out.update({n: out.get(n, 0) + x for n, x in zip(names, (w * (1 - f), w * f)) if x > 0}); break
     return out
 
 def stiff(pieces, bones, U):

@@ -44,8 +44,8 @@ def colliders(S, bones):
             if not good: wrong.append(f'collider {name}: {c} is neither {{"bone", "at", "to", "radius"}} with a bone there is, nor {{"fit": "chest", "over", "count"}}, {{"fit": "upperArms", "over"}} or {{"fit": "legs"}} with or without "over"')
     return wrong
 def own_joints(S, bones, person):
-    """"joints" in parts.json: name -> (what it hangs from, its place in Blender's axes, its constraint or None). person: the bones that a motion turns. Each may name only what stands before it, so nothing can wait for itself. What begins with left gets its mirror."""
-    out, wrong = {}, []
+    """"joints" in parts.json: name -> (what it hangs from, its place in Blender's axes, its constraint or None). person: the bones that a motion turns. Each may name only what stands before it, and no bone of the body hangs from one, so nothing can wait for itself. What begins with left gets its mirror."""
+    out, wrong, off = {}, [f"bone {b} hangs from {bones[b][0]}, which is no bone of the body" for b in person if bones[b][0] not in (None, *person)], []
     for name, e in S.get("joints", {}).items():
         say = lambda what: wrong.append(f"joint {name}: {what}")
         kind, c = next(((k, e[k]) for k in ("aim", "roll") if k in e), (None, None)) if isinstance(e, dict) else (None, None); share = c[-1] if isinstance(c, list) and len(c) == (3 if kind == "aim" else 2) else 1
@@ -56,7 +56,7 @@ def own_joints(S, bones, person):
             own = lambda s: side + s[4:] if side and s.startswith("left") else s
             n, above, (x, y, z) = own(name), own(e["from"]), e["at"]; x *= -1 if side == "right" else 1; then = None
             if n in bones or n in out: say(f"there is a {n} already")
-            if above not in bones and above not in out: say(f"no bone and no joint before it is called {above}")
+            if above not in person and above not in out: say(f"no bone of the body and no joint before it is called {above}")
             if kind:
                 whom = own(c[0]); then = kind, whom, {"rollAxis": "X", "weight": share}
                 if whom not in person and whom not in out: say(f"it cannot follow {whom}: that is no bone of the body and no joint before it")
@@ -64,8 +64,11 @@ def own_joints(S, bones, person):
                 elif kind == "aim":
                     way, axis = (-1 if c[1][0] == "-" else 1) * (-1 if side == "right" and c[1][-1] == "x" else 1), c[1][-1]; a, b, up = out[whom][1] if whom in out else bones[whom][1]; to = (a - x, up - y, -b - z); then = kind, whom, {"aimAxis": ("Positive" if way > 0 else "Negative") + axis.upper(), "weight": share}
                     if not 0 < way * to["xyz".index(axis)] >= max(map(abs, to)): say(f"in the T-pose its axis {c[1]} is not the one that points at {whom}")
+                    else: off.append(f"{n} {share * math.degrees(math.acos(min(1, way * to['xyz'.index(axis)] / math.hypot(*to)))):.1f}")
             out[n] = above, (x, -z, y), then
-    fail(wrong); return out
+    fail(wrong)
+    if off: print("MOVES joints that aim turn in the T-pose already, by degrees:", ", ".join(off))
+    return out
 def fail(wrong):
     if wrong: sys.exit("\n".join("MOVES " + w for w in wrong))
 def joints(bones, new):
