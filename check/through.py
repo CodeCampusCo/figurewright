@@ -2,7 +2,7 @@
 
     python3 check/through.py model.vrm out.png [caught] [lifted] [motion ...]
 
-All motions but the lifted ones, or those named; with lifted, the lifted ones of these, at eight moments from sixteen sides. Prints how much skin came through, in pixels of 1/330 of the figure's height, and the worst places, and pictures the two worst moments of each motion, that skin in red. Every moment is held until skirts and hair hang as in the preview; with caught, they are in the middle of the swing.
+All motions but the lifted ones, or those named; with lifted, the lifted ones of these. Those that travel are left out unless named or caught: held, they have the poses of those on the spot. At eight moments from sixteen sides. Prints how much skin came through, in pixels of 1/330 of the figure's height, and the worst places, and pictures the two worst moments of each motion, that skin in red. Every moment is held until skirts and hair hang as in the preview; with caught, they are in the middle of the swing.
 Skin is what has a material named skin... or underlayer..., but for the head's; clothes are the rest of the mesh Clothes. Covered is skin that clothes hide at rest from every side, however far off they hang; nobody looks from straight above or below, so what only shows from there, under a skirt, counts as covered. It is through where the clothes' outer side lies inside the body behind it, and so is all covered skin before their outer side that hangs together with such a place. So skin seen under a hem or up a sleeve does not count, unless the cloth beside it sinks into the body. Skin with no cloth behind it does not count either: another side shows that. One garment through another does not show here.
 It works on half of the processors; PROCESSES=n takes n. Needs numpy, and node for what swings."""
 import concurrent.futures, multiprocessing, os, re, sys
@@ -154,12 +154,12 @@ def main():
     if len(sys.argv) < 3: sys.exit(__doc__)
     file, out, *ids = sys.argv[1:]
     if caught := "caught" in ids: ids.remove("caught")
-    if "lifted" in ids: ids = [id + "-lifted" for id in ids if id != "lifted"] or [id for id, m in pose.motions().items() if "of" in m]
+    if "lifted" in ids: ids = [id + "-lifted" for id in ids if id != "lifted"] or [id for id, m in pose.motions().items() if "of" in m and (caught or "travel" not in m)]
     for id in ids: pose.known(id)
     vrm = Dressed(file)
     covered, skin = sum(c.sum() for c in vrm.covered), sum(len(c) for c, s in zip(vrm.covered, vrm.skin) if s)
     if not covered: sys.exit("FAILED: no skin counts as covered, so nothing was looked at")
-    asked = [(id, round(float(whole * (k + .5) / TIMES), 2)) for id in ids or [id for id, m in pose.motions().items() if "of" not in m] for whole in [sum(long for _, long in pose.clips(id))] for k in range(TIMES)]
+    asked = [(id, round(float(whole * (k + .5) / TIMES), 2)) for id in ids or [id for id, m in pose.motions().items() if "of" not in m and (caught or "travel" not in m)] for whole in [sum(long for _, long in pose.clips(id))] for k in range(TIMES)]
     swung = pose.swung(file, [{"motion": id, "t": t, "caught": caught} for id, t in asked])
     if swung is None and vrm.g["extensions"].get("VRMC_springBone", {}).get("springs"): sys.exit("FAILED: a skirt that hangs stiff lets legs through that it would not, so nothing was counted")
     if swung is None: swung = [pose.stand(vrm, *pose.moment(id, t)) for id, t in asked]

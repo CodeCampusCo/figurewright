@@ -24,11 +24,13 @@ export async function loadMotion(url, vrm) {
   const hips = sampler(`${vrm.humanoid.getNormalizedBoneNode("hips").name}.position`);
   const faces = FACES.map(name => [name, sampler(vrm.expressionManager?.getExpressionTrackName(name))]);
   const rest = new THREE.Vector3(...vrm.humanoid.normalizedRestPose.hips.position);
+  const lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0, leg = 1 - lift / rest.y;   // what of the height is sole is no leg: a squat goes down by the leg alone
+  const place = h => { h.multiplyScalar(leg).y += lift; return h; };
   return {
     duration: clip.duration,
     pose: t => ({
       rotations: Object.fromEntries(bones.map(([bone, s]) => [bone, new THREE.Quaternion().fromArray(s.evaluate(t))])),
-      hips: hips ? new THREE.Vector3().fromArray(hips.evaluate(t)) : rest.clone(),
+      hips: hips ? place(new THREE.Vector3().fromArray(hips.evaluate(t))) : rest.clone(),
       face: Object.fromEntries(faces.map(([name, s]) => [name, s ? s.evaluate(t)[0] : 0])),
     }),
   };

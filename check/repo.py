@@ -187,6 +187,23 @@ def swings():
             if (off := max(angle(now[i][:3, :3].T @ here[i][:3, :3]) for i in rolls + aims)) > .2: yield f"with a hand tipped right over or an elbow bent far a joint is turned {off:.1f} degrees from where the player has it"
 
 
+def soled():
+    """A figure on soles of LIFT metres, which its file names, goes down in a crouch by its leg alone: in the player and in check/pose.py its hips stay higher by the soles' share than those of one of the same height without soles."""
+    LIFT = .12
+    hips = {}
+    with tempfile.TemporaryDirectory() as home:
+        for lift in (0, LIFT):
+            figure, file = made_up.figure(), os.path.join(home, "made-up.vrm")
+            if lift: figure.nodes[figure.bone["hips"]]["extras"] = {"lift": lift}
+            figure.save(file)
+            vrm, i = pose.Glb(file), figure.bone["hips"]
+            hips[lift] = {"player": swung(file, [{"motion": "crouch", "t": .4}])[0][i][1, 3], "check/pose.py": pose.stand(vrm, *pose.moment("crouch", .4))[i][1, 3]}
+    share = pose.moment("crouch", .4)[1][1]
+    for who in hips[0]:
+        yield SEEN
+        if abs(hips[LIFT][who] - hips[0][who] - LIFT * (1 - share)) > 1e-4: yield f"{who}: on soles of {1000 * LIFT:.0f} mm the hips are {1000 * (hips[LIFT][who] - hips[0][who]):.0f} mm higher in the crouch, not {1000 * LIFT * (1 - share):.0f}"
+
+
 def refused():
     """check/file.py takes a made-up file with a joint that rolls, or with a spring that hangs from another, and names what is wrong with it once it is spoilt."""
     arm = lambda f, **how: f.roll(**{"name": "leftLowerArmTwist", "bone": "leftLowerArm", "at": (.5, 1.3, 0), "source": "leftHand", "share": .4, **how})
@@ -346,7 +363,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("a joint or a spring that is set wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():
