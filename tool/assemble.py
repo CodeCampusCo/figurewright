@@ -32,6 +32,8 @@ hung = chains.Chains(S, here, meshes, bones); chains.old_hair(S, meshes, hung); 
 order = moves.sort(S, [o.name for o in meshes if o.name not in own_], own_, humanoid)
 for i, e in enumerate(S.get("moves", [])):
     if pieces := [bpy.data.objects[n] for n, entry, _ in order if entry is e and "hang" in e]: hung.hang(e["hang"], pieces)
+for n, e, _ in order:
+    if e.get("with") not in (None, "skin", "place", "trunk"): hung.there(e["with"], n)
 springs = hung.springs(); turning.update(hung.turning)
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature")); bpy.context.collection.objects.link(arm)
@@ -42,14 +44,13 @@ for k, (p, v) in bones.items():
     if p: arm.data.edit_bones[k].parent = arm.data.edit_bones[p]
 bpy.ops.object.mode_set(mode="OBJECT")
 own, trunk, skin = weights.field(S, bones, U); have = {}
-stiff = weights.stiff({n: (e["with"], [v.co for v in bpy.data.objects[n].data.vertices]) for n, e, _ in order if e.get("with") in humanoid}, bones, U)
+stiff = weights.stiff({n: (e["with"], [v.co for v in bpy.data.objects[n].data.vertices]) for n, e, _ in order if e.get("with") in bones}, bones, U)
 for name, entry, near in [*((n, {}, []) for n in own_), *order]:
     o = bpy.data.objects[name]; how = entry.get("with"); P = [v.co for v in o.data.vertices]
     if how == "skin" and not body: moves.fail([f"{name} moves with the skin, and there is no Body"])
-    if near: have[name] = weights.like(o, [bpy.data.objects[n] for n in near], have); continue
-    rows = skin(o, body) if how == "skin" else [own("Body")(p) for p in P] if how == "place" else [trunk(p) for p in P] if how == "trunk" else [{stiff[name]: 1.0}] * len(P) if how else [{entry["hang"]["from"] if entry else "head": 1.0}] * len(P) if name in hung.weights else [own(name)(p) for p in P]
+    rows = weights.like(o, [bpy.data.objects[n] for n in near], have) if near else skin(o, body) if how == "skin" else [own("Body")(p) for p in P] if how == "place" else [trunk(p) for p in P] if how == "trunk" else [{stiff[name]: 1.0}] * len(P) if how else [{entry["hang"]["from"] if entry else "head": 1.0}] * len(P) if name in hung.weights else [own(name)(p) for p in P]
     if how == "skin": rows = hung.above(name, P, rows, trunk)
-    if how not in humanoid: rows = [weights.spread(row, p, bones) for p, row in zip(P, rows)]
+    if not near and how not in bones: rows = [weights.spread(row, p, bones) for p, row in zip(P, rows)]
     have[name] = [weights.mix(hung.weights[name](p), row) for p, row in zip(P, rows)] if name in hung.weights else rows
 for o in meshes:
     o.vertex_groups.clear(); groups = {}

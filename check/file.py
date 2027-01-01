@@ -133,7 +133,7 @@ if B:
     for i, q in enumerate(G):
         name = f"collider group {i} ({q.get('name')})"; need(name, q, "colliders")
         for c in q.get("colliders", []): index(name, c, C, "colliders")
-    owner = {}
+    owner, centred = {}, []
     for i, s in enumerate(S):
         name = f"spring {i} ({s.get('name')})"; need(name, s, "joints"); J = [j.get("node", -1) for j in s.get("joints", [])]
         for k in s.get("colliderGroups", []): index(name, k, G, "collider groups")
@@ -141,12 +141,16 @@ if B:
         if not all([index(name, j, N, "nodes") for j in J]): continue
         for a, c in zip(J, J[1:]):
             if a not in above(c)[1:]: fault(name, "joint", said(c), "does not hang from", said(a))
-        for j in J:
+        for j in [J[0], *(n for a, c in zip(J, J[1:]) for n in above(c)[:above(c).index(a)] if a in above(c))] if J else []:      # those that the list skips count too
             if owner.setdefault(j, i) != i: fault(name, "shares joint", said(j), "with spring", owner[j])
         for j in s.get("joints", []):
             for k, most in (("hitRadius", math.inf), ("stiffness", math.inf), ("gravityPower", math.inf), ("dragForce", 1)):
                 if not 0 <= j.get(k, 0) <= most: fault(name, "joint", said(j["node"]), k, "is", j[k])
-        if J and index(f"{name} center", s.get("center"), N, "nodes") and s["center"] not in above(J[0]): fault(name, "center", said(s["center"]), "does not carry the first joint")
+        if J and index(f"{name} center", s.get("center"), N, "nodes"):
+            centred.append((i, name, s["center"]))
+            if s["center"] not in above(J[0]): fault(name, "center", said(s["center"]), "does not carry the first joint")
+    for i, name, c in centred:
+        for j in [j for j in above(c) if owner.get(j, i) != i][:1]: fault(name, "center", said(c), "is or hangs from a joint of spring", owner[j])
 for f in faults: print("FAULT", f)
 if faults: sys.exit(1)
 print("OK", len(N), "nodes,", len(g.get("materials", [])), "materials,", len(H), "humanoid bones,", len(B.get("colliders", [])), "colliders,", len(B.get("springs", [])), "springs")

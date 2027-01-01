@@ -127,12 +127,18 @@ def swings():
 
 
 def refused():
-    """check/file.py takes a made-up file with a joint that rolls, and names what is wrong with it once it is spoilt."""
+    """check/file.py takes a made-up file with a joint that rolls, or with a spring that hangs from another, and names what is wrong with it once it is spoilt."""
     arm = lambda f, **how: f.roll(**{"name": "leftLowerArmTwist", "bone": "leftLowerArm", "at": (.5, 1.3, 0), "source": "leftHand", "share": .4, **how})
     def constraint(f, change): change(f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"]["constraint"])
     def fed(f): f.bone["first"] = arm(f); arm(f, name="second", source="first"); del f.bone["first"]
     def person(f): f.bone["leftLowerArm"] = arm(f)
-    for what, spoil in ((None, arm), ("follows a joint that itself follows", fed), ("a joint that only helps the skin", person), ("points at nodes 9999", lambda f: constraint(f, lambda c: c["roll"].update(source=9999))),
+    def spring(f, centre=None, skip=False, on=-1):
+        """A spring below joint `on` of a first one. centre: which joint of its own. skip: the first one leaves out that joint."""
+        first = f.chain("carries", "hips", [(0, y, .3) for y in (.9, .8, .7)]); f.bone["on"] = first[on]; own = f.chain("carried", "on", [(0, y, .3) for y in (.6, .5)]); del f.bone["on"]
+        if centre is not None: f.springs[-1]["center"] = own[centre]
+        if skip: f.springs[-2]["joints"].pop(on); f.springs[-1]["joints"].insert(0, {"node": first[on]})
+    def own_centre(f): first = f.chain("alone", "hips", [(0, .9, .3), (0, .8, .3)]); f.springs[-1]["center"] = first[0]
+    for what, spoil in ((None, arm), (None, spring), (None, own_centre), ("is or hangs from a joint of spring", lambda f: spring(f, centre=0)), ("shares joint", lambda f: spring(f, on=1, skip=True)), ("follows a joint that itself follows", fed), ("a joint that only helps the skin", person), ("points at nodes 9999", lambda f: constraint(f, lambda c: c["roll"].update(source=9999))),
                         ("one of roll, aim or rotation", lambda f: constraint(f, lambda c: c.update(aim={"source": 1, "aimAxis": "PositiveX"}))), ("has the axis", lambda f: constraint(f, lambda c: c["roll"].update(rollAxis="W"))), ("has the specVersion", lambda f: f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"].update(specVersion="0.9")), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=1.4))), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=True)))):
         yield SEEN
         with tempfile.TemporaryDirectory() as home:
@@ -272,7 +278,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("a joint that rolls wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("bones stand as in the preview, and hair swings", swings), ("a joint or a spring that is set wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

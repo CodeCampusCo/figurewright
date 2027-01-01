@@ -128,12 +128,14 @@ def stiff(pieces, bones, U):
         things.append((bone, low, high, names))
     return {n: rolled(bone, (Vector(low) + Vector(high)) / 2, bones) for bone, low, high, names in things for n in names}
 def four(o, turning):
-    """turning: what rolls gives. A file keeps four bones at a point. Where the joints that roll make them more, they give way, so that the bones they hang from keep what they had."""
+    """turning: what rolls gives. A file keeps four bones at a point, the heaviest; the rest goes here, before the release is measured. Where the joints that roll make them more, they give way, so that the bones they hang from keep what they had."""
     home = lambda b: turning[b][0] if b in turning else b; name = [g.name for g in o.vertex_groups]
-    if not turning.keys() & set(name): return
     for v in o.data.vertices:
         row = {name[g.group]: g.weight for g in v.groups}
-        if len(row) <= 4 or not turning.keys() & row.keys(): continue
+        if len(row) <= 4: continue
+        if not turning.keys() & row.keys():
+            for b in sorted(row, key=row.get)[:-4]: o.vertex_groups[b].remove([v.index])   # the export makes what stays one again, and so does Blender when it bends
+            continue
         whole = {}
         for b, w in row.items(): whole[home(b)] = whole.get(home(b), 0) + w
         most = sorted(whole, key=whole.get, reverse=True)[:4]; new = {b: w for b, w in row.items() if home(b) in most}

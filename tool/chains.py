@@ -21,6 +21,7 @@ class Chains:
         joints(self.bones, {names[i]: (names[i - 1] if i else rolled(root, p, self.bones), p) for i, p in enumerate(points)})
     def hang(self, K, pieces, ease=clamp):
         """One entry: its pieces share one chain, or a curtain of chains, or each goes along a curve of its own."""
+        self.there(K["from"], K.get("name", K.get("along")))
         (self.curves if "along" in K else self.curtain if "chains" in K else self.single)(K, pieces, ease)
 
     def shared(self, name, K, d, p):
@@ -30,6 +31,8 @@ class Chains:
             s = next((x + (y - x) * (a - u) / (v - u) for (u, x), (v, y) in zip(K["shares"], K["shares"][1:]) if u <= a <= v), 0)
             if s > 0: b = f"{name}_{side}"; joints(self.bones, {b: (root, p)}); self.turning[b] = (root, p, side + "UpperLeg", round(s, 4), False); root = b
         return root
+    def there(self, joint, who):
+        if joint not in self.bones: fail([f'{who}: no entry hangs a chain with a joint {joint}, or, for "from", none before it'])
     def heights(self, K, P):
         ends = [max(p.z for p in P), min(p.z for p in P)]; ends = ends[::-1] if K.get("up") else ends; a, b = K.get("start", ends[0]), K.get("end", ends[1]); n = K["joints"]; way = -1 if b < a else 1
         return [a + (b - a) * i / (n - 1) for i in range(n)], way
@@ -106,13 +109,15 @@ class Chains:
             made.append((side + "UpperArm", a, b, sorted(.3 - h[3] for h in far if h[0])[4]))
         return made
     def legs(self, name, over):   # each thigh and calf as short capsules as thick as the skin there, or as what covers it, never holding a joint at rest
-        layers = [[v.co for o in self.meshes if ok(o.name) for v in o.data.vertices] for ok in (lambda n: n == "Body", lambda n: over and re.search(over, n))]; held = [(self.bones[b][1], K["hit"][0]) for _, names, K in self.made if name in K["pushed_by"] for b in names[1:]]; made = []
+        layers = [[v.co for o in self.meshes if ok(o.name) for v in o.data.vertices] for ok in (lambda n: n == "Body", lambda n: over and re.search(over, n))]; held = [(self.bones[b][1], K["hit"][0], b) for _, names, K in self.made if name in K["pushed_by"] for b in names[1:]]; made = []
         for side, sx in (("left", 1), ("right", -1)):
             for bone, end, parts in (("UpperLeg", "LowerLeg", ((.12, .4), (.4, .7), (.7, 1))), ("LowerLeg", "Foot", ((0, .35),))):
                 a, b = self.bones[side + bone][1], self.bones[side + end][1]
                 for f0, f1 in parts:
                     p, q = a.lerp(b, f0), a.lerp(b, f1); thick = [sorted(math.hypot(v.x - (p.x + (q.x - p.x) * t), v.y - (p.y + (q.y - p.y) * t)) for v in P if v.x * sx > .004 and q.z < v.z < p.z for t in [(p.z - v.z) / max(p.z - q.z, 1e-6)]) for P in layers]
-                    made.append((side + bone, p, q, min([max(far[int(len(far) * .8)] for far in thick if far)] + [fit.room(v, [(None, p, q, 0)]) - least - .001 for v, least in held])))
+                    r, joint = min([(max(far[int(len(far) * .8)] for far in thick if far), "")] + [(fit.room(v, [(None, p, q, 0)]) - least - .001, j) for v, least, j in held])
+                    if r <= 0: fail([f'collider {name}: no room is left for it in the {side + bone}, as the joint {joint} lies there at rest: take "{name}" out of "pushed_by" of that chain, or give it a collider of its own'])
+                    made.append((side + bone, p, q, r))
         return made
 
     def springs(self):
