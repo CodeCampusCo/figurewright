@@ -1,10 +1,11 @@
-"""Does the inner side of a lowered arm keep its shape? On a made-up shoulder whose arm turns down by 70 degrees.
+"""Does the inner side of a lowered arm keep its shape, and what stands out before the ribs? On a made-up shoulder whose arm turns down by 70 degrees.
 
     blender -b --factory-startup --python-exit-code 1 --python check/armpit.py
 
 Follows the underside of the arm outwards, from as far from the joint as the pit is deep (nearer, the lowered arm hides it), and prints how deep it is drawn into the arm, beside an arm that turns as one piece.
 Ends with 1 when "armpit_under" leaves a bite of BITE or more, when the wide passage without it shows none (a control that the check still sees the bite), when the setting changes a place above the joint or, as wide as "armpit", any at all, when the share jumps on the way down from the joint, or when left and right differ.
-The same for "bare_shoulder": no bite, no jump, left as right; the flank under the joint keeps still, the underside of the arm goes with the arm. Two controls: the passage of "armpit", and a line that does not lean, must both be seen to move the flank."""
+The same for "bare_shoulder": no bite, no jump, left as right; the flank under the joint keeps still, the underside of the arm goes with the arm. Two controls: the passage of "armpit", and a line that does not lean, must both be seen to move the flank.
+And for "before_ribs", with either passage: what stands out before the ribs keeps its form when the arm goes down or up, and is seen to lose it without the setting; no jump where it runs out; the arm, the back of the fold and all above the joint stay as they were."""
 import math
 import os
 import sys
@@ -21,6 +22,8 @@ DEEP = .06      # how far the pit lies under the joint
 WIDE = [.12, .2, .17]      # a passage that a raised arm needed
 LINE, SLOPE = [.062, .05, .5, .002], [.03, .115, .05]      # what the runbook gives for bare shoulders
 STILL = .1      # of the whole share that the flank may have, chosen
+RIBS = [.04, .10, .04]      # what the runbook gives for what stands out before the ribs
+KEEPS = 2      # mm that the front of the chest may move with the arm, chosen
 BONES = {"hips": (None, (0, 0, .85)), "spine": ("hips", (0, 0, .95)), "chest": ("spine", (0, 0, 1.06)), "neck": ("chest", (0, 0, 1.29)), "head": ("neck", (0, 0, 1.335))}
 for side, far in (("left", 1), ("right", -1)):
     for name, above, at in (("Shoulder", "chest", (.03, 0, 1.26)), ("UpperArm", "chest", (.12, 0, 1.24)), ("LowerArm", "UpperArm", (.34, 0, 1.24)), ("Hand", "LowerArm", (.54, 0, 1.24)),
@@ -66,6 +69,25 @@ def line():
             (all(abs(big(p * 1.2).get(b, 0) - w) < 1e-4 for p in places for b, w in f(p).items()), "bare_shoulder: the same on a larger figure")]
 
 
+def ribs(name, S):
+    """What "before_ribs" is for, beside this passage, each with whether it holds."""
+    f, g, big = shares(S), shares({**S, "before_ribs": RIBS}), weights.field({**S, "before_ribs": RIBS}, {k: (p, v * 1.2) for k, (p, v) in BONES.items()}, 1.2)[0]("Body")
+    def arm(f, p): return sum(w for b, w in f(Vector(p)).items() if b.endswith(("Shoulder", "Arm", "Hand")))
+    front = [(x, -d, JOINT.z - u) for x in np.arange(0, .15, .01) for d in (.1, .12, .14) for u in np.arange(.04, .15, .01)]
+    def moved(f): return max(1000 * ((Matrix.Rotation(math.radians(a), 3, "Y") @ (Vector(p) - JOINT) - (Vector(p) - JOINT)) * arm(f, p)).length for p in front for a in (75, -75))
+    places = [(x, -d, z) for x in np.arange(-.31, .32, .02) for d in np.arange(-.06, .15, .01) for z in np.arange(1, 1.32, .02)]
+    kept = [p for p in places if p[1] > -RIBS[0] or p[2] >= JOINT.z or abs(p[0]) > JOINT.x + .07]
+    lines = [[(x, -d, JOINT.z - u) for d in np.arange(0, .15, .001)] for x in np.arange(0, .22, .02) for u in np.arange(0, .15, .01)] + [[(x, -d, JOINT.z - u) for u in np.arange(-.01, .15, .001)] for x in np.arange(0, .22, .02) for d in np.arange(.03, .15, .01)] + [[(x, -d, JOINT.z - u) for x in np.arange(0, .22, .001)] for u in np.arange(0, .15, .02) for d in np.arange(.03, .15, .02)]
+    jump = max(abs(np.diff([arm(g, p) for p in line])).max() for line in lines)
+    return [(good, f"before_ribs beside {name}: {text}") for good, text in (
+        (moved(g) < KEEPS <= moved(f) / 5, f"the front of the chest moves {moved(g):.1f} mm with the arm, without it {moved(f):.0f}, as it should be seen"),
+        (jump < STEP, f"no jump where it runs out: {jump:.3f} at most in a millimetre"),
+        (all(f(Vector(p)) == g(Vector(p)) for p in kept), "the arm, the back of the fold and all above the joint as without it"),
+        (all(abs(sum(g(Vector(p)).values()) - 1) < 1e-6 for p in places), "the shares make up one everywhere"),
+        (all(abs(arm(g, p) - arm(g, (-p[0], *p[1:]))) < 1e-6 for p in places), "left as right"),
+        (all(abs(big(Vector(p) * 1.2).get(b, 0) - w) < 1e-4 for p in places for b, w in g(Vector(p)).items()), "the same on a larger figure"))]
+
+
 def main():
     wide, both, same = {"armpit": WIDE}, {"armpit": WIDE, "armpit_under": DEEP}, {"armpit": WIDE, "armpit_under": WIDE[0]}
     a, b = bite(wide), bite(both)
@@ -80,7 +102,7 @@ def main():
                (any(f(p) != g(p) for p in places), "below it something does"),
                (all(f(p) == h(p) for p in places), "as wide as the rest it changes nothing"),
                (step < STEP, f"from the joint down the share passes over without a jump: {step:.3f} at most in a millimetre"),
-               (all(abs(arm("left", x, z) - arm("right", -x, z)) < 1e-6 for x in np.arange(.02, .3, .02) for z in np.arange(1.1, 1.3, .01)), "left as right"), *line()]
+               (all(abs(arm("left", x, z) - arm("right", -x, z)) < 1e-6 for x in np.arange(.02, .3, .02) for z in np.arange(1.1, 1.3, .01)), "left as right"), *line(), *ribs("armpit", {"armpit": WIDE}), *ribs("bare_shoulder", {"bare_shoulder": {"line": LINE, "slope": SLOPE}})]
     for good, text in results: print("OK" if good else "WRONG", text)
     sys.exit(not all(good for good, _ in results))
 
