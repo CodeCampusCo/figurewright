@@ -15,6 +15,7 @@ export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true};
 /// Several files as one motion.
 async function clipOf(motion, vrm, folder) {
   if (motion === DRAWN) return {duration: 1, pose: () => ({rotations: {}, hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
+  if (!motion.files?.length) throw Error("it names no files");
   const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../${folder}/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
 }

@@ -106,11 +106,12 @@ def own():
             clip = json.loads(text("motions/motions.json"))[1]
             shutil.copy(f"motions/{clip['files'][0]['file']}.vrma", os.path.join(home, "local/motions/mine.vrma"))
             with open(os.path.join(home, "local/motions/motions.json"), "w") as f: json.dump([{**clip, "id": "mine", "files": [{"file": "mine"}]}, {**clip, "id": "stand", "files": [{"file": "mine"}]}], f)
-            for name in ("secret.txt", "motions/page.html"):
+            os.makedirs(os.path.join(home, "local/motions/folder.vrma"))
+            for name in ("secret.txt", "motions/page.html", "motions/folder.vrma/index.html"):
                 with open(os.path.join(home, "local", name), "w") as f: f.write("secret")
             yield SEEN
             if b'"mine"' not in (got("local/motions/motions.json") or b"") or got("local/motions/mine.vrma") in (403, 404): yield "own motions are not served"
-            for path in ("local/secret.txt", "local/motions/page.html", "local/motions/"):
+            for path in ("local/secret.txt", "local/motions/page.html", "local/motions/", "local/motions/folder.vrma/"):
                 if got(path) != 404: yield f"{path} is served"
         finally:
             server.terminate()
@@ -128,6 +129,7 @@ def own():
             yield SEEN
             with open(os.path.join(home, "local/motions/motions.json"), "w") as f: f.write(broken)
             if (r := check("look.py", figure, os.path.join(home, "out.png"), clip["id"], ".4")).returncode: yield f"with the own list {broken} a motion of the tool does not play: {r.stderr.strip()[-200:]}"
+            if (r := place("t-pose")).returncode: yield f"with the own list {broken} swing.mjs does not hold the T-pose: {r.stderr.strip()[-200:]}"
             if "local/motions/motions.json cannot be read" not in check("look.py", figure, os.path.join(home, "out.png"), "mine", ".4").stderr: yield f"nobody says that the own list {broken} cannot be read"
 
 
