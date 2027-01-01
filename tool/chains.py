@@ -61,6 +61,7 @@ class Chains:
             for a, b in zip(line, line[1:]): run.append(run[-1] + (b - a).length)
             first = next((r for r, p in zip(run, line) if p.z < K["start"]), None) if "start" in K else 0
             if first is None: fail([f"{name}: the curve never comes below its start, {K['start']}"])
+            if K.get("soft") and first >= run[-1]: fail([f'{name}: the curve has no length below its start, so there is nothing that "soft" could bend'])
             share = [1 - K.get("closer", 0) * i / max(n - 2, 1) for i in range(n - 1)]; at = [first + (run[-1] - first) * sum(share[:i]) / sum(share) for i in range(n)]
             def spot(d): i = min(next((i for i in range(len(run) - 1) if d <= run[i + 1]), len(run) - 2), len(run) - 2); return line[i].lerp(line[i + 1], (d - run[i]) / max(run[i + 1] - run[i], 1e-9))
             self.add(name, [spot(d) for d in at], K["from"], K); seg = list(zip(line, line[1:], run))
