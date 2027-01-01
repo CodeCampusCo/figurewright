@@ -466,7 +466,7 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 | `"with": "skin"` | moves like the skin nearest to it | shirts, trousers, boots |
 | `"with": "place"` | moves as skin would at the very place where it is, however far the body is | the shaft of a boot, where the nearest skin is that of the ankle ("Heels and thick soles", above) |
 | `"with": "trunk"` | bends with the trunk, without arms and legs | a breastplate, a belt |
-| `"with": "<bone>"` | is rigid on that bone, by VRM's name | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
+| `"with": "<bone>"` | is rigid on that bone, by VRM's name, or on a joint of a chain that an earlier entry hangs, such as `skirt5_0` | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
 | `"like": "<pattern>"` | takes the weights of the nearest surface among the pieces it names | folds, lines, shine, buttons: they stay on what they lie on. It may name a piece that is itself `like` another; a loop fails |
 
 **The groin.** The skin passes from the hips to the thigh in one of three ways, and all that moves `with: skin` follows. Choose before the clothes are made: a skirt or trousers fitted to one do not fit the other.
@@ -531,16 +531,16 @@ The fingers follow the motion: where a motion opens the hand, the thing stays in
     {"parts": "^Skirt", "with": "skin", "hang": {"name": "skirt", "from": "hips", "thighs": 101.5, "centre": "hips", "chains": 28, "joints": 4,
       "start": 0.87, "pull": 0.2, "gravity": 0.3, "drag": 0.6, "pushed_by": ["legs"], "hit": [0.006, 0.035]}}
 
-With `chains` it is a curtain, with `along` each piece follows a curve, with neither all the pieces share one chain. The last joint is only the tip. Above `start` a piece is rigid on `from`, or moves as a `with` beside `hang` says.
+With `chains` it is a curtain, with `along` each piece follows a curve, with neither all the pieces share one chain. The last joint is only the tip. Above `start` a piece is rigid on `from`, or moves as a `with` or `like` beside `hang` says.
 
 | Key | Meaning |
 |---|---|
 | `name` | what its joints are called, letters only; curves take the names in their file |
-| `from`, `joints` | the bone it hangs from; joints of each chain, 2 or more |
+| `from`, `joints` | the bone it hangs from, or a joint of a chain that an earlier entry hangs, such as `skirt10_2` (chain 10, its third joint): a tail of cloth or a charm over a skirt then goes where the skirt goes, and with `like` its upper end stays on the cloth; joints of each chain, 2 or more |
 | `pull`, `gravity`, `drag` | the way back to rest, gravity as a share of that pull, how fast a swing dies |
 | `pushed_by`, `hit` | names in `colliders`, `[]` for none; least and most thickness of a joint, metres |
 | `start`, `end` | heights of the first joint and the tip; left out, the ends of the piece |
-| `centre` | the bone it swings relative to; without it, the world |
+| `centre` | the bone it swings relative to; without it, the world. A joint of a chain is refused: VRM forbids it |
 | `chains`, `gap`, `axis` | curtain: how many, the whole opening in front in degrees, the [x, z] it goes round (the bone's place if left out) |
 | `thighs` | curtain: chains up to this many degrees from straight ahead hang from the thigh on their side. It is also the middle of a passage: with `"with": "skin"` the cloth above the chains goes with the skin before it and with the trunk behind it, passing over within 15 degrees to each side. `"with": "trunk"` takes the trunk all round, and lets a bent thigh through in front |
 | `shares` | curtain, instead of `thighs`: how much of a thigh's turn a chain takes, as rows of [degrees from straight ahead towards that thigh's side, share], from -180 to 180, rising; between two rows it runs evenly, outside them it is 0. So the first and last share are 0, or they are equal and lie at -180 and 180. The cloth passes over as smoothly as the rows do: a steep step between two chains tears it as `thighs` does. Only with `"from": "hips"`. The same rows serve both thighs. The chain then turns about its own first joint, not about the hip |
@@ -602,7 +602,7 @@ Pictures and reports go to `check/out/`. The first lines of each script say what
 | Does the inner side of a lowered arm keep its shape? | `blender -b --factory-startup --python-exit-code 1 --python check/armpit.py`: `OK` lines, or `WRONG` and exit 1. A made-up shoulder, no character: it tests the tool, look at yours yourself |
 | Does the groove hide the nose's line as the head turns, and leave the true outline where it was? | `blender -b --factory-startup --python-exit-code 1 --python check/groove.py`: `OK` lines, or `FAULT` and exit 1. A made-up nose, no character. For changes to `tool/groove.py` or the outline in `tool/vrm.py` |
 | Does an arm turn gradually when hand or forearm rolls, with its sleeve, a ring on it and what hangs from it? | `blender -b --factory-startup --python-exit-code 1 --python check/rolls.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure put together by `tool/assemble.py`, no character. For changes to `tool/weights.py`, `tool/assemble.py`, `tool/chains.py` or `tool/vrm.py` |
-| Do the chains of a skirt with `shares` keep together when a thigh is raised, in the release too? | `blender -b --factory-startup --python-exit-code 1 --python check/skirt.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, no character, without springs and colliders: whether a leg comes through yours, `check/through.py` and your eyes tell. For changes to `tool/chains.py`, `tool/moves.py`, `tool/trim.py` or `tool/assemble.py` |
+| Do the chains of a skirt with `shares` keep together when a thigh is raised, in the release too, and does what hangs from one of their joints go with the cloth? | `blender -b --factory-startup --python-exit-code 1 --python check/skirt.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, no character, without springs and colliders: whether a leg comes through yours, `check/through.py` and your eyes tell. For changes to `tool/chains.py`, `tool/moves.py`, `tool/trim.py` or `tool/assemble.py` |
 | Does `lift` put up all that has a place, and nothing else? Does `"with": "place"` give the weights of the place? | `blender -b --factory-startup --python-exit-code 1 --python check/soles.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, built with the lift and without, no character. For changes to `tool/assemble.py`, `tool/moves.py`, `tool/chains.py` or `tool/vrm.py` |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |
 | Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` (below); without a list of motions, all but `arms-crossed` |

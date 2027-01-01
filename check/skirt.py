@@ -1,4 +1,4 @@
-"""Do the chains of a skirt stay beside each other when one thigh is raised? Puts a made-up figure in a short skirt together with tool/assemble.py and moves the file that comes out; springs and colliders are left out.
+"""Do the chains of a skirt stay beside each other when one thigh is raised? Puts a made-up figure in a short skirt together with tool/assemble.py and moves the file that comes out, also with a tail and a bead that hang from the skirt itself; springs and colliders are left out.
 
     blender -b --factory-startup --python-exit-code 1 --python check/skirt.py
 
@@ -15,7 +15,9 @@ import chains, look, moves, pose, trim
 BELT, HEM, CHAINS, JOINTS = 1.0, .74, 28, 4
 SHARES = [[-180, 0], [-60, 0], [0, .45], [30, 1], [60, .95], [100, .2], [130, 0], [180, 0]]
 APART = .22      # metres, chosen: how far two neighbours may come apart, tips included. At rest .06; the widest here .17 with "shares" and .41 with "thighs", with the thigh level .15 and .34
+CARRIES = 2      # the chain that a tail and a bead hang from, 32 degrees to the left
 FOLLOWS = 80      # degrees, chosen: how far the chain before a thigh has to turn with it when that is raised by 90; here it turns by 89
+LAIN = .004      # metres, chosen: how far what hangs from the cloth may shift against it
 LEFT = .001      # metres, chosen: how far a first joint may leave its place
 BONES = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, 1.15, 0]], "neck": ["chest", [0, 1.35, 0]], "head": ["neck", [0, 1.42, 0]],
          "leftUpperLeg": ["hips", [.08, .9, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]],
@@ -35,7 +37,7 @@ def tube(name, rows, across=96):
     a, n = np.linspace(0, 2 * math.pi, across, endpoint=False), len(rows)
     m = bpy.data.meshes.new(name)
     m.from_pydata([(w * math.sin(k), -d * math.cos(k), z) for z, w, d in rows for k in a], [], [(i * across + j, i * across + (j + 1) % across, (i + 1) * across + (j + 1) % across, (i + 1) * across + j) for i in range(n - 1) for j in range(across)])
-    m.materials.append(bpy.data.materials.new("skin"))
+    m.materials.append(bpy.data.materials.new("skin" if name in ("Body", "Head") else name))
     o = bpy.data.objects.new(name, m)
     bpy.context.collection.objects.link(o)
     return o
@@ -45,15 +47,22 @@ def skirt(): return tube("Skirt", [(z, .15 + .1 * (BELT + .04 - z) / (BELT + .04
 def hang(**how): return {"name": "skirt", "from": "hips", "chains": CHAINS, "joints": JOINTS, "start": BELT, "pull": .5, "gravity": .2, "drag": .6, "pushed_by": [], **how}
 
 
-def figure(home, **how):
+def figure(home, carrier=None, **how):
+    """carrier: what a tail hangs from that begins on the cloth, with a bead beside it."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     tube("Body", [(z, .15, .1) for z in np.linspace(.1, 1.3, 60)])
     tube("Head", [(z, .08, .08) for z in np.linspace(1.42, 1.6, 8)])
     skirt()
+    if carrier:
+        for name, rows in (("Tail", np.linspace(.84, .5, 30)), ("Bead", (.8, .79))):
+            for v in tube(name, [(z, .006, .006) for z in rows], 8).data.vertices:
+                down, a = (BELT + .04 - max(v.co.z, HEM)) / (BELT + .04 - HEM), math.radians((CARRIES + .5) * 360 / CHAINS)
+                v.co.x, v.co.y = v.co.x + (.16 + .1 * down) * math.sin(a), v.co.y - (.12 + .07 * down) * math.cos(a)
     bpy.ops.export_scene.gltf(filepath=os.path.join(home, "all.glb"), export_format="GLB")
-    json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": BONES, "moves": [{"parts": "^Skirt$", "with": "trunk", "hang": hang(**how)}]}, open(os.path.join(home, "parts.json"), "w"))
+    json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": BONES, "moves": [{"parts": "^Skirt$", "with": "trunk", "hang": hang(**how)}, *([{"parts": "^Tail$", "like": "^Skirt$", "hang": {k: v for k, v in {**hang(), "name": "Tail", "from": carrier, "start": .76, "chains": None}.items() if v is not None}}, {"parts": "^Bead$", "with": carrier}] if carrier else [])]}, open(os.path.join(home, "parts.json"), "w"))
     file = os.path.join(home, "made-up.vrm")
     r = subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(HERE, "../tool/assemble.py"), "--", os.path.join(home, "parts.json"), file], capture_output=True, text=True)
+    if r.returncode and carrier: return (r.stdout + r.stderr)[-1500:]
     if r.returncode: sys.exit("FAULT the figure does not go together: " + (r.stdout + r.stderr)[-1500:])
     return look.Vrm(file)
 
@@ -86,6 +95,28 @@ def follow(vrm):
     for side, own in (("left", rest[:, 0, 0] > 0), ("right", rest[:, 0, 0] < 0)):
         most = np.degrees(np.arccos(np.clip((way(rest) * way(joints(vrm, {side + "UpperLeg": about("x", -90)}))).sum(1), -1, 1)))[own].max()
         if most < FOLLOWS: yield f"{side}: raised by 90 degrees, the thigh turns no chain on its side by more than {most:.0f}"
+
+
+def carried(vrm):
+    """With the thigh raised the bead and the tail's first joint stand to their joint of the skirt as at rest, and the tail's upper end stays where it lay on the cloth."""
+    if isinstance(vrm, str): yield "the figure does not go together: " + vrm; return
+    names, turn = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}, {"leftUpperLeg": about("x", -90)}
+    at = {}
+    for when, stood in (("rest", pose.stand(vrm, {})), ("now", pose.stand(vrm, turn))):
+        back = np.linalg.inv(stood[names[f"skirt{CARRIES}_1"]])
+        seen = lambda p: p @ back[:3, :3].T + back[:3, 3]
+        points = {}
+        for i, p in vrm.parts:
+            v, h = vrm.table(p["attributes"]["POSITION"]).astype(float), vrm.held(i, p, stood)
+            points[vrm.g["materials"][p["material"]]["name"]] = np.einsum("pij,pj->pi", h[:, :3, :3], v) + h[:, :3, 3]
+        tail = points["Tail"]
+        if when == "rest":
+            top = tail[:, 1] > .8
+            under = [np.linalg.norm(points["Skirt"] - q, axis=1).argmin() for q in tail[top]]
+        at[when] = seen(points["Bead"]), seen(stood[names["Tail_0"]][:3, 3][None]), np.linalg.norm(tail[top] - points["Skirt"][under], axis=1), stood[names["Tail_0"]][:3, 3]
+    if np.linalg.norm(at["now"][3] - at["rest"][3]) < .1: yield "the tail does not move: this check sees nothing"
+    for what, k in (("the bead", 0), ("the tail's first joint", 1), ("the tail's upper end on the cloth", 2)):
+        if (off := np.abs(at["now"][k] - at["rest"][k]).max()) > LAIN: yield f"{what} is {1000 * off:.0f} mm off"
 
 
 def seen_to_fail(vrm):
@@ -124,7 +155,7 @@ def thinned(vrm):
 
 def refused():
     """What the build says to a table it cannot use."""
-    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100})):
+    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100}), ("a centre that swings itself, which VRM forbids", {"centre": "skirt2_1"})):
         said = []
         moves.hang(hang(**how), said.append, {}, {"hips": 0, "spine": 0})
         if not said: yield f"it takes {what}"
@@ -133,15 +164,20 @@ def refused():
         try: chains.Chains({}, "", [cloth], bones).hang(hang(shares=shares), [cloth])
         except SystemExit: continue
         yield f"it takes {what}"
-    said = []
-    moves.hang(hang(shares=SHARES), said.append, {}, {"hips": 0})
-    if said: yield f"it refuses a good table: {said}"
+    with tempfile.TemporaryDirectory() as home:
+        said = figure(home, carrier=f"skirt{CHAINS}_1", shares=SHARES)
+        if not isinstance(said, str) or "no entry before it hangs a chain" not in said: yield "it takes a joint that no chain has"
+    for what, how in (("table", {"shares": SHARES}), ("joint to hang from", {"from": "Tail_L_2"})):
+        said = []
+        moves.hang(hang(**how), said.append, {}, {"hips": 0})
+        if said: yield f"it refuses a good {what}: {said}"
 
 
 bad = 0
-with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other:
+with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other, tempfile.TemporaryDirectory() as third:
     vrm, torn = figure(home, shares=SHARES), figure(other, thighs=101.5)
-    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("a table that cannot be used is refused", refused())):
+    tail = figure(third, carrier=f"skirt{CARRIES}_1", shares=SHARES)
+    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("what hangs from a joint of the skirt goes with the cloth", carried(tail)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("a table that cannot be used is refused", refused())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))

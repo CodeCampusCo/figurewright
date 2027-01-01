@@ -3,6 +3,7 @@ import math, re, sys
 
 OWN = "^(Body$|Neck$|Hand_|Finger_)"   # the names that the tool's own part makers give: these need no entry
 GONE = "whole wear stiff legs body digits skirt own_chains".split()
+JOINT = r"[A-Za-z]\w*_[0-9]+"   # a joint of a chain that an earlier entry hangs, such as skirt10_2: what rests on something that swings hangs from it
 number = lambda least, most: lambda v: type(v) in (int, float) and least <= v <= most
 whole = lambda least: lambda v: type(v) is int and v >= least
 triple = lambda v: isinstance(v, list) and len(v) == 3 and all(map(number(-10, 10), v))
@@ -12,7 +13,7 @@ def hang(K, say, S, bones):
     if not isinstance(K, dict): return say('"hang" holds keys and values')
     for k, v in K.items():
         if k not in HANG: say(f'"hang" has no key "{k}"; it has {", ".join(HANG)}')
-        elif HANG[k] is None and v not in bones: say(f'"{k}": there is no bone {v!r}')
+        elif HANG[k] is None and v not in bones and not (k == "from" and re.fullmatch(JOINT, str(v))): say(f'"{k}": there is no bone {v!r}')
         elif HANG[k] and not HANG[k](v): say(f'"{k}" cannot be {v!r}')
     for k in ("from", "joints", "pull", "gravity", "drag", "pushed_by", *([] if "along" in K else ["name"]), *(["hit"] if K.get("pushed_by") else [])):
         if k not in K: say(f'"hang" needs "{k}"')
@@ -53,11 +54,11 @@ def sort(S, names, others, bones):
         for k in e:
             if k not in ("parts", "with", "like", "hang", "grip", "release"): say(f'there is no key "{k}"')
         if "parts" not in e: say('"parts" is missing')
-        if len(e.keys() & {"with", "like", "hang"}) != 1 and e.keys() & {"with", "like", "hang"} != {"with", "hang"}: say('give "with", "like" or "hang"; only "with" and "hang" go together')
+        if len(e.keys() & {"with", "like", "hang"}) != 1 and e.keys() & {"with", "like", "hang"} not in ({"with", "hang"}, {"like", "hang"}): say('give "with", "like" or "hang"; "hang" goes together with one of the others, which then says how the piece moves above its chain')
         if "hang" in e: hang(e["hang"], say, S, bones)
         if "grip" in e: grip(e, say, bones)
         if "release" in e and ("grip" not in e or type(e["release"]) is not bool): say('"release" is true or false, and goes with "grip"')
-        if "with" in e and e["with"] not in ("skin", "place", "trunk", *bones): say(f'"with" is skin, place, trunk or a bone, and there is no bone "{e["with"]}"')
+        if "with" in e and e["with"] not in ("skin", "place", "trunk", *bones) and not re.fullmatch(JOINT, str(e["with"])): say(f'"with" is skin, place, trunk or a bone, and there is no bone "{e["with"]}"')
         for k in ("parts", "like"):
             try: re.compile(e.get(k, ""))
             except re.error as x: say(f'"{k}" is not a pattern: {x}')
