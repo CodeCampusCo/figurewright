@@ -4,10 +4,11 @@ from array import array
 
 faults = []
 def fault(*what): faults.append(" ".join(map(str, what)))
+def finite(s): v = float(s); math.isfinite(v) or fault("the JSON holds a number that is not finite:", s); return v
 b = open(sys.argv[1], "rb").read(); chunks = {}; at = 12
 if b[:4] != b"glTF" or struct.unpack("<II", b[4:12]) != (2, len(b)): sys.exit("FAULT not a whole glTF 2 binary file")
 while at < len(b): n, kind = struct.unpack("<II", b[at:at + 8]); chunks[kind] = b[at + 8:at + 8 + n]; at += 8 + n
-g = json.loads(chunks[0x4E4F534A]); data = chunks.get(0x004E4942, b""); X = g.get("extensions", {}); V, B = X.get("VRMC_vrm", {}), X.get("VRMC_springBone", {})
+g = json.loads(chunks[0x4E4F534A], parse_float=finite, parse_constant=finite); data = chunks.get(0x004E4942, b""); X = g.get("extensions", {}); V, B = X.get("VRMC_vrm", {}), X.get("VRMC_springBone", {})
 N = g["nodes"]; up = {c: i for i, n in enumerate(N) for c in n.get("children", []) if isinstance(c, int)}; said = lambda i: f"{i} ({N[i].get('name')})" if 0 <= i < len(N) else i
 def above(i, seen=()):   # the node and all that carry it
     return seen if i is None or i in seen else above(up.get(i), (*seen, i))
