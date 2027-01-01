@@ -31,7 +31,7 @@ def border(o):
     on |= {e.other_vert(v) for v in on for e in v.link_edges}; keep = [v in on for v in b.verts]; b.free(); o.data.attributes.new("border", "BOOLEAN", "POINT").data.foreach_set("value", keep)
 
 def bend(arm, turning, helpers={}):
-    """One arm up, one down, one leg drawn up, elbows, knees and trunk bent: where cloth folds, a thinned one shows it. Blender does not know the constraints: joints that take a share of another's whole turn, in the elbow and above the chains of a skirt, are given it here. Those for the roll of the arms have none to take, as nothing rolls.
+    """One arm up, one down, one leg drawn up, elbows, knees and trunk bent: where cloth folds, a thinned one shows it. Blender does not know the constraints: joints that take a share of another's whole turn, in the elbow and above the chains of a skirt, are given it here. Those for the roll of the arms stay with the bones they hang from, though an elbow bent in a raised arm is read as a roll too.
     turning: joint -> (what it hangs from, place, whose turn, share, whether it takes only the roll). helpers: the character's own, what moves.own_joints gives; these may follow the roll of any bone."""
     import bpy
     turns = (("spine", "Z", 25), ("chest", "X", 15), ("leftUpperArm", "Y", -75), ("rightUpperArm", "Y", -70), ("leftLowerArm", "Z", 80), ("rightLowerArm", "Z", -80), ("leftUpperLeg", "X", 80), ("leftLowerLeg", "X", -90), ("rightLowerLeg", "X", -40), ("leftHand", "Y", 30), ("rightHand", "Y", 30))

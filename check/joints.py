@@ -3,7 +3,7 @@
     blender -b --factory-startup --python-exit-code 1 --python check/joints.py
 
 Where the garment has to be is worked out from the places of shoulder, elbow and mark, not from the joints. OK or FAULT for each question; with a fault it ends with 1."""
-import json, os, re, subprocess, sys, tempfile
+import contextlib, io, json, os, re, subprocess, sys, tempfile
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -19,6 +19,9 @@ BONES = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["sp
          "leftUpperArm": ["chest", [SHOULDER, HIGH, 0]], "leftLowerArm": ["leftUpperArm", [ELBOW, HIGH, 0]], "leftHand": ["leftLowerArm", [.62, HIGH, 0]]}
 JOINTS = {"leftBelow": {"from": "chest", "at": [AT, -1.7, 0]}, "leftSling": {"from": "chest", "at": [SHOULDER, HIGH, 0], "aim": ["leftLowerArm", "x"]}, "leftUpright": {"from": "leftSling", "at": [AT, HIGH, 0], "aim": ["leftBelow", "-y"]},
           "leftHalf": {"from": "leftSling", "at": [AT, HIGH, 0], "roll": ["leftUpperArm", .5]}, "leftThigh": {"from": "hips", "at": [.08, .86, 0], "roll": ["leftUpperLeg", .5]}}
+
+
+PERSON = lambda: {**(left := {k: (above, Vector((x, -z, y))) for k, (above, (x, y, z)) in BONES.items()}), **{"right" + k[4:]: (above.replace("left", "right"), Vector((-v.x, v.y, v.z))) for k, (above, v) in left.items() if k.startswith("left")}}
 
 
 def box(name, x, y, z):
@@ -106,9 +109,7 @@ def lifted(bare, up):
 
 def thinned():
     """For the release the tool bends the figure in Blender, which knows no constraints: there too the joints have to point where they should."""
-    place = lambda at: Vector((at[0], -at[2], at[1]))
-    bones = {k: (above, place(at)) for k, (above, at) in BONES.items()}
-    bones.update({"right" + k[4:]: (above.replace("left", "right"), Vector((-v.x, v.y, v.z))) for k, (above, v) in list(bones.items()) if k.startswith("left")})
+    bones = PERSON()
     helpers = moves.own_joints({"joints": JOINTS}, bones, list(bones))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
@@ -139,15 +140,19 @@ def thinned():
 
 def refused():
     """What the build says to joints and weights that it cannot use."""
-    bones = {k: (above, Vector((x, -z, y))) for k, (above, (x, y, z)) in BONES.items()}
-    bones.update({"right" + k[4:]: (above, Vector((-v.x, v.y, v.z))) for k, (above, v) in list(bones.items()) if k.startswith("left")})
+    bones = PERSON()
     person, at = list(bones), [.2, 1, 0]
+    try:
+        moves.own_joints({"joints": JOINTS}, {**bones, "leftLowerArm": ("leftSling", bones["leftLowerArm"][1])}, person)
+        yield "it takes a forearm that hangs from the joint that aims at it"
+    except SystemExit as e:
+        if "leftLowerArm hangs from leftSling" not in str(e): yield f"to a forearm on a joint it says: {e}"
     bones["leftLowerArmTwist"] = "leftLowerArm", Vector((.5, 0, 1.3))
     A, sling = {"from": "chest", "at": at}, JOINTS["leftSling"]
     for what, said, given in (("a name that is taken", "already", {"leftHand": A}), ("a mirror's name that is taken", "already", {"leftA": A, "rightA": A}), ("a name of the file's own", "a name is", {"Clothes": A}), ("a name with a number, as chains make them", "a name is", {"skirt_1": A}),
                               ("an unknown bone to hang from", "is called", {"a": {**A, "from": "tail"}}), ("an unknown bone to follow", "cannot follow", {"a": {**A, "aim": ["tail", "x"]}}), ("one that hangs from a later one", "is called", {"a": {**A, "from": "b"}, "b": A}), ("one that hangs from itself", "is called", {"a": {**A, "from": "a"}}),
                               ("one that follows itself", "cannot follow", {"a": {**A, "aim": ["a", "x"]}}), ("one that follows what hangs from it", "cannot follow", {"a": {**A, "aim": ["b", "-y"]}, "b": {"from": "a", "at": [.2, .5, 0]}}), ("two that follow each other", "cannot follow", {"a": {**A, "roll": ["b"]}, "b": {**A, "roll": ["a"]}}),
-                              ("one that follows a joint that follows", "itself follows", {"leftSling": sling, "b": {**A, "roll": ["leftSling"]}}), ("one that follows a joint of the tool's own", "cannot follow", {"a": {**A, "roll": ["leftLowerArmTwist"]}}),
+                              ("one that follows a joint that follows", "itself follows", {"leftSling": sling, "b": {**A, "roll": ["leftSling"]}}), ("one that hangs from a joint of the tool's own", "is called", {"a": {**A, "from": "leftLowerArmTwist"}}), ("one that follows a joint of the tool's own", "cannot follow", {"a": {**A, "roll": ["leftLowerArmTwist"]}}),
                               ("an axis that is none", "the axis one of", {"leftA": {**sling, "aim": ["leftLowerArm", "w"]}}), ("the opposite axis", "not the one that points", {"leftA": {**sling, "aim": ["leftLowerArm", "-x"]}}), ("a mark at the joint's own place", "not the one that points", {"a": A, "b": {**A, "aim": ["a", "x"]}}),
                               ("a share above 1", "the share", {"leftA": {**sling, "aim": ["leftLowerArm", "x", 1.5]}}), ("a share that is no number", "the share", {"a": {**A, "roll": ["chest", True]}}), ("both kinds at once", "it needs", {"leftA": {**sling, "roll": ["chest"]}}), ("a key that is none", "it needs", {"a": {**A, "to": at}}), ("no place", "it needs", {"a": {"from": "chest"}})):
         try: moves.own_joints({"joints": given}, bones, person)
@@ -166,6 +171,25 @@ def refused():
             yield f"it takes {what}"
 
 
+def told():
+    """An aim that is off in the T-pose turns the cloth there: the build says by how much. The mark is 1 m down and .1 beside, and half of the turn is taken."""
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said): moves.own_joints({"joints": {"mark": {"from": "chest", "at": [.1, .3, 0]}, "a": {"from": "chest", "at": [0, 1.3, 0], "aim": ["mark", "-y", .5]}}}, PERSON(), list(PERSON()))
+    if "a 2.9" not in said.getvalue(): yield f"it says: {said.getvalue()}"
+
+
+def shared():
+    """What "by" gives to an arm's bone is passed on to its roll joints beside what it gives to those."""
+    bones = PERSON()
+    bones.update({k: v[:2] for k, v in weights.rolls(bones).items()})
+    a, b = bones["leftLowerArm"][1], bones["leftHand"][1]
+    for t in (.1, .4, .7, 1):
+        p = a.lerp(b, t)
+        whole, mixed = weights.spread({"leftLowerArm": 1}, p, bones), weights.spread({"leftLowerArm": .5, "leftLowerArmTwist1": .5}, p, bones)
+        want = {k: .5 * whole.get(k, 0) + .5 * (k == "leftLowerArmTwist1") for k in {*whole, "leftLowerArmTwist1"}}
+        if max(abs(mixed.get(k, 0) - w) for k, w in want.items()) > 1e-6: yield f"at {t} of the forearm {mixed}, not {want}"
+
+
 def whole(file):
     r = subprocess.run([sys.executable if "python" in os.path.basename(sys.executable) else "python3", "-I", os.path.join(HERE, "file.py"), file], capture_output=True, text=True)
     if r.returncode: yield (r.stdout + r.stderr)[-300:]
@@ -175,7 +199,7 @@ bad = 0
 with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other:
     file, up = figure(home), figure(other, lift=LIFT)
     for question, faults in (("what hangs on an arm goes with it and stays upright", hangs(look.Vrm(file))), ("half of a roll is taken", half(look.Vrm(file))), ("lifted all does the same, only higher", [*lifted(look.Vrm(file), look.Vrm(up)), *hangs(look.Vrm(up))]), ("without the constraints all stands as in the T-pose", as_without(look.Vrm(file))),
-                             ("bent for the release the joints follow too", thinned()), ("what cannot work is refused", refused()), ("the file is whole", [*whole(file), *whole(up)])):
+                             ("bent for the release the joints follow too", thinned()), ("what cannot work is refused", refused()), ("an aim that is off at rest is told", told()), ("no weight from \"by\" is lost beside the roll joints", shared()), ("the file is whole", [*whole(file), *whole(up)])):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))

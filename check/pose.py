@@ -237,17 +237,17 @@ if __name__ == "__main__":
     if len(sys.argv) not in (3, 5): sys.exit(__doc__)
     vrm, bad = Glb(sys.argv[1]), 0
     bones = vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]
+    names = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}
     for id, moments in json.load(open(sys.argv[2])).items():
         far = []
         for t, places in moments:
             now = stand(vrm, *moment(id, t))
             for b, m in places.items():      # a turn shows only beside the bone
-                d = (now[bones[b]["node"]] - np.reshape(m, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T
+                d = (now[bones[b]["node"] if b in bones else names[b]] - np.reshape(m, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T
                 far.append((float(np.linalg.norm(d, axis=0).max()), b, t))
         d, b, t = max(far)
         bad += d > OFF
-        print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
-    names = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}
+        print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones and joints that follow them, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
     for how, file in zip(("held", "caught"), sys.argv[3:]):
         there = json.load(open(file))
         here = swung(sys.argv[1], [{"motion": id, "t": t, "caught": how == "caught"} for id, all_ in there.items() for t, _ in all_])

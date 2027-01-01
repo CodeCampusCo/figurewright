@@ -14,7 +14,7 @@ def above(i, seen=()):   # the node and all that carry it
     return seen if i is None or i in seen else above(up.get(i), (*seen, i))
 
 def index(where, i, table, of):
-    if i is not None and not (isinstance(i, int) and 0 <= i < len(table)): fault(where, "points at", of, i, "of", len(table)); return False
+    if i is not None and not (type(i) is int and 0 <= i < len(table)): fault(where, "points at", of, i, "of", len(table)); return False
     return i is not None
 def need(where, d, *keys):
     for k in keys:
