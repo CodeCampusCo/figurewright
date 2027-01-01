@@ -5,7 +5,7 @@ const V = (...a) => new THREE.Vector3(...a), CELL = 0.02;
 /// DEEP: how far under the point that piece is then looked for; less loses deep cuts, more meets the far side of a limb. LEAST: shallower cuts let through; more loses strokes, which lie about a millimetre above their cloth.
 const ON = 0.02, DEEP = 0.03, LEAST = 0.001;
 window.pieces = async ({part = 0, parts = 1, times = 8, on = ON, deep = DEEP, least = LEAST, still = false} = {}) => {
-  const U = stage.head / 1.335; on *= U; deep *= U; least *= U;
+  const U = (stage.head - stage.lift) / 1.335; on *= U; deep *= U; least *= U;
   const P = [], from = [], F = [], one = new Map();   // points at one place are one
   for (const o of stage.meshes.filter(o => (/^Clothes/.test(o.name) || /^Clothes/.test(o.parent.name)) && !/^(skin|underlayer)/.test(o.userData.name))) { const at = o.geometry.attributes.position, I = o.geometry.index, id = i => { const k = o.userData.name + [at.getX(i), at.getY(i), at.getZ(i)].map(x => x.toFixed(5)); if (!one.has(k)) { one.set(k, P.length); P.push(V().fromBufferAttribute(at, i)); from.push([o, i]); } return one.get(k); };
     for (let t = 0; t < I.count; t += 3) { const f = [0, 1, 2].map(k => id(I.getX(t + k))); if (new Set(f).size === 3) F.push(f); } }
@@ -19,7 +19,7 @@ window.pieces = async ({part = 0, parts = 1, times = 8, on = ON, deep = DEEP, le
   const found = new Map(); let looked = 0;
   for (const m of stage.motions.filter(m => !m.of).filter((_, i) => i % parts === part)) { await stage.play(m.id, {fresh: true}); for (let k = 0; k < times; k++) { const t = +(stage.clip.duration * (k + 0.5) / times).toFixed(2); stage.seek(t); if (still) { stage.vrm.humanoid.resetNormalizedPose(); stage.vrm.humanoid.update(); stage.vrm.nodeConstraintManager?.update(); stage.vrm.springBoneManager?.reset(); } stage.scene.updateMatrixWorld(true); looked++;
     const Q = from.map(([o, i]) => o.getVertexPosition(i, V()).applyMatrix4(o.matrixWorld)), N = normals(Q), G = cells(Q), now = new Map();
-    for (const [i, over, j] of under) { if (meet(Q, G, Q[i], N[i], deep, q => q === over)) continue; const h = meet(Q, G, Q[i], u.copy(N[i]).negate().clone(), deep, q => q === over); if (!h || h[1] < least) continue; const key = both(i, j), r = now.get(key) ?? {n: 0, deep: 0}; r.n++; if (h[1] > r.deep) { r.deep = h[1]; r.at = P[i].toArray().map(x => +x.toFixed(3)); } now.set(key, r); }
+    for (const [i, over, j] of under) { if (meet(Q, G, Q[i], N[i], deep, q => q === over)) continue; const h = meet(Q, G, Q[i], u.copy(N[i]).negate().clone(), deep, q => q === over); if (!h || h[1] < least) continue; const key = both(i, j), r = now.get(key) ?? {n: 0, deep: 0}; r.n++; if (h[1] > r.deep) { r.deep = h[1]; r.at = P[i].clone().setY(P[i].y - stage.lift).toArray().map(x => +x.toFixed(3)); } now.set(key, r); }
     for (const [key, r] of now) { const f = found.get(key) ?? {key, sum: 0, worst: {n: 0}}; f.sum += r.n; if (r.n > f.worst.n) f.worst = {...r, m: m.id, t}; found.set(key, f); } } }
   const of = {}; for (const [i, , j] of under) { const k = both(i, j); of[k] = (of[k] ?? 0) + 1; }
   return {looked, of, found: [...found.values()]};

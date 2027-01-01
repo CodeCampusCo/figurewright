@@ -89,7 +89,7 @@ joined["Clothes"] = [o for o in meshes if o not in joined["Face"] and not is_hai
 for name, group in joined.items():
     if group: join(name, group)
 if rise := S.get("lift", 0):   # what stands on soles is made in the bare height, the soles below the floor: here the whole figure goes up onto them
-    up = Vector((0, 0, rise)); arm.data.transform(Matrix.Translation(up)); [o.data.transform(Matrix.Translation(up), shape_keys=True) for o in arm.children]
+    up = Vector((0, 0, rise)); arm.data.transform(Matrix.Translation(up)); [m.transform(Matrix.Translation(up), shape_keys=True) for m in {o.data for o in arm.children}]
     bones = {k: (p, v + up) for k, (p, v) in bones.items()}; springs = springs[0], {n: [(b, a + up, t and t + up, r) for b, a, t, r in L] for n, L in springs[1].items()}
 def export(**only):
     tmp = os.path.join(tempfile.mkdtemp(), "body.glb")

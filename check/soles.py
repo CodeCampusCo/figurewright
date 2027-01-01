@@ -23,7 +23,7 @@ BONES = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["sp
 SKIRT = {"name": "skirt", "from": "hips", "chains": 12, "joints": 3, "start": 1, "shares": [[-180, 0], [-60, 0], [0, .5], [60, .9], [130, 0], [180, 0]], "pull": .5, "gravity": .2, "drag": .6, "pushed_by": ["thigh", "belly"], "hit": [.006, .01]}
 MADE = {"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": BONES, "elbow": [.04, .02],
         "colliders": {"thigh": {"bone": "leftUpperLeg", "at": [.08, .86, 0], "to": [.08, .5, 0], "radius": .06}, "belly": {"bone": "hips", "at": [0, .95, 0], "radius": .1}},
-        "release": {"margin": .005, "off": THIN}}
+        "release": {"margin": .005}}
 
 
 def tube(name, heights, wide, deep, x=0, y=0, across=48):
@@ -73,8 +73,10 @@ def differ(a, b, at=""):
 
 
 def lifted_alone(bare, up, thinned=False):
-    """Points, and the joints with what holds the skin to them, are higher by the lift. All else a file says hangs on a joint and stays: colliders, gaze, constraints, grips, springs, shapes, weights, faces. thinned: rounding decides between faces that could go equally well, so that only how far each mesh reaches is compared."""
-    next(n for n in bare.g["nodes"] if n.get("name") == "hips")["translation"][1] += LIFT
+    """Points, and the joints with what holds the skin to them, are higher by the lift. All else a file says hangs on a joint and stays: colliders, gaze, constraints, grips, springs, shapes, weights, faces. thinned: rounding decides between faces that could go equally well, so that only how far each mesh and each of its shapes reaches is compared."""
+    hips = next(n for n in bare.g["nodes"] if n.get("name") == "hips")
+    hips["translation"][1] += LIFT
+    hips["extras"] = {"lift": LIFT}
     words = [{k: v for k, v in vrm.g.items() if k not in ("accessors", "bufferViews", "buffers")} for vrm in (bare, up)]      # how long the tables are depends on how many points Blender splits for their normals: they are compared below, corner by corner
     if wrong := differ(*words): yield f"{len(wrong)} entries differ: {', '.join(wrong[:4])}"
     for a, b in zip(bare.g["skins"], up.g["skins"]):
@@ -84,9 +86,9 @@ def lifted_alone(bare, up, thinned=False):
     for m, n in zip(bare.g["meshes"], up.g["meshes"]):
         for p, q in zip(m["primitives"], n["primitives"]):
             if thinned:
-                for end in ("min", "max"):
-                    a, b = (np.array(vrm.g["accessors"][r["attributes"]["POSITION"]][end]) for vrm, r in ((bare, p), (up, q)))
-                    if (off := np.abs(a + [0, LIFT * (m["name"] != "Stick"), 0] - b).max()) > THIN: yield f"{m['name']} reaches {off:.4f} further or less far"
+                for i, (d, e) in enumerate(zip([p["attributes"], *p.get("targets", [])], [q["attributes"], *q.get("targets", [])])):
+                    a, b = (np.array([f(vrm.table(t["POSITION"]), 0) for f in (np.min, np.max)]) for vrm, t in ((bare, d), (up, e)))
+                    if (off := np.abs(a + [0, LIFT * (i == 0 and m["name"] != "Stick"), 0] - b).max()) > (THIN if i == 0 else STILL): yield f"{m['name']} {i} reaches {off:.4f} further or less far"
                 continue
             a, b = ([(f"{k} {i}", vrm.table(t)[vrm.table(r["indices"]).astype(int).ravel()].astype(float)) for i, d in enumerate([r["attributes"], *r.get("targets", [])]) for k, t in d.items()] for vrm, r in ((bare, p), (up, q)))
             if [(k, v.shape) for k, v in a] != [(k, v.shape) for k, v in b]: yield f"{m['name']} has other faces or tables"; continue
@@ -103,9 +105,9 @@ def everything(vrm):
     return [f"the made-up figure has no {k}" for k, there in found.items() if not there]
 
 
-def smaller(whole, release):
+def smaller(whole, release, share=1):
     faces = lambda vrm: sum(vrm.g["accessors"][p["indices"]]["count"] for m in vrm.g["meshes"] for p in m["primitives"]) // 3
-    if faces(release) > .9 * faces(whole): yield f"{faces(release)} of {faces(whole)} faces are left: this check sees nothing"
+    if faces(release) >= share * faces(whole): yield f"{faces(release)} of {faces(whole)} faces are left: this check sees nothing"
 
 
 def things(home):
@@ -156,7 +158,10 @@ with tempfile.TemporaryDirectory() as home:
     parts(home)
     bare, up, skin = figure(home, "bare"), figure(home, "up", lift=LIFT), figure(home, "skin", sole="skin")
     release = [pose.Glb(os.path.join(home, name + "-release.vrm")) for name in ("bare", "up")]
-    for question, faults in (("the made-up figure has all that has a place", everything(bare)), ("with \"place\" a sole goes with the bones of its own place", own_place(bare)), ("with \"skin\" it is seen not to", seen_to_fail(skin)), ("the lifted figure differs by the lift alone", lifted_alone(bare, up)), ("the release is cut and thinned", smaller(up, release[1])), ("it too is higher by the lift alone", lifted_alone(*release, thinned=True)), ("a thing in the hand is the same", things(home)), ("a lift that makes no sense is refused", refused())):
+    thin = {"margin": .005, "off": THIN}
+    figure(home, "thin-bare", release=thin), figure(home, "thin-up", lift=LIFT, release=thin)
+    thinned = [pose.Glb(os.path.join(home, f"thin-{name}-release.vrm")) for name in ("bare", "up")]
+    for question, faults in (("the made-up figure has all that has a place", everything(bare)), ("with \"place\" a sole goes with the bones of its own place", own_place(bare)), ("with \"skin\" it is seen not to", seen_to_fail(skin)), ("the lifted figure differs by the lift alone", lifted_alone(bare, up)), ("the release is cut", smaller(up, release[1])), ("it too differs by the lift alone", lifted_alone(*release)), ("another is thinned", smaller(up, thinned[1], .9)), ("it reaches as far, but for the lift", lifted_alone(*thinned, thinned=True)), ("a thing in the hand is the same", things(home)), ("a lift that makes no sense is refused", refused())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))
