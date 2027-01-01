@@ -565,7 +565,7 @@ With `chains` it is a curtain, with `along` each piece follows a curve, with nei
 | Key | Meaning |
 |---|---|
 | `name` | what its joints are called, letters only; curves take the names in their file |
-| `from`, `joints` | the bone it hangs from, or a joint of a chain that an earlier entry hangs, such as `skirt10_2` (chain 10, its third joint): a tail of cloth or a charm over a skirt then goes where the skirt goes, and with `like` its upper end stays on the cloth; joints of each chain, 2 or more |
+| `from`, `joints` | the bone it hangs from, or a joint of a chain that an earlier entry hangs, such as `skirt10_2` (chain 10, its third joint): what is sewn onto the skirt then goes where the skirt goes, and with `like` its upper end stays on the cloth (long cloth from the belt: below); joints of each chain, 2 or more |
 | `pull`, `gravity`, `drag` | the way back to rest, gravity as a share of that pull, how fast a swing dies. `pull` and `gravity` may be a list, one value for each joint from the top, the last for those that follow; at most one fewer than `joints`, since the last joint is only the tip |
 | `pushed_by`, `hit` | names in `colliders`, `[]` for none; least and most thickness of a joint, metres |
 | `start`, `end` | heights of the first joint and the tip; left out, the ends of the piece |
@@ -591,7 +591,22 @@ A skirt that starts too high lets the hip through beside the waist, one that sta
 - Cloth with thickness, seen edge-on between a raised thigh and the other, showed ragged patches of its inner side and outline. The pleats in front as one layer without outline, their lines as faces, cured it.
 - Not solved: with a thigh past level the cloth rises above the belt with it, since the thigh itself does. Chains that begin 4 cm lower stay below the belt and let the thigh through.
 
-`colliders` gives names to what pushes: a list of `{"bone", "at", "radius"}`, with `"to"` for a capsule, or one that is fitted: `{"fit": "chest", "over": "^Upper", "count": 48}`, `{"fit": "upperArms", "over": "^Upper"}`, `{"fit": "legs"}` (with `"over"` for trousers). `over` is a pattern for the names of the pieces that lie between, as in `moves`. One that fits no piece raises no error, and the clothes are left out.
+**Long cloth over a skirt**, such as a sash or tails from a belt:
+
+    {"parts": "^Sash", "with": "hips", "hang": {"along": "out/sash.json", "from": "hips", "joints": 10, "pull": [0.9, 0.9, 0.9, 0.9, 0.7], "gravity": 0.3, "drag": 0.8,
+      "pushed_by": ["under", "floor"], "hit": [0.02, 0.09]}}
+    "colliders": {"under": {"fit": "chains", "of": "skirt", "radius": 0.05}, "floor": {"fit": "floor"}}
+
+- Hang it where it is sewn on and nowhere else. Given any of the skirt's joints it swings from where they end, as if sewn on there.
+- The skirt pushes it: `chains` puts capsules on the skirt's joints, their outer side on the chains' lines. Its entry comes after the skirt's.
+- Its form is held by one line along its edge, from the seam to the tip, without a break. Through waves the line runs straight down their middle, or each fold turns its own way and they open. Another edge that should flap hangs from a joint of that line; hung from the seam by itself it stretches the cloth into a wing.
+- `floor` keeps the ends above the ground in sitting. Only joints are tested, so let `hit` go up to the room that the cloth needs between two of them.
+- Weight pulls a slanting line upright: after a change of `pull` or `gravity` look at the stand again.
+- Here the skirt has to be moved before the cloth. three-vrm sorts that by itself; no other player was tried.
+
+The values are from one figure with tails of 77 cm.
+
+`colliders` gives names to what pushes: a list of `{"bone", "at", "radius"}`, with `"to"` for a capsule, or one that is fitted: `{"fit": "chest", "over": "^Upper", "count": 48}`, `{"fit": "upperArms", "over": "^Upper"}`, `{"fit": "legs"}` (with `"over"` for trousers), `{"fit": "floor"}`, `{"fit": "chains", "of": "skirt", "radius": 0.05}` (a curtain that an earlier entry hangs; `"which": [9, 10]` for only some of its chains). `over` is a pattern for the names of the pieces that lie between, as in `moves`. One that fits no piece raises no error, and the clothes are left out.
 
 The hair still has keys of its own (`guides`, `ring`, below); these come before `moves`.
 
@@ -633,7 +648,7 @@ Pictures and reports go to `check/out/`. The first lines of each script say what
 | Does the inner side of a lowered arm keep its shape? | `blender -b --factory-startup --python-exit-code 1 --python check/armpit.py`: `OK` lines, or `WRONG` and exit 1. A made-up shoulder, no character: it tests the tool, look at yours yourself |
 | Does the groove hide the nose's line as the head turns, and leave the true outline where it was? | `blender -b --factory-startup --python-exit-code 1 --python check/groove.py`: `OK` lines, or `FAULT` and exit 1. A made-up nose, no character. For changes to `tool/groove.py` or the outline in `tool/vrm.py` |
 | Does an arm turn gradually when hand or forearm rolls, with its sleeve, a ring on it and what hangs from it? | `blender -b --factory-startup --python-exit-code 1 --python check/rolls.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure put together by `tool/assemble.py`, no character. For changes to `tool/weights.py`, `tool/assemble.py`, `tool/chains.py` or `tool/vrm.py` |
-| Do the chains of a skirt with `shares` keep together when a thigh is raised, in the release too, and does what hangs from one of their joints go with the cloth? Does each joint of a chain get its own `pull` and `gravity`? Does one with `soft` bend as one curve? | `blender -b --factory-startup --python-exit-code 1 --python check/skirt.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, no character, without springs and colliders, and of what hangs from a joint the release is not asked: whether a leg comes through yours, `check/through.py` and your eyes tell. For changes to `tool/chains.py`, `tool/moves.py`, `tool/trim.py` or `tool/assemble.py` |
+| Do the chains of a skirt with `shares` keep together when a thigh is raised, in the release too, and does what hangs from one of their joints go with the cloth? Does each joint of a chain get its own `pull` and `gravity`? Does one with `soft` bend as one curve? Do skirt and floor push long cloth that hangs over them? | `blender -b --factory-startup --python-exit-code 1 --python check/skirt.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, no character. Needs node for the long cloth; the rest is asked without springs and colliders, and of what hangs from a joint the release is not asked: whether a leg comes through yours, `check/through.py` and your eyes tell. For changes to `tool/chains.py`, `tool/moves.py`, `tool/trim.py` or `tool/assemble.py` |
 | Do a character's own `joints` carry a garment that hangs on the arms, lifted and in the release too, and is refused what cannot work? | `blender -b --factory-startup --python-exit-code 1 --python check/joints.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, no character. For changes to `tool/moves.py`, `tool/assemble.py`, `tool/trim.py` or `tool/vrm.py` |
 | Does `lift` put up all that has a place, and nothing else? Does `"with": "place"` give the weights of the place? | `blender -b --factory-startup --python-exit-code 1 --python check/soles.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, built with the lift and without, no character. For changes to `tool/assemble.py`, `tool/moves.py`, `tool/chains.py` or `tool/vrm.py` |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |

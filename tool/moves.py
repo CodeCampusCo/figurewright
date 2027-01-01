@@ -35,13 +35,13 @@ def grip(e, say, bones):
     long = [math.hypot(*G[k]) for k in ("up", "front")]
     if not all(long): say('"up" and "front" need a direction, not three zeros')
     elif abs(sum(a * b for a, b in zip(G["up"], G["front"]))) > .001 * long[0] * long[1]: say('"up" and "front" do not stand at right angles')
-FITS = {"chest": {"fit", "over", "count"}, "upperArms": {"fit", "over"}, "legs": {"fit", "over"}}
+FITS = {"chest": {"fit", "over", "count"}, "upperArms": {"fit", "over"}, "legs": {"fit", "over"}, "floor": {"fit"}, "chains": {"fit", "of", "which", "radius"}}
 def colliders(S, bones):
     wrong = []
     for name, L in S.get("colliders", {}).items():
         for c in L if isinstance(L, list) else [L]:
-            good = isinstance(c, dict) and (c.get("fit") in FITS and FITS[c["fit"]] - ({"over"} if c["fit"] == "legs" else set()) <= c.keys() <= FITS[c["fit"]] if "fit" in c else {"bone", "at", "radius"} <= c.keys() <= {"bone", "at", "to", "radius"} and c["bone"] in bones and triple(c["at"]) and triple(c.get("to", c["at"])) and number(.001, 2)(c["radius"]))
-            if not good: wrong.append(f'collider {name}: {c} is neither {{"bone", "at", "to", "radius"}} with a bone there is, nor {{"fit": "chest", "over", "count"}}, {{"fit": "upperArms", "over"}} or {{"fit": "legs"}} with or without "over"')
+            good = isinstance(c, dict) and (c.get("fit") in FITS and FITS[c["fit"]] - {"legs": {"over"}, "chains": {"which"}}.get(c["fit"], set()) <= c.keys() <= FITS[c["fit"]] and (c["fit"] != "chains" or HANG["name"](c["of"]) and number(.001, 2)(c["radius"]) and ("which" not in c or isinstance(c["which"], list) and c["which"] and all(whole(0)(i) for i in c["which"]))) if "fit" in c else {"bone", "at", "radius"} <= c.keys() <= {"bone", "at", "to", "radius"} and c["bone"] in bones and triple(c["at"]) and triple(c.get("to", c["at"])) and number(.001, 2)(c["radius"]))
+            if not good: wrong.append(f'collider {name}: {c} is neither {{"bone", "at", "to", "radius"}} with a bone there is, nor {{"fit": "chest", "over", "count"}}, {{"fit": "upperArms", "over"}}, {{"fit": "legs"}} with or without "over", {{"fit": "floor"}}, nor {{"fit": "chains", "of", "radius"}} with or without "which"')
     return wrong
 def own_joints(S, bones, person):
     """"joints" in parts.json: name -> (what it hangs from, its place in Blender's axes, its constraint or None). person: the bones that a motion turns. Each may name only what stands before it, and no bone of the body hangs from one, so nothing can wait for itself. What begins with left gets its mirror."""

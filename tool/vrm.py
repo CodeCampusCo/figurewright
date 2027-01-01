@@ -57,7 +57,8 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=
     face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
     expressions = {e: {"morphTargetBinds": [{"node": face_node, "index": targets.index(k), "weight": 1.0}], "isBinary": False, "overrideBlink": "none", "overrideLookAt": "none", "overrideMouth": "none"} for e, k in shapes.items() if k in targets}
     toon(g, S, extras)
-    shape = lambda b, a, t, r: {"node": node[b], "shape": {"capsule": {"offset": gl(a - bones[b][1]), "tail": gl(t - bones[b][1]), "radius": r}} if t else {"sphere": {"offset": gl(a - bones[b][1]), "radius": r}}}
+    at = lambda b: bones[b][1] if b in bones else 0 * bones["hips"][1]   # Armature stands at 0
+    shape = lambda b, a, t, r: {"node": node[b], "shape": {"capsule": {"offset": gl(a - at(b)), "tail": gl(t - at(b)), "radius": r}} if t else {"sphere": {"offset": gl(a - at(b)), "radius": r}}}
     colliders = [shape(*c) for L in pushers.values() for c in L]; groups, n = [], 0
     for name, L in pushers.items(): groups.append({"name": name, "colliders": list(range(n, n + len(L)))}); n += len(L)
     swinging = [{"name": c, **({"center": node[centre]} if centre else {}), **({"colliderGroups": [list(pushers).index(k) for k in by]} if by else {}), "joints": [{"node": node[b], **d} for b, d in joints]} for c, centre, by, joints in springs]

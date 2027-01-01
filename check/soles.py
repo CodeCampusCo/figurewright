@@ -20,9 +20,9 @@ LOOKS = "lookLeft", "lookRight", "lookUp", "lookDown"
 BONES = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, 1.15, 0]], "neck": ["chest", [0, 1.35, 0]], "head": ["neck", [0, 1.42, 0]],
          "leftUpperLeg": ["hips", [.08, .9, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]],
          "leftUpperArm": ["chest", [.16, 1.3, 0]], "leftLowerArm": ["leftUpperArm", [.4, 1.3, 0]], "leftHand": ["leftLowerArm", [.62, 1.3, 0]]}
-SKIRT = {"name": "skirt", "from": "hips", "chains": 12, "joints": 3, "start": 1, "shares": [[-180, 0], [-60, 0], [0, .5], [60, .9], [130, 0], [180, 0]], "pull": .5, "gravity": .2, "drag": .6, "pushed_by": ["thigh", "belly"], "hit": [.006, .01]}
+SKIRT = {"name": "skirt", "from": "hips", "chains": 12, "joints": 3, "start": 1, "shares": [[-180, 0], [-60, 0], [0, .5], [60, .9], [130, 0], [180, 0]], "pull": .5, "gravity": .2, "drag": .6, "pushed_by": ["thigh", "belly", "floor"], "hit": [.006, .01]}
 MADE = {"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "bones": BONES, "elbow": [.04, .02],
-        "colliders": {"thigh": {"bone": "leftUpperLeg", "at": [.08, .86, 0], "to": [.08, .5, 0], "radius": .06}, "belly": {"bone": "hips", "at": [0, .95, 0], "radius": .1}},
+        "colliders": {"thigh": {"bone": "leftUpperLeg", "at": [.08, .86, 0], "to": [.08, .5, 0], "radius": .06}, "belly": {"bone": "hips", "at": [0, .95, 0], "radius": .1}, "floor": {"fit": "floor"}},
         "release": {"margin": .005}}
 
 
