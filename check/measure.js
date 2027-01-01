@@ -23,8 +23,8 @@ function depths(size, far, chosen) {
     return p => { v.copy(p).project(cam); const x = Math.floor((v.x / 2 + 0.5) * size), y = Math.floor((v.y / 2 + 0.5) * size); if (x < 0 || y < 0 || x >= size || y >= size) return null; const k = 4 * (y * size + x); return px[k] === 255 && px[k + 1] === 255 ? null : ((v.z / 2 + 0.5) - px[k] / 256 - px[k + 1] / 65536 - px[k + 2] / 16777216) * far * 1000; };
   };
 }
-/// The bone that carries a joint which only takes a share of another's roll; any other bone itself.
-const carrier = b => [...stage.vrm.nodeConstraintManager?.constraints ?? []].some(c => c.destination === b) ? b.parent : b;
+/// The bone that carries a joint which only follows another by a constraint; any other bone itself.
+const carrier = b => [...stage.vrm.nodeConstraintManager?.constraints ?? []].some(c => c.destination === b) ? carrier(b.parent) : b;
 const held = (o, i, ok) => { const I = o.geometry.attributes.skinIndex, W = o.geometry.attributes.skinWeight; let s = 0; for (let k = 0; k < 4; k++) if (ok(carrier(o.skeleton.bones[I.getComponent(i, k)]))) s += W.getComponent(i, k); return s > 0.5; };
 /// Points of the meshes that chosen bones hold, each place once.
 function points(mesh, ok, step = 1) { const out = []; for (const o of stage.meshes.filter(mesh)) { const seen = new Set(), P = o.geometry.attributes.position, used = o.geometry.index; for (let t = 0; t < used.count; t++) { const i = used.getX(t), key = [P.getX(i), P.getY(i), P.getZ(i)].map(x => x.toFixed(5)).join(); if (seen.has(key)) continue; seen.add(key); if (seen.size % step === 0 && held(o, i, ok)) out.push([o, i]); } } return out; }

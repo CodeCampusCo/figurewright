@@ -177,12 +177,13 @@ def rolled(r, axis):
 
 
 def follow(vrm, changed):
-    """changed, and with it every node that takes a share of another's roll or of its whole turn (VRMC_node_constraint)."""
-    out = dict(changed)
+    """changed, and with it every node that takes a share of another's roll or of its whole turn, or points at another (VRMC_node_constraint)."""
+    out, aims = dict(changed), {}
     for i, node in enumerate(vrm.g["nodes"]):
         c = node.get("extensions", {}).get("VRMC_node_constraint", {}).get("constraint")
         if c is None: continue
         kind = next(iter(c), None)
+        if kind == "aim" and len(c) == 1: aims[i] = c[kind]; continue
         if len(c) != 1 or kind not in ("roll", "rotation") or "VRMC_node_constraint" in vrm.g["nodes"][c[kind]["source"]].get("extensions", {}): raise Unread("a constraint that is no roll and no rotation, or waits for another")
         c = c[kind]
         own, source = vrm.own(i), vrm.own(c["source"])
@@ -200,6 +201,19 @@ def follow(vrm, changed):
         if abs(angle) > np.pi: angle -= np.sign(angle) * 2 * np.pi      # a share is taken on the shorter way
         half = angle * c.get("weight", 1) / 2
         own[:3, :3] = own[:3, :3] @ matrix(np.array([*(axis * np.sin(half)), np.cos(half)]))
+        out[i] = own
+    def depth(i, way=()):
+        if i in way: raise Unread("joints that point at each other round")
+        return 1 + max((depth(j, (*way, i)) for j in (vrm.above.get(i), aims.get(i, {}).get("source")) if j is not None), default=0)
+    for i in sorted(aims, key=depth):      # what carries the joint and what it points at have to stand first
+        c, own, now = aims[i], vrm.own(i), vrm.worlds(out)
+        mine = turn(now[vrm.above[i]]) @ turn(own) if i in vrm.above else turn(own)
+        a, b = mine[:, "XYZ".index(c["aimAxis"][-1])] * (1 if c["aimAxis"].startswith("Positive") else -1), now[c["source"]][:3, 3] - now[i][:3, 3]
+        b = b / np.linalg.norm(b)
+        about, far = np.cross(a, b), np.linalg.norm(np.cross(a, b))
+        if far < 1e-9 and a @ b < 0: raise Unread("a joint that would have to turn right round")
+        half = np.arctan2(far, a @ b) * c.get("weight", 1) / 2
+        if far > 1e-9: own[:3, :3] = own[:3, :3] @ matrix(np.array([*(mine.T @ about / far * np.sin(half)), np.cos(half)]))
         out[i] = own
     return out
 
@@ -223,17 +237,17 @@ if __name__ == "__main__":
     if len(sys.argv) not in (3, 5): sys.exit(__doc__)
     vrm, bad = Glb(sys.argv[1]), 0
     bones = vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]
+    names = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}
     for id, moments in json.load(open(sys.argv[2])).items():
         far = []
         for t, places in moments:
             now = stand(vrm, *moment(id, t))
             for b, m in places.items():      # a turn shows only beside the bone
-                d = (now[bones[b]["node"]] - np.reshape(m, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T
+                d = (now[bones[b]["node"] if b in bones else names[b]] - np.reshape(m, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T
                 far.append((float(np.linalg.norm(d, axis=0).max()), b, t))
         d, b, t = max(far)
         bad += d > OFF
-        print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
-    names = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}
+        print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones and joints that follow them, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
     for how, file in zip(("held", "caught"), sys.argv[3:]):
         there = json.load(open(file))
         here = swung(sys.argv[1], [{"motion": id, "t": t, "caught": how == "caught"} for id, all_ in there.items() for t, _ in all_])

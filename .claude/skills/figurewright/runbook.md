@@ -201,7 +201,7 @@ Files without a folder are the character's own.
 - `W(x, forward, up)`: metres to the kit's own places, `x / scale`, `forward / scale`, `top_v + (height - up) / scale`, stacked along the last axis, with the numbers given to `Model`
 - `HAND`, if the hands are to be sized: the keys are in the script's first lines. Only with it are the finger joints written.
 
-Not made yet, so try small first: open jackets, hoods, braids, skirts to the ankle, hats, short spiky hair.
+Not made yet, so try small first: hoods, braids, skirts to the ankle, hats, short spiky hair.
 
 ## Still tied to the first character
 
@@ -469,6 +469,7 @@ An ordered list. The first entry whose `parts`, a pattern searched in the piece'
 | Key | The piece | For |
 |---|---|---|
 | `"with": "skin"` | moves like the skin nearest to it | shirts, trousers, boots |
+| `"by": "out/weights.json"` | has the weights that its own script wrote into that file: `{piece: [[place in Blender's axes, {joint: share}], ...]}`, each place found again to .1 mm. What it gives to an arm's own bone is shared out to the joints for its roll, as on the skin | cloth that hangs on `joints` ("A jacket slipped off the shoulders", below) |
 | `"with": "place"` | moves as skin would at the very place where it is, however far the body is | the shaft of a boot, where the nearest skin is that of the ankle ("Heels and thick soles", above) |
 | `"with": "trunk"` | bends with the trunk, without arms and legs | a breastplate, a belt |
 | `"with": "<bone>"` | is rigid on that bone, by VRM's name, or on a joint of a chain that any entry hangs, such as `skirt5_0` | a helmet on `head`, a sword on `rightHand` (with `grip`, below) |
@@ -504,6 +505,23 @@ Turn the palm over and the whole forearm goes round with it, little at the elbow
 - An arm that does not lie along x in the rest pose, by 5 degrees (chosen), gets none, and the build says so in a line that begins with `WEIGHTS`.
 - Known: a hand that turns past half a circle against the forearm makes the forearm's skin jump, since a share of the roll is taken the shorter way round; the test motions reach 118 degrees. With the elbow bent by 150 degrees, a forearm that sways 10 degrees sideways is read as rolling by 36, and the skin of the upper arm slides to and fro; it moves outwards by less than 2 mm from one frame to the next.
 - Thighs and shins have none.
+
+### A jacket slipped off the shoulders
+
+It goes where the arms go, but neither rolls with them nor lies down when they are level. No bone of the body moves so. `"joints"` in `parts.json` adds joints that follow others by a constraint; off unless it is given:
+
+    "joints": {
+     "leftBelow": {"from": "chest", "at": [0.19, -1.7, -0.06]},
+     "leftSling": {"from": "leftShoulder", "at": [0.12, 1.33, -0.03], "aim": ["leftLowerArm", "x"]},
+     "leftHang": {"from": "leftSling", "at": [0.19, 1.3, -0.06], "aim": ["leftBelow", "-y"]},
+     "leftHalf": {"from": "leftSling", "at": [0.24, 1.33, -0.03], "roll": ["leftUpperArm", 0.5]}}
+
+- `aim` turns the joint the shortest way until its axis points at the other's place; `roll` takes the other's roll about x. The last number is the share, 1 if left out. With neither it is a mark to aim at. What begins with `left` gets its mirror.
+- A sling points at the elbow and so leaves out the roll. What hangs from it stays upright by a mark far below on the chest. To keep a front panel from turning sideways as the arm comes forward, give it one more joint that aims at a mark 3 m ahead, with a share of .5 to .75. `Half` carries the sleeve near the shoulder.
+- A joint may name only bones of the body and joints before it, and follow none that follows another. In the T-pose the axis has to be the one of the six that points nearest to its aim. What is missing to pointing exactly turns the cloth at rest; the build says by how many degrees (`MOVES joints that aim ...`). Keep it small: thinning, `check/through.py` and `check/pieces.js` take the shape without that turn for the rest.
+- **Draw it as worn**, arms hanging, give each point its shares, work out by them where it lies in the T-pose, and write place and shares for `by`. Drawn in the T-pose it folds wrongly once the arms come down. Build it again when a joint moves.
+- From one slim figure, short jacket, front open. Known there: with both arms round the body a front panel swings open.
+- What it needs of a player: [motions/README.md](../../../motions/README.md).
 
 ### What a hand holds: `grip`
 
@@ -599,7 +617,7 @@ Pictures and reports go to `check/out/`. The first lines of each script say what
 | How does it stand in a motion, without a browser? | `python3 check/look.py model.vrm out.png walk .4`: the whole figure from eight sides, at that second of a motion in `motions/motions.json`; with a bone at the end, such as `leftLowerArm`, the same sides close to its joint. Skirts and long hair hang as the preview shows them after holding that moment; with `caught` at the end, as they are in the middle of the swing. Without node they stay stiff on the bone they hang from, and it says so. As in the preview, chains do not push each other, and nothing is pushed by a part without a collider |
 | Do the joints hold? | `python3 check/stances.py model.vrm folder`: the eleven poses of `motions/poses.json`, half-way and in full, whole and close to each joint they test, and `form.md` for the one who judges. Skirts and long hair hang at rest (the preview holds a moment for one second only, so a skirt can hang up to 2 cm otherwise there); without node they are stiff; how they swing is judged in the motions. A pose's name at the end draws that one alone, `lifted` the ten with lifted shoulders, for a figure with `bare_shoulder`. All of them take about two minutes for a bald figure of 190,000 triangles, six for a dressed one of 590,000 |
 | How many tries are left for a fault? | `python3 check/mends.py <character>`; its first lines say how to note a try before and after it |
-| Does that picture stand as the preview does? | `check/pose.sh <character>`: `OK` or `OFF` for each motion. It compares the bones, and everything on springs held at the moment and caught in the swing, not the points of the skin. `python3 check/made_up.py out.vrm` writes a figure with springs of many kinds to try it on. Needs numpy and node as well; `PYTHON` names a python that has it |
+| Does that picture stand as the preview does? | `check/pose.sh <character>`: `OK` or `OFF` for each motion. It compares the bones with the joints that follow them by a constraint, and everything on springs held at the moment and caught in the swing, not the points of the skin. `python3 check/made_up.py out.vrm` writes a figure with springs of many kinds to try it on. Needs numpy and node as well; `PYTHON` names a python that has it |
 | Do its lines lie on the drawn ones? | `python3 check/overlay.py <character> out.png [expression]`: red the outline, blue the edges inside it. For each view it needs `"over"` in `sheet.json`: `{"yaw": 45, "at": [x, y], "height": metres, "metre": metres in a pixel}`; `at` is the pixel where the file's own middle (x 0, depth 0) shows at that height. It reads only PNG with 8 bits a channel, no palette, not interlaced: save a JPEG sheet as such first |
 | Has the skin holes, or faces wound the wrong way? | `python3 check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
 | Do locks end in one point and lie on the head, off the skin? | `python3 check/locks.py`: `OK` lines, or `FAULT` and exit 1. Needs no character: for changes to `tool/locks.py` and to `lock()` or `tress()` in `tool/kit.py` |
@@ -608,6 +626,7 @@ Pictures and reports go to `check/out/`. The first lines of each script say what
 | Does the groove hide the nose's line as the head turns, and leave the true outline where it was? | `blender -b --factory-startup --python-exit-code 1 --python check/groove.py`: `OK` lines, or `FAULT` and exit 1. A made-up nose, no character. For changes to `tool/groove.py` or the outline in `tool/vrm.py` |
 | Does an arm turn gradually when hand or forearm rolls, with its sleeve, a ring on it and what hangs from it? | `blender -b --factory-startup --python-exit-code 1 --python check/rolls.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure put together by `tool/assemble.py`, no character. For changes to `tool/weights.py`, `tool/assemble.py`, `tool/chains.py` or `tool/vrm.py` |
 | Do the chains of a skirt with `shares` keep together when a thigh is raised, in the release too, and does what hangs from one of their joints go with the cloth? Does each joint of a chain get its own `pull` and `gravity`? | `blender -b --factory-startup --python-exit-code 1 --python check/skirt.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, no character, without springs and colliders, and of what hangs from a joint the release is not asked: whether a leg comes through yours, `check/through.py` and your eyes tell. For changes to `tool/chains.py`, `tool/moves.py`, `tool/trim.py` or `tool/assemble.py` |
+| Do a character's own `joints` carry a garment that hangs on the arms, lifted and in the release too, and is refused what cannot work? | `blender -b --factory-startup --python-exit-code 1 --python check/joints.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, no character. For changes to `tool/moves.py`, `tool/assemble.py`, `tool/trim.py` or `tool/vrm.py` |
 | Does `lift` put up all that has a place, and nothing else? Does `"with": "place"` give the weights of the place? | `blender -b --factory-startup --python-exit-code 1 --python check/soles.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, built with the lift and without, no character. For changes to `tool/assemble.py`, `tool/moves.py`, `tool/chains.py` or `tool/vrm.py` |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |
 | Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` (below); without a list of motions, all but `arms-crossed` |

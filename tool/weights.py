@@ -1,8 +1,9 @@
 """How much each bone moves each point. One field over space, so that every layer at a place moves alike."""
-import re, sys
+import json, re, sys
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 from mathutils.interpolate import poly_3d_calc
 
 clamp = lambda x: max(0.0, min(1.0, x))
@@ -115,7 +116,7 @@ def spread(row, p, bones):
     for bone in [b for b in row if f"{b}Twist1" in bones]:
         w, t, steps = out.pop(bone), along(bone, p, bones), (0, *SHARES)
         for i, (a, b) in enumerate(zip(steps, steps[1:])):
-            if a <= t <= b: f = (t - a) / (b - a); names = [bone if s == 0 else f"{bone}Twist{SHARES.index(s) + 1}" for s in (a, b)]; out.update({n: x for n, x in zip(names, (w * (1 - f), w * f)) if x > 0}); break
+            if a <= t <= b: f = (t - a) / (b - a); names = [bone if s == 0 else f"{bone}Twist{SHARES.index(s) + 1}" for s in (a, b)]; out.update({n: out.get(n, 0) + x for n, x in zip(names, (w * (1 - f), w * f)) if x > 0}); break
     return out
 
 def stiff(pieces, bones, U):
@@ -145,6 +146,16 @@ def four(o, turning):
         for b in row.keys() - new.keys(): o.vertex_groups[b].remove([v.index])
         for b, w in new.items(): o.vertex_groups[b].add([v.index], w, "REPLACE")
 
+def told(file, name, P, bones):
+    """The weights that the piece's own script wrote: piece -> [[x, y, z], {joint: share}] for each place, in Blender's axes. A file splits points along edges, so they are found again by place."""
+    rows = json.load(open(file)).get(name) or sys.exit(f"WEIGHTS {file} says nothing of {name}"); near = KDTree(len(rows)); [near.insert(p, i) for i, (p, _) in enumerate(rows)]; near.balance(); out = []
+    if lacking := {b for _, row in rows for b in row} - bones.keys(): sys.exit(f"WEIGHTS {name}: {file} names joints that are not there: {', '.join(sorted(lacking))}")
+    if any(min(row.values(), default=0) < 0 or abs(sum(row.values()) - 1) > .001 for _, row in rows): sys.exit(f"WEIGHTS {name}: {file} has shares below 0, or shares of a point that do not make 1")
+    for p in P:
+        _, i, far = near.find(p)
+        if far > 1e-4: sys.exit(f"WEIGHTS {name}: {file} has no place within .1 mm of {p[:]}: was it written by another build?")
+        out.append(dict(rows[i][1]))
+    return out
 def mix(swinging, base):
     """What hangs: its share None goes to what it hangs from, spread as base says."""
     w = {b: x for b, x in swinging.items() if b is not None}

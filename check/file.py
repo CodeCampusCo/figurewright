@@ -14,7 +14,7 @@ def above(i, seen=()):   # the node and all that carry it
     return seen if i is None or i in seen else above(up.get(i), (*seen, i))
 
 def index(where, i, table, of):
-    if i is not None and not (isinstance(i, int) and 0 <= i < len(table)): fault(where, "points at", of, i, "of", len(table)); return False
+    if i is not None and not (type(i) is int and 0 <= i < len(table)): fault(where, "points at", of, i, "of", len(table)); return False
     return i is not None
 def need(where, d, *keys):
     for k in keys:
@@ -114,11 +114,16 @@ for i, n in enumerate(N):
     if len(kinds.keys() & {"roll", "aim", "rotation"}) != 1: fault(who, "must be one of roll, aim or rotation"); continue
     kind, k = next((a, b) for a, b in kinds.items() if a in ("roll", "aim", "rotation")); need(who, k, "source", *{"roll": ["rollAxis"], "aim": ["aimAxis"]}.get(kind, [])); w = k.get("weight", 1)
     if kind == "roll" and k.get("rollAxis") not in ("X", "Y", "Z"): fault(who, "has the axis", k.get("rollAxis"))
+    if kind == "aim" and k.get("aimAxis") not in [s + a for s in ("Positive", "Negative") for a in "XYZ"]: fault(who, "has the axis", k.get("aimAxis"))
     if type(w) not in (int, float) or not 0 <= w <= 1: fault(who, "has a weight of", w)
     if i in H.values(): fault(who, "is on a humanoid bone, which the motion turns")
     if index(who, k.get("source"), N, "nodes"): turns[i] = k["source"]
 for i, source in turns.items():
     if source in turns: fault(f"constraint of {said(i)}", "follows a joint that itself follows another")
+waits = {i: {*above(source)} for i, source in turns.items()}      # a source stands once all that carries it does
+while ready := [i for i, w in waits.items() if not w & waits.keys()]:
+    for i in ready: del waits[i]
+for i in waits: fault(f"constraint of {said(i)}", "waits for itself, or for joints that do: what it follows hangs from it, or they follow each other round")
 for k, i in H.items():
     if "Twist" in str(N[i].get("name")): fault("humanoid", k, "is", said(i) + ", a joint that only helps the skin")
 

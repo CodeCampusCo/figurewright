@@ -1,7 +1,7 @@
 """The skin that clothes cover for good, left out of the file that is given away."""
 import math, re
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -30,15 +30,21 @@ def border(o):
     b = bmesh.new(); b.from_mesh(o.data); on = {v for e in b.edges if len(e.link_faces) != 2 or e.link_faces[0].material_index != e.link_faces[1].material_index or e.calc_face_angle() > math.pi / 3 for v in e.verts}
     on |= {e.other_vert(v) for v in on for e in v.link_edges}; keep = [v in on for v in b.verts]; b.free(); o.data.attributes.new("border", "BOOLEAN", "POINT").data.foreach_set("value", keep)
 
-def bend(arm, turning):
-    """One arm up, one down, one leg drawn up, elbows, knees and trunk bent: where cloth folds, a thinned one shows it. Blender does not know the constraints: joints that take a share of another's whole turn, in the elbow and above the chains of a skirt, are given it here. Those for the roll of the arms have none to take, as nothing rolls.
-    turning: joint -> (what it hangs from, place, whose turn, share, whether it takes only the roll)."""
+def bend(arm, turning, helpers={}):
+    """One arm up, one down, one leg drawn up, elbows, knees and trunk bent: where cloth folds, a thinned one shows it. Blender does not know the constraints: joints that take a share of another's whole turn, in the elbow and above the chains of a skirt, are given it here. Those for the roll of the arms stay with the bones they hang from, though an elbow bent in a raised arm is read as a roll too.
+    turning: joint -> (what it hangs from, place, whose turn, share, whether it takes only the roll). helpers: the character's own, what moves.own_joints gives; these may follow the roll of any bone."""
     import bpy
     turns = (("spine", "Z", 25), ("chest", "X", 15), ("leftUpperArm", "Y", -75), ("rightUpperArm", "Y", -70), ("leftLowerArm", "Z", 80), ("rightLowerArm", "Z", -80), ("leftUpperLeg", "X", 80), ("leftLowerLeg", "X", -90), ("rightLowerLeg", "X", -40), ("leftHand", "Y", 30), ("rightHand", "Y", 30))
     for b, axis, deg in (*turns, *((b, axis, deg * share) for source, axis, deg in turns for b, (_, _, whose, share, roll) in turning.items() if whose == source and not roll)):
         if p := arm.pose.bones.get(b): at = Matrix.Translation(p.head); p.matrix = at @ Matrix.Rotation(math.radians(deg), 4, axis) @ at.inverted() @ p.matrix; bpy.context.view_layer.update()
+    for b, (_, _, c) in helpers.items():   # each comes after all that it waits for
+        if not c: continue
+        kind, source, how = c; p, s = arm.pose.bones[b], arm.pose.bones[source]; now = p.matrix.to_quaternion() @ p.bone.matrix_local.to_quaternion().inverted()
+        if kind == "aim": r = (now @ (Vector({"X": (1, 0, 0), "Y": (0, 0, 1), "Z": (0, -1, 0)}[how["aimAxis"][-1]]) * (1 if how["aimAxis"].startswith("Positive") else -1))).rotation_difference(s.head - p.head)
+        else: q = s.matrix_basis.to_quaternion(); r = Quaternion(now @ Vector((1, 0, 0)), 2 * math.atan2(q.x, q.w) if q.w >= 0 else 2 * math.atan2(-q.x, -q.w))
+        at = Matrix.Translation(p.head); p.matrix = at @ Quaternion().slerp(r, how["weight"]).to_matrix().to_4x4() @ at.inverted() @ p.matrix; bpy.context.view_layer.update()
 
-def thin(o, far, names, whole, turning, least=500):
+def thin(o, far, names, whole, turning, helpers={}, least=500):
     """Fewer faces, piece by piece, as few as leave 99.5 % of the surface within `far` of where it was, at rest, bent and in each expression. Pieces under `least` triangles, creases, nails and buttons, stay whole. So does what `whole` names, and what makes the nose's line (tool/groove.py). Points marked as border stay in place."""
     import bmesh, bpy
     stays = lambda n: re.search("^Head(Lid|Groove)$", n) or whole and re.search(whole, n)
@@ -47,7 +53,7 @@ def thin(o, far, names, whole, turning, least=500):
     keys = [k.name for k in o.data.shape_keys.key_blocks[1:]] if o.data.shape_keys else []; spot = np.empty(3 * len(o.data.vertices)); o.data.vertices.foreach_get("co", spot)   # expressions go along as an offset at each point, so all lose the same faces
     for i, k in enumerate(keys): to = np.empty_like(spot); o.data.shape_keys.key_blocks[k].data.foreach_get("co", to); o.data.attributes.new(f"shape{i}", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", to - spot)
     if keys: o.shape_key_clear()
-    arm = o.parent; bend(arm, turning); at = lambda m: ([v.co.copy() for v in m.vertices], [p.vertices[:] for p in m.polygons])
+    arm = o.parent; bend(arm, turning, helpers); at = lambda m: ([v.co.copy() for v in m.vertices], [p.vertices[:] for p in m.polygons])
     def off(a, b):
         d = [T.find_nearest(p)[3] for (P, F), (Q, G) in ((a, b), (b, a)) for T in [BVHTree.FromPolygons(Q, G)] for p in P + [sum((P[i] for i in f), Vector()) / len(f) for f in F]]; return sorted(d)[int(.995 * (len(d) - 1))]
     made = []

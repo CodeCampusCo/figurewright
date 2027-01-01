@@ -94,11 +94,20 @@ def swings():
     with tempfile.TemporaryDirectory() as home:
         file = os.path.join(home, "made-up.vrm")
         figure = made_up.figure()
+        aims = []
         rolls = [figure.roll(f"{side}{bone}Twist", side + bone, (way * x, 1.3, 0), side + end, share) for side, way in (("left", 1), ("right", -1)) for bone, end, x, share in (("UpperArm", "LowerArm", .3, .4), ("LowerArm", "Hand", .5, .8))]
         rolls += [figure.roll(side + "LowerArmBend", side + "UpperArm", (way * .4, 1.3, 0), side + "LowerArm", .5, "rotation") for side, way in (("left", 1), ("right", -1))]
+        for side, way in (("left", 1), ("right", -1)):      # as a garment hangs on an arm: one points at the elbow, one on it at a mark below the chest, one on that at what stands on the first
+            hung = ((f"{side}Sling", side + "UpperArm", (way * .16, 1.3, 0), side + "LowerArm", 1, "PositiveX" if way > 0 else "NegativeX"), (f"{side}Upright", f"{side}Sling", (way * .25, 1.3, 0), f"{side}Below", 1, "NegativeY"), (f"{side}Cuff", f"{side}Upright", (way * .25, 1.2, 0), f"{side}Mark", .4, "PositiveY"))
+            figure.bone[f"{side}Below"] = figure.node(f"{side}Below", figure.bone["chest"], (way * .25, -1.7, 0))
+            for name, bone, at, source, share, axis in hung:
+                if source.endswith("Mark"): figure.bone[source] = figure.node(source, figure.bone[f"{side}Sling"], (way * .25, 1.4, 0))
+                figure.bone[name] = figure.roll(name, bone, at, source, share, "aim", axis)
+                aims.append(figure.bone[name])
         figure.bone["roll"] = rolls[1]
         figure.chain("tassel", "roll", [(.5, 1.3 - .05 * i, 0) for i in range(5)], hitRadius=.01, stiffness=.1, gravityPower=.2, dragForce=.05)      # swings long, so a wrong beginning is still seen at the end
         del figure.bone["roll"]
+        for name in [k for k in figure.bone if re.search("(Sling|Upright|Cuff|Below|Mark)$", k)]: del figure.bone[name]
         figure.save(file)
         vrm, asked = pose.Glb(file), [(id, t) for id in pose.motions() for t in pose.moments(id)]
         hung = swung(file, [{"motion": id, "t": t} for id, t in asked])
@@ -108,8 +117,8 @@ def swings():
             yield SEEN
             here = pose.stand(vrm, *pose.moment(id, t))
             far = np.linalg.norm(now[:, :3, 3] - here[:, :3, 3], axis=1)
-            for i in rolls:
-                rolled = max(rolled, angle(now[i][:3, :3].T @ now[vrm.above[i]][:3, :3]))
+            for i in rolls + aims:
+                if i in rolls: rolled = max(rolled, angle(now[i][:3, :3].T @ now[vrm.above[i]][:3, :3]))
                 if (off := angle(now[i][:3, :3].T @ here[i][:3, :3])) > .2: yield f"{id} at {t:.2f} s: {vrm.g['nodes'][i]['name']} is turned {off:.1f} degrees from where the player has it"
             most = max(most, far[tip])
             if far[bones].max() > pose.OFF: yield f"{id} at {t:.2f} s: a bone is {1000 * far[bones].max():.1f} mm away from where the player has it"
@@ -123,7 +132,7 @@ def swings():
         over = [{"leftHand": about(2, 180) @ about(0, more), "rightHand": about(1, 180) @ about(0, more)} for more in (0, 30, -100)] + bent      # hands tipped right over, where the roll could be told in many ways
         for turns, now in zip(over, swung(file, [{"turns": {b: m.ravel().tolist() for b, m in t.items()}} for t in over])):
             here = pose.stand(vrm, turns)
-            if (off := max(angle(now[i][:3, :3].T @ here[i][:3, :3]) for i in rolls)) > .2: yield f"with a hand tipped right over or an elbow bent far a joint is turned {off:.1f} degrees from where the player has it"
+            if (off := max(angle(now[i][:3, :3].T @ here[i][:3, :3]) for i in rolls + aims)) > .2: yield f"with a hand tipped right over or an elbow bent far a joint is turned {off:.1f} degrees from where the player has it"
 
 
 def refused():
@@ -131,6 +140,13 @@ def refused():
     arm = lambda f, **how: f.roll(**{"name": "leftLowerArmTwist", "bone": "leftLowerArm", "at": (.5, 1.3, 0), "source": "leftHand", "share": .4, **how})
     def constraint(f, change): change(f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"]["constraint"])
     def fed(f): f.bone["first"] = arm(f); arm(f, name="second", source="first"); del f.bone["first"]
+    def aims(f, how="", **mend):
+        """One that points at the elbow, and on it one that points at a mark under it. how: "below", the second points at what hangs from it, "round", the first does."""
+        f.bone["sling"] = f.roll("sling", "chest", (.16, 1.3, 0), "leftLowerArm", 1, "aim", "PositiveX"); f.bone["mark"] = f.node("mark", f.bone["sling"], (.25, 1, 0)); f.bone["upright"] = f.roll("upright", "sling", (.25, 1.3, 0), "mark", .5, "aim", "NegativeY"); f.bone["below"] = f.node("below", f.bone["upright"], (.25, 1.2, 0))
+        c = lambda name: f.nodes[f.bone[name]]["extensions"]["VRMC_node_constraint"]["constraint"]["aim"]
+        if how in ("below", "round"): c({"below": "upright", "round": "sling"}[how])["source"] = f.bone["below"]
+        c("upright").update(mend)
+        for k in ("sling", "mark", "upright", "below"): del f.bone[k]
     def person(f): f.bone["leftLowerArm"] = arm(f)
     def spring(f, centre=None, skip=False, on=-1):
         """A spring below joint `on` of a first one. centre: which joint of its own. skip: the first one leaves out that joint."""
@@ -139,7 +155,7 @@ def refused():
         if skip: f.springs[-2]["joints"].pop(on); f.springs[-1]["joints"].insert(0, {"node": first[on]})
     def own_centre(f): first = f.chain("alone", "hips", [(0, .9, .3), (0, .8, .3)]); f.springs[-1]["center"] = first[0]
     for what, spoil in ((None, arm), (None, spring), (None, own_centre), ("is or hangs from a joint of spring", lambda f: spring(f, centre=0)), ("shares joint", lambda f: spring(f, on=1, skip=True)), ("not finite", lambda f: f.chain("heavy", "hips", [(0, .9, .3), (0, .8, .3)], gravityPower=float("inf"))), ("follows a joint that itself follows", fed), ("a joint that only helps the skin", person), ("points at nodes 9999", lambda f: constraint(f, lambda c: c["roll"].update(source=9999))),
-                        ("one of roll, aim or rotation", lambda f: constraint(f, lambda c: c.update(aim={"source": 1, "aimAxis": "PositiveX"}))), ("has the axis", lambda f: constraint(f, lambda c: c["roll"].update(rollAxis="W"))), ("has the specVersion", lambda f: f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"].update(specVersion="0.9")), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=1.4))), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=True)))):
+                        ("points at nodes True", lambda f: aims(f, source=True)), ("one of roll, aim or rotation", lambda f: constraint(f, lambda c: c.update(aim={"source": 1, "aimAxis": "PositiveX"}))), ("has the axis", lambda f: constraint(f, lambda c: c["roll"].update(rollAxis="W"))), (None, aims), ("waits for itself", lambda f: aims(f, "below")), ("waits for itself", lambda f: aims(f, "round")), ("has the axis", lambda f: aims(f, aimAxis="Y")), ("has the specVersion", lambda f: f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"].update(specVersion="0.9")), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=1.4))), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=True)))):
         yield SEEN
         with tempfile.TemporaryDirectory() as home:
             figure, file = made_up.figure(), os.path.join(home, "made-up.vrm")
