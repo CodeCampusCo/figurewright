@@ -26,6 +26,10 @@ A living shoulder rises with the arm. In these clips the shoulder bone hardly do
 
 ### For makers of players
 
+A motion tells how high the hips are as a share of their height in the T-pose. On thick soles a part of that height is no leg, and the soles sink into the floor as soon as the figure crouches. Such a file has that part, in metres, as `extras.lift` on the node of its hips. Take it off before the share is taken, and put it back on: the hips go to `share * (height - lift)`, and `lift` is added to y. Without `lift` all stays as it is.
+
+What is left comes from the motion: in some the hips go lower than the legs allow, on any figure and on the one they were made for. Then mend the motion, not the figure; holding each foot to the floor would spoil jumps and raised heels.
+
 Apply `VRMC_node_constraint`, a part of VRM 1.0, after the motion and before the springs: the joints in the arms hang on it, as `roll`, and with `elbow` in `parts.json` also as `rotation`; so do the chains of a skirt with `shares`. Not every program does: there such a skirt hangs from the hips, with only its springs and what pushes them.
 
 A garment that hangs on the arms by `joints` of its own needs `aim` as well. Work out an aim after what carries the joint and what carries its source, since it is told in the world: three-vrm does. Without `aim` such a joint stays as in the T-pose on what carries it: a jacket slipped off the shoulders stands out to the sides while the arms come down through it.

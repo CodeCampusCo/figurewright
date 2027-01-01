@@ -166,7 +166,8 @@ def stand(vrm, turns, hips=None):
     if hips is not None:
         i = bones["hips"]
         m = changed.setdefault(i, vrm.own(i))
-        m[:3, 3] = (np.linalg.inv(rest[vrm.above[i]] if i in vrm.above else np.eye(4)) @ [*(hips * rest[i][1, 3]), 1])[:3]
+        lift = vrm.g["nodes"][i].get("extras", {}).get("lift", 0)      # what of the height is sole is no leg: a squat goes down by the leg alone
+        m[:3, 3] = (np.linalg.inv(rest[vrm.above[i]] if i in vrm.above else np.eye(4)) @ [*(hips * (rest[i][1, 3] - lift) + [0, lift, 0]), 1])[:3]
     return vrm.worlds(follow(vrm, changed))
 
 
