@@ -25,7 +25,7 @@ bones = {k: (p, Vector(v)) for k, (p, v) in placed.items()}
 for k, (p, v) in list(bones.items()):
     if k.startswith("left"): bones["right" + k[4:]] = (p.replace("left", "right"), Vector((-v.x, v.y, v.z)))
 humanoid = list(bones); U = round(bones["head"][1].z / 1.335, 4)   # the lengths below were found on a figure whose head joint is that high
-turning = weights.rolls(bones); bones.update({k: v[:2] for k, v in turning.items()})   # after humanoid: a program that asks for the bones of a person must not get these
+turning = weights.rolls(bones, "elbow" in S); bones.update({k: v[:2] for k, v in turning.items()})   # after humanoid: a program that asks for the bones of a person must not get these
 body = bpy.data.objects.get("Body"); face = lambda o: re.search(S["face"], o.name)
 moves.fail([f'{o.name} has shapes, but "face" does not name it: they would be lost' for o in meshes if o.data.shape_keys and not face(o)])
 hung = chains.Chains(S, here, meshes, bones); chains.old_hair(S, meshes, hung); own_ = [o.name for o in meshes if o.name in hung.weights or face(o) or re.search(moves.OWN, o.name)]

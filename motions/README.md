@@ -16,6 +16,8 @@ A living shoulder rises with the arm. In these clips the shoulder bone hardly do
 
 ### For makers of players
 
+Apply `VRMC_node_constraint`, a part of VRM 1.0, after the motion and before the springs: the joints in the arms hang on it, as `roll`, and with `elbow` in `parts.json` also as `rotation`. Not every program does.
+
 Skin on the shoulder bone (`bare_shoulder` in `parts.json`) moves only if something turns that bone. If your motions never lift it, do the same in the player, after the motion and before the constraints and springs:
 
 1. `S` and `U` are the turns of shoulder and upper arm away from the T-pose, about its axes (x to the character's left, y up, z forward), as three-vrm's normalized bones have them; all angles are in degrees in the space of the bone above the shoulder. The arm points along `d = S * U * x`, the shoulder bone along `v = S * x`, with -x on the right side. For each, `up` is its angle above level, and `ahead` its angle forward of straight out to its side, negative towards the back, up to 180 on the other side of the body.

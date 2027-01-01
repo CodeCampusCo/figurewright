@@ -113,7 +113,7 @@ for i, n in enumerate(N):
     if len(kinds.keys() & {"roll", "aim", "rotation"}) != 1: fault(who, "must be one of roll, aim or rotation"); continue
     kind, k = next((a, b) for a, b in kinds.items() if a in ("roll", "aim", "rotation")); need(who, k, "source", *{"roll": ["rollAxis"], "aim": ["aimAxis"]}.get(kind, [])); w = k.get("weight", 1)
     if kind == "roll" and k.get("rollAxis") not in ("X", "Y", "Z"): fault(who, "has the axis", k.get("rollAxis"))
-    if not isinstance(w, (int, float)) or not 0 <= w <= 1: fault(who, "has a weight of", w)
+    if type(w) not in (int, float) or not 0 <= w <= 1: fault(who, "has a weight of", w)
     if i in H.values(): fault(who, "is on a humanoid bone, which the motion turns")
     if index(who, k.get("source"), N, "nodes"): turns[i] = k["source"]
 for i, source in turns.items():

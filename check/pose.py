@@ -177,14 +177,24 @@ def rolled(r, axis):
 
 
 def follow(vrm, changed):
-    """changed, and with it every node that takes a share of another's roll (VRMC_node_constraint)."""
+    """changed, and with it every node that takes a share of another's roll or of its whole turn (VRMC_node_constraint)."""
     out = dict(changed)
     for i, node in enumerate(vrm.g["nodes"]):
         c = node.get("extensions", {}).get("VRMC_node_constraint", {}).get("constraint")
         if c is None: continue
-        if list(c) != ["roll"] or "VRMC_node_constraint" in vrm.g["nodes"][c["roll"]["source"]].get("extensions", {}): raise Unread("a constraint that is no roll, or waits for another")
-        c = c["roll"]
+        kind = next(iter(c), None)
+        if len(c) != 1 or kind not in ("roll", "rotation") or "VRMC_node_constraint" in vrm.g["nodes"][c[kind]["source"]].get("extensions", {}): raise Unread("a constraint that is no roll and no rotation, or waits for another")
+        c = c[kind]
         own, source = vrm.own(i), vrm.own(c["source"])
+        if kind == "rotation":      # told in the space of the node itself, so that only its share of the source's turn from rest counts
+            q = quaternion(turn(source).T @ turn(out.get(c["source"], source)))
+            far = np.linalg.norm(q[:3])
+            half = np.arctan2(far, q[3])
+            if half > np.pi / 2: half -= np.pi      # a share is taken on the shorter way
+            half *= c.get("weight", 1)
+            if far > 1e-9: own[:3, :3] = own[:3, :3] @ matrix(np.array([*(q[:3] / far * np.sin(half)), np.cos(half)]))
+            out[i] = own
+            continue
         axis, mine = np.eye(3)["XYZ".index(c["rollAxis"])], turn(own)
         angle = rolled(mine.T @ turn(out.get(c["source"], source)) @ turn(source).T @ mine, axis)
         if abs(angle) > np.pi: angle -= np.sign(angle) * 2 * np.pi      # a share is taken on the shorter way
