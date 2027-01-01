@@ -75,6 +75,7 @@ Each step gives the next one something real to rest on.
 **What swings**
 - Give a hanging thing the parent that pushes it: the front and sides of a skirt or coat are carried by the thighs, the back by the hips. Colliders alone let legs through between chains. In a short skirt let each chain take a share of both thighs' turns (`shares` in the runbook), or it tears beside a raised leg.
 - Use few, long joints; 4 to a hanging part is the start. In three-vrm the pull per step is `stiffness * dt / bone length`, so short bones snap back and many of them pass it on as a wave: that is the jelly look. Set stiffness from bone length, never one value for all.
+- Long hair is the exception: build it from the start to bend as one curve, with `soft`, more joints, and a pull that falls from root to tip ("Hair that hangs" in the runbook).
 - Make a skirt or coat swing relative to the hips (the spring's `center`), not to the world. Otherwise walking somewhere drags it back like a strong wind and the legs come through. Hair may keep the world's drag; it reads as wind.
 - Fit colliders to the clothed surface by measurement. No joint may start inside one.
 - Only joint ends are tested against colliders, so what lies between must be kept out by shape and by the parent.
@@ -181,6 +182,7 @@ Keep the last good build to compare with. When two tries in a row were undone, s
 | Hair sinks into clothes | colliders follow the body, not the cloth | fit to the clothed surface; push the guide out at build time |
 | Sideways push opens a collar or parting | wrong direction | push straight away from the body |
 | Tips wobble like jelly | many short joints, one stiffness | fewer joints, stiffness by length |
+| A long lock bends in corners | few joints, and each bend overshoots at the next one | `soft`, more joints, a pull that falls evenly |
 | Skirt kinks at the hip or legs cut through | it follows only the thighs, or only the hips | front on thighs, back on hips, chains below; a short skirt with `shares` |
 | Legs come through only when walking somewhere | springs drag against the world | set `center` to the hips |
 | Hem crumples | too many joints or fat hit radii | 4 joints, smaller radii |

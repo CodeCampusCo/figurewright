@@ -1,4 +1,4 @@
-"""Do the chains of a skirt stay beside each other when one thigh is raised? Puts a made-up figure in a short skirt together with tool/assemble.py and moves the file that comes out, also with a tail and a bead that hang from the skirt itself; springs, colliders and the release of what hangs there are left out. How "pull" and "gravity" arrive at the joints is asked of one bare chain, and of the tail in the file.
+"""Do the chains of a skirt stay beside each other when one thigh is raised? Puts a made-up figure in a short skirt together with tool/assemble.py and moves the file that comes out, also with a tail and a bead that hang from the skirt itself; springs, colliders and the release of what hangs there are left out. How "pull" and "gravity" arrive at the joints is asked of one bare chain, and of the tail in the file; whether a bent chain runs as one curve, of a bare one along a curve.
 
     blender -b --factory-startup --python-exit-code 1 --python check/skirt.py
 
@@ -18,6 +18,8 @@ APART = .22      # metres, chosen: how far two neighbours may come apart, tips i
 CARRIES = 2      # the chain that a tail and a bead hang from, 32 degrees to the left
 FOLLOWS = 80      # degrees, chosen: how far the chain before a thigh has to turn with it when that is raised by 90; here it turns by 89
 TAIL = {"pull": [2, 1, .5], "gravity": [.5, 1, 3]}
+ROUND = 2.5      # chosen: how many times the even turn a "soft" chain may turn at its sharpest; here 1.5, and 2.2 where "closer" makes the bones shorter. Without "soft" it also turns back at each joint, more than 5 times as far as that
+ENOUGH = .7      # chosen: how much of its joints' turn the line of a "soft" chain takes at least; here about all of it, a stiff one none
 LAIN = .004      # metres, chosen: how far what hangs from the cloth may shift against it
 LEFT = .001      # metres, chosen: how far a first joint may leave its place
 BONES = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, 1.15, 0]], "neck": ["chest", [0, 1.35, 0]], "head": ["neck", [0, 1.42, 0]],
@@ -156,7 +158,7 @@ def thinned(vrm):
 
 def refused():
     """What the build says to a table it cannot use."""
-    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("thighs with another bone than the hips", {"thighs": 100, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100}), ("a centre that swings itself, which VRM forbids", {"centre": "skirt2_1"}), *((f"{k}: {v}", {k: v}) for k in ("pull", "gravity") for v in ([], [.1] * JOINTS, [.1, -1], [[.1]]))):
+    for what, how in (("degrees that do not rise", {"shares": [[0, 0], [0, 1]]}), ("a share above 1", {"shares": [[-180, 0], [180, 1.5]]}), ("one row", {"shares": [[0, 1]]}), ("a share that breaks off", {"shares": [[-60, 0], [60, .5]]}), ("ends that differ behind", {"shares": [[-180, 0], [180, .5]]}), ("another bone than the hips", {"shares": SHARES, "from": "spine"}), ("thighs with another bone than the hips", {"thighs": 100, "from": "spine"}), ("both ways at once", {"shares": SHARES, "thighs": 100}),  ("a centre that swings itself, which VRM forbids", {"centre": "skirt2_1"}), *((f"{k}: {v}", {k: v}) for k in ("pull", "gravity") for v in ([], [.1] * JOINTS, [.1, -1], [[.1]]))):
         said = []
         moves.hang(hang(**how), said.append, {}, {"hips": 0, "spine": 0})
         if not said: yield f"it takes {what}"
@@ -208,6 +210,37 @@ def each_joint(vrm):
     yield from right("the tail in the file", [set_[f"Tail_{i}"] for i in range(JOINTS)], [np.linalg.norm(nodes[f"Tail_{i + 1}"]["translation"]) for i in range(JOINTS - 1)], TAIL["pull"], TAIL["gravity"])
 
 
+def bent(closer=0, line=((0, 0, 1.6), (0, 0, 1.4), (0, 0, .75)), **how):
+    """A chain of 5 joints, .65 long, along a straight curve, each but the tip turned by as much as the one above it, 90 degrees in all: how far the line of the piece turns within each 2 cm, over how far it would if it turned evenly. The curve begins more than a bone above the first joint. Measured from half a bone above that to half a bone before the tip: beyond, even a "soft" chain leans back by a fifth of one joint's turn, since no other joint evens it out."""
+    K, bones = {"along": "line.json", "from": "head", "joints": 5, "start": 1.4001, "closer": closer, "pull": .5, "gravity": .2, "drag": .6, "pushed_by": [], **how}, {"head": (None, chains.Vector((0, 0, 1.5)))}
+    said, lock = [], bpy.data.objects.new("Lock", bpy.data.meshes.new("Lock")); moves.hang(K, said.append, {}, bones)
+    if said: raise SystemExit(said)
+    with tempfile.TemporaryDirectory() as home:
+        json.dump({"Lock": line}, open(os.path.join(home, "line.json"), "w")); hung = chains.Chains({}, home, [lock], bones); hung.hang(K, [lock])
+    at = [bones[f"Lock_{i}"][1].z for i in range(5)]; carried, here = {None: (np.eye(2), np.array([0, at[0]]), np.array([0, at[0]]))}, np.array([0, at[0]])
+    for i in range(4):
+        a = math.radians(90 / 4 * (i + 1)); turn = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); carried[f"Lock_{i}"] = (turn, np.array([0, at[i]]), here); here = here + turn @ [0, at[i + 1] - at[i]]
+    places = [sum(w * (carried[b][0] @ ([0, z] - carried[b][1]) + carried[b][2]) for b, w in hung.weights[lock.name](chains.Vector((0, 0, z))).items()) for z in np.arange(1.5 * at[0] - .5 * at[1], (at[3] + at[4]) / 2, -.0025)]
+    way = np.degrees(np.unwrap(np.arctan2(*np.diff(places, axis=0).T))); return (way[:-8] - way[8:]) / (90 / .65 * .02)
+
+
+def one_curve():
+    wrong = False
+    for what, key, how, want in (("a curtain", True, {"chains": CHAINS}, "does not go with"), ("one chain", True, {}, "does not go with"), ("a word", "yes", {"along": "line.json"}, "cannot be"), ("a curve", True, {"along": "line.json"}, None), ("a curve, off", False, {"along": "line.json"}, None)):
+        said = []; K = {**hang(soft=key), **how}; [K.pop(k) for k in ("chains", "name") if k not in how]; K.update({} if "along" in how else {"name": "Lock"}); moves.hang(K, said.append, {}, {"hips": 0})
+        if [want in s for s in said] != [True] if want else said: wrong = True; yield f"\"soft\": {key} with {what}: it says {said}"
+    if wrong: return      # the rest hangs such chains
+    try: bent(line=[(0, 0, 1.6), (0, 0, 1.4)], soft=True)
+    except (SystemExit, Exception) as e:
+        if "no length below its start" not in str(e): yield f"a curve that ends at its start: it says {e}"
+    else: yield "it takes a curve that ends at its start"
+    for closer in (0, .5):
+        soft, plain = bent(closer, soft=True), bent(closer)
+        if soft.min() < -.01 or soft.max() > ROUND: yield f"with \"soft\" and \"closer\" {closer} it turns by {soft.min():.1f} to {soft.max():.1f} times the even turn"
+        if soft.mean() < ENOUGH: yield f"with \"soft\" and \"closer\" {closer} it turns by {soft.mean():.2f} of what its joints do"
+        if plain.min() > -2: yield f"without \"soft\" nothing turns back: this check sees nothing ({plain.min():.1f} to {plain.max():.1f})"
+
+
 def heaviest():
     """What is bent for the release has the weights that the file keeps."""
     m = bpy.data.meshes.new("point")
@@ -222,7 +255,7 @@ bad = 0
 with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as other, tempfile.TemporaryDirectory() as third:
     vrm, torn = figure(home, shares=SHARES), figure(other, thighs=101.5)
     tail = figure(third, carrier=f"skirt{CARRIES}_1", shares=SHARES)
-    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("what hangs from a joint of the skirt goes with the cloth", carried(tail)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("where five bones move a point, the lightest goes", heaviest()), ("each joint gets its own pull and gravity", each_joint(tail)), ("a table that cannot be used is refused", refused())):
+    for question, faults in (("with \"shares\" neighbouring chains keep together", together(vrm)), ("the chains before a raised thigh go with it", follow(vrm)), ("with \"thighs\" they are seen to part", seen_to_fail(torn)), ("what hangs from a joint of the skirt goes with the cloth", carried(tail)), ("bent for the release the chains stand as in a player", thinned(vrm)), ("where five bones move a point, the lightest goes", heaviest()), ("each joint gets its own pull and gravity", each_joint(tail)), ("a \"soft\" chain bends as one curve, and without it is seen not to", one_curve()), ("a table that cannot be used is refused", refused())):
         faults = list(faults)
         bad += bool(faults)
         print("FAULT" if faults else "OK", question + (": " + ", ".join(faults) if faults else ""))

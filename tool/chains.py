@@ -12,6 +12,11 @@ def along(at, d, ease=clamp):
     if d <= at[0]: return {None: 1.0}
     i = next((i for i in range(len(at) - 1) if d < at[i + 1]), len(at) - 2); t = ease(min((d - at[i]) / (at[i + 1] - at[i]), 1)); return {(i - 1 if i else None): 1 - t, i: t}
 
+def softly(at, d):
+    """As along, but each joint's turn sets in one bone above it and is whole one bone below, half of it at the joint: so a chain that bends runs as one curve. With along it sets in only at the joint; a place half-way down the bone is then pushed aside as well as turned, and the curve turns too far and back again at the next joint."""
+    long = [b - a for a, b in zip(at, at[1:])]; done = [1.0, *(smooth((d - a) / (2 * long[i - (i > 0 and d < a)]) + .5) for i, a in enumerate(at[:-1])), 0.0]      # how much of each turn a place has taken, the next never more than the one before
+    return {(i - 1 if i else None): a - b for i, (a, b) in enumerate(zip(done, done[1:])) if a - b > 1e-9}
+
 class Chains:
     """Adds joints to bones. weights: piece -> the shares of the joints at a place, None for what the piece hangs from. front: curtain with "thighs" -> how far a place goes with the chains on them. turning: the joints that "shares" puts above the chains, as weights.rolls gives its own."""
     def __init__(self, S, here, meshes, bones): self.S, self.here, self.meshes, self.bones = S, here, meshes, bones; self.made, self.weights, self.front, self.pushers, self.turning = [], {}, {}, {}, {}
@@ -56,12 +61,13 @@ class Chains:
             for a, b in zip(line, line[1:]): run.append(run[-1] + (b - a).length)
             first = next((r for r, p in zip(run, line) if p.z < K["start"]), None) if "start" in K else 0
             if first is None: fail([f"{name}: the curve never comes below its start, {K['start']}"])
+            if K.get("soft") and first >= run[-1]: fail([f'{name}: the curve has no length below its start, so there is nothing that "soft" could bend'])
             share = [1 - K.get("closer", 0) * i / max(n - 2, 1) for i in range(n - 1)]; at = [first + (run[-1] - first) * sum(share[:i]) / sum(share) for i in range(n)]
             def spot(d): i = min(next((i for i in range(len(run) - 1) if d <= run[i + 1]), len(run) - 2), len(run) - 2); return line[i].lerp(line[i + 1], (d - run[i]) / max(run[i + 1] - run[i], 1e-9))
             self.add(name, [spot(d) for d in at], K["from"], K); seg = list(zip(line, line[1:], run))
             def weight(p, seg=seg, at=at, name=name):
                 best = min(((p - a - (b - a) * (k := clamp((p - a).dot(b - a) / max((b - a).length_squared, 1e-12)))).length, s + k * (b - a).length) for a, b, s in seg)[1]
-                return {k if k is None else f"{name}_{k}": w for k, w in along(at, best, ease).items()}
+                return {k if k is None else f"{name}_{k}": w for k, w in (softly(at, best) if K.get("soft") else along(at, best, ease)).items()}
             for o in of[name]: self.weights[o.name] = weight
     def curtain(self, K, pieces, ease):
         name, n, gap = K["name"], K["chains"], math.radians(K.get("gap", 0)); P = [v.co for o in pieces for v in o.data.vertices]; Z, way = self.heights(K, P); near_ = K.get("axis"); root = self.bones[K["from"]][1]; cx, cy = (near_[0], -near_[1]) if near_ else (root.x, root.y)
