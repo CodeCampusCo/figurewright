@@ -20,6 +20,7 @@ def field(S, bones, U):
     groin = S.get("groin"); lines = heights(groin["edge"]) if isinstance(groin, dict) and {"edge", "over"} <= groin.keys() else None
     if lines is None and groin not in (None, "soft"): sys.exit('WEIGHTS "groin" in parts.json is "soft", {"edge": ..., "over": ...} or left out')
     if "bare_shoulder" in S and not {"leftShoulder", "rightShoulder"} <= bones.keys(): sys.exit('WEIGHTS "bare_shoulder" in parts.json gives skin to the shoulder bones, and there are none')
+    if "before_ribs" in S and not (len(S["before_ribs"]) == 3 and S["before_ribs"][0] < S["before_ribs"][1] and S["before_ribs"][2] > 0): sys.exit('WEIGHTS "before_ribs" in parts.json is [from how far before the arm\'s joint, from where on wholly (more than the first), over what height under it (more than 0)]')
     neck_low, neck_high = bones["neck"][1].z, bones["head"][1].z
     def neck_weight(p):
         t = (p.z - neck_low) / (neck_high - neck_low)
@@ -48,6 +49,8 @@ def field(S, bones, U):
             for b in ("UpperArm", "LowerArm"): w[side + b] = w.get(side + b, 0) * (1 - tip)
             give(side + "LowerArmBend", arm_ * (1 - hand) * tip)
         give(side + "Shoulder", (1 - arm_) * lifted); rest = (1 - arm_) * (1 - lifted)
+        if "before_ribs" in S:   # what stands out there stays with the chest. From how far before the arm's joint the shares of arm and shoulder run out, from where on nothing is left of them, and over what height under the joint this sets in. From .02 outwards of the joint on they come back, and from .07 on the arm is as without it
+            (near, far, fade), J = S["before_ribs"], at("UpperArm"); stay = 1 - smooth((J.y - p.y - near * U) / ((far - near) * U)) * smooth((J.z - z) / (fade * U)) * (1 - smooth((x - abs(J.x) - .02 * U) / (.05 * U))); w = {b: s * stay for b, s in w.items()}; rest += (1 - rest) * (1 - stay)
         for b, s in trunk_weight(p).items(): give(b, rest * s)
         return w
     def leg_weight(p):
