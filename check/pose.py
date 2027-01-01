@@ -114,19 +114,32 @@ class Clip(Glb):
         return turns, hips
 
 
-def motions(): return {m["id"]: m for m in json.load(open(os.path.join(HERE, "../motions/motions.json")))}
+def motions(own=False):
+    """What motions.json names, by id; with own, what the user has in local/motions instead, but for ids that are taken."""
+    folder = "local/motions" if own else "motions"
+    file, taken = os.path.join(HERE, "..", folder, "motions.json"), {"t-pose", *motions()} if own else {}
+    if own and not os.path.exists(file): return {}
+    try: return {m["id"]: {**m, "folder": folder} for m in json.load(open(file, encoding="utf-8")) if m["id"] not in taken}
+    except (ValueError, TypeError, KeyError) as e: sys.exit(f"{folder}/motions.json cannot be read: {e!r}")
+
+
+def known(id):
+    """A motion by its id, one of the user's own too, which are read only for an id that is not the tool's."""
+    if m := motions().get(id) or motions(own=True).get(id): return m
+    sys.exit(f"no motion {id}; there are {', '.join([*motions(), *motions(own=True)])}")
 
 
 def clips(id):
-    """The files of a motion of motions.json, each with the seconds that it is played."""
-    return [(c, f.get("seconds", c.duration)) for f in motions()[id]["files"] for c in [Clip(os.path.join(HERE, "../motions", f["file"] + ".vrma"))]]
+    """The files of a motion, each with the seconds that it is played."""
+    m = known(id)
+    return [(c, f.get("seconds", c.duration)) for f in m["files"] for c in [Clip(os.path.join(HERE, "..", m["folder"], f["file"] + ".vrma"))]]
 
 
 def moment(id, t):
-    """What Clip.pose gives, for a motion of motions.json: its files one after another. A loop begins again after its end; any other motion holds its last pose."""
+    """What Clip.pose gives, for a motion: its files one after another. A loop begins again after its end; any other motion holds its last pose."""
     parts = clips(id)
     whole = sum(long for _, long in parts)
-    t = t % whole if motions()[id].get("loop") else min(max(t, 0), whole)
+    t = t % whole if known(id).get("loop") else min(max(t, 0), whole)
     for c, long in parts:
         if t <= long or c is parts[-1][0]: return c.pose(min(t, c.duration))
         t -= long

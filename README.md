@@ -53,7 +53,7 @@ Start with [AGENTS.md](AGENTS.md). The way of working, for any style, is in [the
 | `tool/` | what puts any character together |
 | `check/` | measures and picture sheets |
 | `preview/` | the page and its player |
-| `motions/` | test motions |
+| `motions/` | test motions, and [how to add your own](motions/README.md#your-own) |
 
 ## Problems
 

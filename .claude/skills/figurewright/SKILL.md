@@ -46,7 +46,7 @@ Each step gives the next one something real to rest on.
 5. **Clothes**, dropped on the body.
 6. **Hair**, laid over the clothed body. Anything that lies on cloth (braid, scarf, hood string) comes after that cloth.
 7. **Assembly**: bones, weights, colliders, springs, expressions.
-8. **Motion**, in the preview, with every test motion.
+8. **Motion**, in the preview, with every motion on the page.
 
 ## Principles
 

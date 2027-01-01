@@ -6,7 +6,7 @@ h2{font-size:14px;font-weight:600;margin:0 0 8px}p{margin:0;color:var(--soft)}
 button,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
 select{background:#fff;border:1px solid var(--line);border-radius:7px;padding:6px 8px}
 .pick{display:grid;gap:5px;color:var(--soft);padding:0 4px 16px}.pick select{color:var(--ink);font-weight:600;width:100%}
-#motions h2{color:var(--soft);font-weight:500;margin:14px 10px 4px}#motions h2:first-child{margin-top:0}
+#motions h2{color:var(--soft);font-weight:500;margin:14px 10px 4px}#motions h2:first-child{margin-top:0}#motions p{margin:14px 10px;overflow-wrap:anywhere}
 #motions button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:7px;padding:7px 10px}#motions button:hover{background:#efede7}#motions button[aria-pressed=true]{background:var(--on);color:#fff}
 #view{position:relative;min-width:0;background:var(--stage)}canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}canvas.turning{cursor:grabbing}
 .segments{display:inline-flex;background:#e9e6df;border-radius:8px;padding:2px}.segments button{border:0;background:none;border-radius:6px;padding:4px 10px}.segments button[aria-pressed=true]{background:#fff;box-shadow:0 1px 2px #0002}
@@ -18,6 +18,7 @@ select{background:#fff;border:1px solid var(--line);border-radius:7px;padding:6p
 #where{font-weight:600;color:var(--ink)}#steps{list-style:none;display:flex;gap:4px;margin:8px 0 10px;padding:0}#steps li{flex:1;height:5px;border-radius:3px;background:var(--line)}#steps .past{background:#8d8f95}#steps .now{background:var(--mark)}#todo{color:var(--ink)}#todo.working{color:var(--soft)}
 .drawn #message{display:none}.drawn #views,.drawn #hint,.drawn #pins,.drawn #canvas{visibility:hidden}.drawn #bar>*,.held #bar>*{opacity:.35;pointer-events:none}.drawn #look{display:none}
 #hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;pointer-events:none}
+#credit{position:absolute;bottom:12px;right:14px;max-width:calc(100% - 28px);color:var(--soft)}#credit:not(:empty)~#hint{display:none}.drawn #credit{display:none}
 #message{position:absolute;inset:auto 0 50%;margin:auto;width:max-content;max-width:80%;background:#fff;color:var(--ink);padding:12px 18px;border-radius:9px}
 #pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}#pins b{position:absolute;width:22px;height:22px;margin:-11px;border-radius:50%;background:var(--mark);color:#fff;font-size:12px;line-height:18px;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0005}
 section+section{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}

@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { Player, loadMotion } from "./player.js";
 
-const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop
+const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen)
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
@@ -13,14 +13,16 @@ export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: 
 export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true};
 
 /// Several files as one motion.
-async function clipOf(motion, vrm) {
+async function clipOf(motion, vrm, folder) {
   if (motion === DRAWN) return {duration: 1, pose: () => ({rotations: {}, hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
-  const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../motions/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
+  if (!motion.files?.length) throw Error("it names no files");
+  const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../${folder}/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
 }
 
 export class Stage {
   view = {yaw: 0, pitch: 4, zoom: 1, frame: "body", pan: [0, 0]};
+  motions = []; own = [];   // the tool's, which the checks play, and the user's in local/motions
   speed = 1; paused = false; face = null; gaze = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
   static async create(canvas, size) { const s = new Stage(); await s.#start(canvas, size); return s; }
   async #start(canvas, size) {
@@ -32,6 +34,7 @@ export class Stage {
     this.key = new THREE.DirectionalLight(0xffffff, 2.6); this.form = new THREE.Group().add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 0.9), this.key, this.key.target);
     this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
     this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
+    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
   async load(name) {
@@ -40,7 +43,7 @@ export class Stage {
     const bytes = await r.arrayBuffer(), spec = await json(`../characters/${name}/parts.json`), loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
     const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (this.vrm) this.scene.remove(this.vrm.scene);
     this.build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
-    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {}, marks: [], pieces: null, helpers: null, travelled: 0});
+    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {__proto__: null}, marks: [], pieces: null, helpers: null, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
@@ -65,8 +68,8 @@ export class Stage {
 
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
   async play(id, {fresh = false} = {}) {
-    const motion = [DRAWN, ...this.motions].find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"`);
-    this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm)); if (this.wanted !== id) return;
+    const all = [DRAWN, ...this.motions, ...this.own], motion = all.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"; there are ${all.map(m => m.id).join(", ")}`);
+    this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm, this.own.includes(motion) ? "local/motions" : "motions")); if (this.wanted !== id) return;
     if (motion.travel) motion.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.#place(); }
     this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
   }
@@ -83,6 +86,13 @@ export class Stage {
     if (!this.clip) return; if (this.motion.travel) { this.travelled += this.motion.pace * dt; this.#place(); }
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
+  }
+  /// Whether the T-pose stands with hair and cloth come to rest, so that going on would change nothing. Ask after each step that was drawn.
+  rests(dt) {
+    if (this.motion !== DRAWN || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
+    const now = [...this.vrm.springBoneManager?.joints ?? []].map(j => V().setFromMatrixPosition((j.child ?? j.bone).matrixWorld));
+    if (this.rest?.from.length !== now.length || now.some((p, k) => p.distanceTo(this.rest.from[k]) > STILL)) this.rest = {from: now, age: 0};
+    return (this.rest.age += dt) > 1;
   }
   #face() { const em = this.vrm.expressionManager; if (!em) return; for (const n of Object.keys(em.expressionMap)) if (this.face) em.setValue(n, n === this.face ? 1 : 0); else if (n !== "relaxed" && n !== "happy") em.setValue(n, 0); this.#look(); }
   /// Where the eyes look: null ahead, "viewer", a point of the picture (0 to 1 from the left and the top) as {x, y}, or [degrees to its left, degrees down].
