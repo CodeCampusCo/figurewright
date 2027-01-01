@@ -5,7 +5,7 @@
 Follows the underside of the arm outwards, from as far from the joint as the pit is deep (nearer, the lowered arm hides it), and prints how deep it is drawn into the arm, beside an arm that turns as one piece.
 Ends with 1 when "armpit_under" leaves a bite of BITE or more, when the wide passage without it shows none (a control that the check still sees the bite), when the setting changes a place above the joint or, as wide as "armpit", any at all, when the share jumps on the way down from the joint, or when left and right differ.
 The same for "bare_shoulder": no bite, no jump, left as right; the flank under the joint keeps still, the underside of the arm goes with the arm. Two controls: the passage of "armpit", and a line that does not lean, must both be seen to move the flank.
-And for "before_ribs", with either passage: what stands out before the ribs keeps its form when the arm goes down or up, and is seen to lose it without the setting; no jump where it runs out; the arm, the back of the fold and all above the joint stay as they were."""
+And for "before_ribs", with each passage: what stands out before the ribs keeps its form when the arm goes down or up, and is seen to lose it without the setting; no jump where it runs out; the arm, the back of the fold and all above the joint stay as they were; neither arm nor shoulder gains by it; lengths that cannot be are refused."""
 import math
 import os
 import sys
@@ -79,13 +79,23 @@ def ribs(name, S):
     kept = [p for p in places if p[1] > -RIBS[0] or p[2] >= JOINT.z or abs(p[0]) > JOINT.x + .07]
     lines = [[(x, -d, JOINT.z - u) for d in np.arange(0, .15, .001)] for x in np.arange(0, .22, .02) for u in np.arange(0, .15, .01)] + [[(x, -d, JOINT.z - u) for u in np.arange(-.01, .15, .001)] for x in np.arange(0, .22, .02) for d in np.arange(.03, .15, .01)] + [[(x, -d, JOINT.z - u) for x in np.arange(0, .22, .001)] for u in np.arange(0, .15, .02) for d in np.arange(.03, .15, .02)]
     jump = max(abs(np.diff([arm(g, p) for p in line])).max() for line in lines)
+    back = weights.field({**S, "before_ribs": RIBS}, {k: (p, v + Vector((0, .05, 0))) for k, (p, v) in BONES.items()}, 1)[0]("Body")
+    def more(p): a, b = f(Vector(p)), g(Vector(p)); return any(b[k] > a.get(k, 0) + 1e-9 for k in b if k.endswith(("Shoulder", "Arm", "Hand")))
     return [(good, f"before_ribs beside {name}: {text}") for good, text in (
         (moved(g) < KEEPS <= moved(f) / 5, f"the front of the chest moves {moved(g):.1f} mm with the arm, without it {moved(f):.0f}, as it should be seen"),
         (jump < STEP, f"no jump where it runs out: {jump:.3f} at most in a millimetre"),
         (all(f(Vector(p)) == g(Vector(p)) for p in kept), "the arm, the back of the fold and all above the joint as without it"),
         (all(abs(sum(g(Vector(p)).values()) - 1) < 1e-6 for p in places), "the shares make up one everywhere"),
         (all(abs(arm(g, p) - arm(g, (-p[0], *p[1:]))) < 1e-6 for p in places), "left as right"),
-        (all(abs(big(Vector(p) * 1.2).get(b, 0) - w) < 1e-4 for p in places for b, w in g(Vector(p)).items()), "the same on a larger figure"))]
+        (all(abs(big(Vector(p) * 1.2).get(b, 0) - w) < 1e-4 for p in places for b, w in g(Vector(p)).items()), "the same on a larger figure"),
+        (all(abs(back(Vector(p) + Vector((0, .05, 0))).get(b, 0) - w) < 1e-4 for p in places for b, w in g(Vector(p)).items()), "the same on a figure that stands further back"),
+        (not any(more(p) for p in places), "neither arm nor shoulder has more than without it"))]
+
+
+def refused(ribs):
+    try: weights.field({"before_ribs": ribs}, BONES, 1)
+    except SystemExit: return True
+    return False
 
 
 def main():
@@ -102,7 +112,7 @@ def main():
                (any(f(p) != g(p) for p in places), "below it something does"),
                (all(f(p) == h(p) for p in places), "as wide as the rest it changes nothing"),
                (step < STEP, f"from the joint down the share passes over without a jump: {step:.3f} at most in a millimetre"),
-               (all(abs(arm("left", x, z) - arm("right", -x, z)) < 1e-6 for x in np.arange(.02, .3, .02) for z in np.arange(1.1, 1.3, .01)), "left as right"), *line(), *ribs("armpit", {"armpit": WIDE}), *ribs("bare_shoulder", {"bare_shoulder": {"line": LINE, "slope": SLOPE}})]
+               (all(abs(arm("left", x, z) - arm("right", -x, z)) < 1e-6 for x in np.arange(.02, .3, .02) for z in np.arange(1.1, 1.3, .01)), "left as right"), *line(), *ribs("armpit", {"armpit": WIDE}), *ribs("armpit_under", both), (not refused(RIBS) and all(map(refused, ([.04, .04, .04], [.1, .04, .04], [.04, .1, 0], [.04, .1]))), "before_ribs: lengths that cannot be are refused"), *ribs("bare_shoulder", {"bare_shoulder": {"line": LINE, "slope": SLOPE}})]
     for good, text in results: print("OK" if good else "WRONG", text)
     sys.exit(not all(good for good, _ in results))
 
