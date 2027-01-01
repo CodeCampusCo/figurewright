@@ -33,7 +33,7 @@ export class Stage {
     this.key = new THREE.DirectionalLight(0xffffff, 2.6); this.form = new THREE.Group().add(new THREE.HemisphereLight(0xffffff, 0x8a8078, 0.9), this.key, this.key.target);
     this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
     this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
-    this.own = (await json("../local/motions/motions.json").catch(e => { console.warn(e); return []; })).filter(m => !this.motions.some(o => o.id === m.id));
+    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
   async load(name) {
@@ -42,7 +42,7 @@ export class Stage {
     const bytes = await r.arrayBuffer(), spec = await json(`../characters/${name}/parts.json`), loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
     const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (this.vrm) this.scene.remove(this.vrm.scene);
     this.build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
-    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {}, marks: [], pieces: null, helpers: null, travelled: 0});
+    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {__proto__: null}, marks: [], pieces: null, helpers: null, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;

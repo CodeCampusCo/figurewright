@@ -55,13 +55,14 @@ const pressed = {}, motionButtons = [];
 const playing = on => { stage.paused = !on; $("toggle").classList.toggle("paused", !on); $("toggle").setAttribute("aria-label", on ? "Pause" : "Play"); keep(); };
 const seek = t => { playing(false); stage.seek(t); keep(); }, arrive = t => { playing(false); stage.arrive(t); keep(); }, forward = () => { playing(false); for (let i = 0; i < 3; i++) stage.step(STEP / 3); keep(); }, backward = () => arrive(stage.time - STEP);
 /// Whose motion it is, as a link to where it comes from.
-const credit = ({text = "", link = ""} = {}) => { const a = $("credit"); a.textContent = text; /^https?:\/\//i.test(link) ? a.href = link : a.removeAttribute("href"); };
-async function play(id, how) { await stage.play(id, how); if (stage.motion?.id !== id) return; /* another was chosen meanwhile */ motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); document.body.classList.toggle("held", id === DRAWN.id); credit(stage.motion.credit); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
+const credit = c => { const {text = "", link = ""} = c ?? {}, a = $("credit"); a.textContent = text; /^https?:\/\//i.test(link) ? a.href = link : a.removeAttribute("href"); };
+async function play(id, how) { try { await stage.play(id, how); say(""); } catch (e) { if (how) await play(DRAWN.id, how); say(`"${id}" cannot be played: ${e.message}`); return; } if (stage.motion?.id !== id) return; /* another was chosen meanwhile */ motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); document.body.classList.toggle("held", id === DRAWN.id); credit(stage.motion.credit); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
 
 /// motions.json shows what has a group; its button plays the one with lifted shoulders, where there is one.
 const choice = (m, id = m.id) => { const b = make("button", {textContent: m.name, onclick: () => { if (stage.vrm) { showDrawing(false); play(id); } }}); motionButtons.push([b, id]); $("motions").append(b); };
 const all = [...stage.motions, ...stage.own], shown = all.filter(m => m.group);
 choice(DRAWN); for (const group of new Set(shown.map(m => m.group))) { $("motions").append(make("h2", {textContent: group})); shown.filter(m => m.group === group).forEach(m => choice(m, all.find(l => l.of === m.id)?.id)); }
+if (stage.fault) $("motions").append(make("p", {textContent: stage.fault}));
 pressed.frame = segments("views", Object.entries(NAMES).map(([k, n]) => [n, k]), () => view.frame, k => Object.assign(view, {frame: k, zoom: 1, pan: [0, 0]})); $("views").append(document.createElement("i"));
 pressed.yaw = segments("views", Object.entries(TURNS), () => ((Math.round(view.yaw) % 360) + 360) % 360, y => Object.assign(view, {yaw: y, pitch: 4}));
 pressed.surface = segments("surface", [["Colour", false], ["Clay", true]], () => stage.clay, v => { stage.clay = v; stage.show(); }); const still = () => { if (stage.paused && stage.clip) stage.arrive(stage.time); }; pressed.gaze = segments("gaze", [["Ahead", null], ["At you", "viewer"], ["Pointer", "pointer"]], () => stage.gaze && stage.gaze !== "viewer" ? "pointer" : stage.gaze, v => { stage.gaze = v === "pointer" ? {x: 0.5, y: 0.5} : v; still(); }); segments("speed", [["1×", 1], ["½×", 0.5], ["¼×", 0.25]], () => stage.speed, v => { stage.speed = v; });
@@ -102,8 +103,9 @@ window.redraw = draw; if (!first) say("No characters yet. Ask your agent to make
 if (q.has("drawing")) await showDrawing(true, q.get("drawing")); else if (ask && !bare && [...q.keys()].every(k => k === "character") && [...asked().keys()].length > 1) location.replace(`?${asked()}`);
 if (!bare) {   // the checks move time on themselves
   let last = null; loop = now => {
+    frame = 0;   // first, so that a fault below does not keep the page from being woken
     const dt = last === null ? 0 : Math.min(0.05, (now - last) / 1000) * stage.speed; if (!stage.paused) stage.step(dt); draw();
-    const on = !stage.paused && !drawn && stage.clip && !stage.rests(dt); last = on ? now : null; frame = on ? requestAnimationFrame(loop) : 0;
+    const on = !stage.paused && !drawn && stage.clip && !stage.rests(dt); last = on ? now : null; if (on) frame = requestAnimationFrame(loop);
   }; wake();
   new ResizeObserver(wake).observe($("view")); document.addEventListener("visibilitychange", wake); canvas.addEventListener("webglcontextrestored", wake);
   // A character that was built again is shown again, at the same moment and with the same spots.
