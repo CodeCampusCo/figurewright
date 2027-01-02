@@ -77,21 +77,22 @@ def through(a, b):
     n = 0
     for g, h in ((a, b), (b, a)):
         p, q = (np.vstack([k.reshape(-1, 3) for k in v])[:, None] for v in ((g[:-1], g[:, :-1]), (g[1:], g[:, 1:]))); A, B, C = (tris(h)[:, k][None] for k in range(3)); side = lambda p, a, b, c: np.einsum("...i,...i", np.cross(b - a, c - a), p - a)
-        u, v, w = side(C, p, q, A), side(A, p, q, B), side(B, p, q, C); n += int(((side(p, A, B, C) * side(q, A, B, C) < 0) & (((u > 0) & (v > 0) & (w > 0)) | ((u < 0) & (v < 0) & (w < 0)))).sum())
+        uvw = np.stack([side(C, p, q, A), side(A, p, q, B), side(B, p, q, C)]); all_ = uvw.sum(0); n += int((((side(p, A, B, C) > 0) != (side(q, A, B, C) > 0)) & ((uvw * np.sign(all_)).min(0) >= -1e-9 * np.abs(all_))).sum())      # an edge of a face counts as the face
     return n
 
 
 def faults(rest, full, L):
-    """For both poses and what lies between them: parts too near to the skin and teeth through teeth, as (share of the shape, what, distance in shares of the jaw's length, place). The heads are alike on both sides, so her left one is looked at. The hollow counts from behind the lips on, whose edge it begins at."""
+    """For both poses and what lies between them: parts too near to the skin and teeth through teeth, as (share of the shape, what, distance in shares of the jaw's length, place). The heads are alike on both sides, so her left one is looked at. The hollow begins on the lips' edge and runs half a cheek straight back, so there it is near by its making: of that piece only what comes out is told."""
     T = rest[1]; out = []
     for share in (1, .5, .25):
         mix = lambda a, b: a + (b - a) * share
         V = mix(rest[0], full[0]); parts = {k: [mix(a, b) for a, b in zip(v, full[2][k])] for k, v in rest[2].items()}; t = T[(V[T][..., 0] > -1e-9 * L).any(1)]
         for name, grids in parts.items():
             P = np.vstack([finer(g[2:] if name == "hollow" else g).reshape(-1, 3) for g in grids]); d, _ = room(P := P[P[:, 0] > -1e-9 * L], V, t); k = d.argmin(); out.append((share, name, d[k] / L, P[k] / L))
+        g = finer(parts["hollow"][0][1:3]).reshape(-1, 3); d, _ = room(g, V, T); k = d.argmin()
+        if d[k] < 0: out.append((share, "hollow beside the lips", d[k] / L, g[k] / L))
         if n := through(*parts["teeth"][:2]): out.append((share, f"the rows of teeth run through each other, {n} edges", -1, None))
     return out
-
 
 
 def refusals(head, name):
@@ -135,6 +136,10 @@ def planted():
     head = Head(**HEADS["broad"])
     def back(full): V, L = full[0], head.jaw; at = full[3][IN]; V[:, 2] -= .15 * L * np.exp(-((np.c_[np.abs(V[:, 0]), V[:, 1]] - at[:2]) ** 2).sum(1) / (.1 * L) ** 2)
     yield "a corner pulled straight back", "teeth" in near(opened(head, MOUTHS["smile"], back), 1)
+    def out(full): full[2]["hollow"][0][1] += [0, 0, .04 * head.jaw]
+    yield "the hollow's second ring before the lips", "hollow beside the lips" in near(opened(head, MOUTHS["tall"], out), 1)
+    flat = np.array([[(0, 0, 0), (1, 0, 0)], [(0, 1, 0), (1, 1, 0)]], float); across = np.array([[(.3, .3, -.5), (.3, .3, .5)], [(.7, .7, -.5), (.7, .7, .5)]])
+    yield "a face that runs through another just where that is split in two", through(flat, across) > 0
     head = Head(**HEADS["long narrow"]); found = opened(head, {**MOUTHS["wide"], "half": .95})
     yield "a corner that cuts through the teeth on its way round the head, and lies well at its end", "teeth" in near(found, .25) and not near(found, 1)
     m = head.mouth; a, r = m.edge - .012 * m.long - m.hinge[0], m.low
