@@ -47,8 +47,8 @@ def rises(S, bones, U):
     (top, fold), back = S["bust"], bones["leftUpperArm"][1].y; edge = max(top, (top + fold) / 2 + .035 * U)   # the lower half is whole, however low the bust is
     return lambda p: smooth((edge - p.z) / (.07 * U) + .5) * smooth((p.z - fold) / (.12 * U) + 1) * smooth((abs(p.x) - .005 * U) / (.05 * U)) * smooth((back - p.y + .05 * U) / (.13 * U))
 
-def field(S, bones, U, ring=None):
-    """S: parts.json. bones: name -> (parent, place). U: the figure's size beside the one that the lengths below were found on. ring: the points of the head's edge at the neck, for "shoulder": "fan".
+def field(S, bones, U, ring=None, pressed=None):
+    """S: parts.json. bones: name -> (parent, place). U: the figure's size beside the one that the lengths below were found on. ring: the points of the head's edge at the neck, for "shoulder": "fan". pressed: what press.Press gives.
     Gives own(piece) -> the weights at a place, for the pieces that need no entry in "moves"; trunk, the same for what bends with the trunk; skin(piece, body) -> the weights of each of its points."""
     groin = S.get("groin"); lines = heights(groin["edge"]) if isinstance(groin, dict) and {"edge", "over"} <= groin.keys() else None
     if lines is None and groin not in (None, "soft"): sys.exit('WEIGHTS "groin" in parts.json is "soft", {"edge": ..., "over": ...} or left out')
@@ -143,7 +143,7 @@ def field(S, bones, U, ring=None):
         w = {b: v * (1 - s) for b, v in body_weight(p).items()}; l = smooth(p.x / (crotch * U) + .5)   # "crotch": over what width the left leg passes into the right
         for q, k in ((Vector((abs(p.x), p.y, p.z)), l), (Vector((-abs(p.x) - 1e-6, p.y, p.z)), 1 - l)):
             for b, v in leg_weight(q).items(): w[b] = w.get(b, 0) + v * k * s
-        return w
+        return pressed.give(w, p) if pressed else w
     def skin(o, body):   # goes with the skin nearest to it, evened out where that jumps from trunk to arm
         near_, names = tree([body])[0], list(bones); W = np.zeros((len(o.data.vertices), len(names))); E = np.array([e.vertices[:] for e in o.data.edges])
         for v in o.data.vertices:

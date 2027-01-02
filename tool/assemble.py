@@ -1,7 +1,7 @@
 """Parts of a character -> VRM 1.0. blender -b --factory-startup --python assemble.py -- parts.json out.vrm [outfit.json]; what the outfit names goes before the same key of parts.json"""
 import bpy, json, os, re, sys, tempfile
 from mathutils import Matrix, Vector
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, moves, sheet, trim, vrm, weights
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, moves, press, sheet, trim, vrm, weights
 
 spec_path, out, *outfit = sys.argv[sys.argv.index("--") + 1:]
 S = {k: v for f in (spec_path, *outfit) for k, v in json.load(open(f)).items()}; here = os.path.dirname(os.path.abspath(spec_path)); print("TERMS", json.dumps(vrm.terms(S), ensure_ascii=False))
@@ -43,7 +43,10 @@ for i, e in enumerate(S.get("moves", [])):
     if pieces := [bpy.data.objects[n] for n, entry, _ in order if entry is e and "hang" in e]: hung.hang(e["hang"], pieces)
 for n, e, _ in order:
     if e.get("with") not in (None, "skin", "place", "trunk"): hung.there(e["with"], n)
-springs = hung.springs(); turning.update(hung.turning)
+springs = hung.springs(); turning.update(hung.turning); pressed = None
+if deep := press.wanted(S):
+    if not body: press.refuse("needs the skin, a piece called Body")
+    pressed = press.Press(deep, S, bones, U, body, [o for o in meshes if re.search(moves.OWN, o.name)]); set_up(pressed.joints); springs = springs[0] + pressed.springs, {**springs[1], **pressed.pushers}
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature")); bpy.context.collection.objects.link(arm)
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode="EDIT")
@@ -51,8 +54,9 @@ for k, (p, v) in bones.items():
     b = arm.data.edit_bones.new(k); b.head = v; b.tail = v + Vector((0, 0, 0.03))   # all bones share the world's axes
 for k, (p, v) in bones.items():
     if p: arm.data.edit_bones[k].parent = arm.data.edit_bones[p]
+for k, turn in pressed.turned.items() if pressed else (): arm.data.edit_bones[k].matrix = Matrix.Translation(bones[k][1]) @ turn.to_4x4()
 bpy.ops.object.mode_set(mode="OBJECT")
-own, trunk, skin = weights.field(S, bones, U, ring); have = {}
+own, trunk, skin = weights.field(S, bones, U, ring, pressed); have = {}
 stiff = weights.stiff({n: (e["with"], [v.co for v in bpy.data.objects[n].data.vertices]) for n, e, _ in order if e.get("with") in bones}, bones, U)
 for name, entry, near in [*((n, {}, []) for n in own_), *order]:
     o = bpy.data.objects[name]; how = entry.get("with"); P = [v.co for v in o.data.vertices]
@@ -108,7 +112,7 @@ def export(**only):
     return tmp
 def write(out):
     for o in arm.children: weights.four(o, turning)
-    vrm.write(export(), out, S, bones, humanoid, extras, shapes, *springs, [(e, place) for e, place, _ in held], turning, helpers)
+    vrm.write(export(), out, S, bones, humanoid, extras, shapes, *springs, [(e, place) for e, place, _ in held], turning, {**helpers, **(pressed.joints if pressed else {})})
 write(out)
 for e, place, o in held: bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); vrm.thing(export(use_selection=True), f"{out[:-4]}-{o.name}", S, extras, e, place)
 if "margin" in release: trim.cut(bpy.data.objects["Clothes"])

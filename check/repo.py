@@ -162,16 +162,22 @@ def swings():
                 if source.endswith("Mark"): figure.bone[source] = figure.node(source, figure.bone[f"{side}Sling"], (way * .25, 1.4, 0))
                 figure.bone[name] = figure.roll(name, bone, at, source, share, "aim", axis)
                 aims.append(figure.bone[name])
+            for name, source, share, kind in ((f"{side}AfterCuff", f"{side}AfterSling", 1, "roll"), (f"{side}AfterSling", f"{side}Sling", .5, "rotation")):      # the first follows what follows another, and stands before it in the file
+                figure.bone.setdefault(source, len(figure.nodes) + 1)
+                aims.append(figure.roll(name, side + "UpperArm", (way * .2, 1.3, 0), source, share, kind, "Z"))
         figure.bone["roll"] = rolls[1]
         figure.chain("tassel", "roll", [(.5, 1.3 - .05 * i, 0) for i in range(5)], hitRadius=.01, stiffness=.1, gravityPower=.2, dragForce=.05)      # swings long, so a wrong beginning is still seen at the end
         plain = figure.chain("plain", "leftHand", [(.7, 1.3 - .05 * i, 0) for i in range(5)], stiffness=.1, gravityPower=.2, dragForce=.05)
         apart = figure.chain("apart", "leftHand", [(.7, 1.3 - .025 * i, 0) for i in range(9)], stiffness=.1, gravityPower=.2, dragForce=.05)[::2]
         figure.springs[-1]["joints"] = figure.springs[-1]["joints"][::2]      # its joints have a node between them
-        del figure.bone["roll"]
+        figure.bone["swinging"] = plain[1]
+        follower = figure.roll("follower", "chest", (0, 1.3, .2), "swinging", .5, "rotation")
+        del figure.bone["roll"], figure.bone["swinging"]
         for name in [k for k in figure.bone if re.search("(Sling|Upright|Cuff|Below|Mark)$", k)]: del figure.bone[name]
         figure.save(file)
         vrm, asked = pose.Glb(file), [(id, t) for id in pose.motions() for t in pose.moments(id)]
         hung = swung(file, [{"motion": id, "t": t} for id, t in asked])
+        if not {follower, *plain} <= pose.on_springs(vrm) or {*rolls, *aims, *figure.bone.values()} & pose.on_springs(vrm): yield "what swings, or follows what swings, is not told from the rest"
         bones, tip = [b["node"] for b in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].values()], next(i for i, n in enumerate(vrm.g["nodes"]) if n["name"] == "hair2_8")
         most = rolled = 0
         for (id, t), now in zip(asked, hung):
@@ -219,7 +225,10 @@ def refused():
     """check/file.py takes a made-up file with a joint that rolls, or with a spring that hangs from another, and names what is wrong with it once it is spoilt."""
     arm = lambda f, **how: f.roll(**{"name": "leftLowerArmTwist", "bone": "leftLowerArm", "at": (.5, 1.3, 0), "source": "leftHand", "share": .4, **how})
     def constraint(f, change): change(f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"]["constraint"])
-    def fed(f): f.bone["first"] = arm(f); arm(f, name="second", source="first"); del f.bone["first"]
+    def fed(f, back=False):
+        """One joint follows another that follows the hand, or with back the first."""
+        f.bone["first"] = first = arm(f); second = arm(f, name="second", source="first"); del f.bone["first"]
+        if back: f.nodes[first]["extensions"]["VRMC_node_constraint"]["constraint"]["roll"]["source"] = second
     def aims(f, how="", **mend):
         """One that points at the elbow, and on it one that points at a mark under it. how: "below", the second points at what hangs from it, "round", the first does."""
         f.bone["sling"] = f.roll("sling", "chest", (.16, 1.3, 0), "leftLowerArm", 1, "aim", "PositiveX"); f.bone["mark"] = f.node("mark", f.bone["sling"], (.25, 1, 0)); f.bone["upright"] = f.roll("upright", "sling", (.25, 1.3, 0), "mark", .5, "aim", "NegativeY"); f.bone["below"] = f.node("below", f.bone["upright"], (.25, 1.2, 0))
@@ -234,7 +243,7 @@ def refused():
         if centre is not None: f.springs[-1]["center"] = own[centre]
         if skip: f.springs[-2]["joints"].pop(on); f.springs[-1]["joints"].insert(0, {"node": first[on]})
     def own_centre(f): first = f.chain("alone", "hips", [(0, .9, .3), (0, .8, .3)]); f.springs[-1]["center"] = first[0]
-    for what, spoil in ((None, arm), (None, spring), (None, own_centre), ("is or hangs from a joint of spring", lambda f: spring(f, centre=0)), ("shares joint", lambda f: spring(f, on=1, skip=True)), ("not finite", lambda f: f.chain("heavy", "hips", [(0, .9, .3), (0, .8, .3)], gravityPower=float("inf"))), ("follows a joint that itself follows", fed), ("a joint that only helps the skin", person), ("points at nodes 9999", lambda f: constraint(f, lambda c: c["roll"].update(source=9999))),
+    for what, spoil in ((None, arm), (None, spring), (None, own_centre), ("is or hangs from a joint of spring", lambda f: spring(f, centre=0)), ("shares joint", lambda f: spring(f, on=1, skip=True)), ("not finite", lambda f: f.chain("heavy", "hips", [(0, .9, .3), (0, .8, .3)], gravityPower=float("inf"))), (None, fed), ("waits for itself", lambda f: fed(f, True)), ("a joint that only helps the skin", person), ("points at nodes 9999", lambda f: constraint(f, lambda c: c["roll"].update(source=9999))),
                         ("points at nodes True", lambda f: aims(f, source=True)), ("one of roll, aim or rotation", lambda f: constraint(f, lambda c: c.update(aim={"source": 1, "aimAxis": "PositiveX"}))), ("has the axis", lambda f: constraint(f, lambda c: c["roll"].update(rollAxis="W"))), (None, aims), ("waits for itself", lambda f: aims(f, "below")), ("waits for itself", lambda f: aims(f, "round")), ("has the axis", lambda f: aims(f, aimAxis="Y")), ("has the specVersion", lambda f: f.nodes[arm(f)]["extensions"]["VRMC_node_constraint"].update(specVersion="0.9")), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=1.4))), ("has a weight of", lambda f: constraint(f, lambda c: c["roll"].update(weight=True)))):
         yield SEEN
         with tempfile.TemporaryDirectory() as home:

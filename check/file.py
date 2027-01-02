@@ -142,9 +142,7 @@ for i, n in enumerate(N):
     if type(w) not in (int, float) or not 0 <= w <= 1: fault(who, "has a weight of", w)
     if i in H.values(): fault(who, "is on a humanoid bone, which the motion turns")
     if index(who, k.get("source"), N, "nodes"): turns[i] = k["source"]
-for i, source in turns.items():
-    if source in turns: fault(f"constraint of {said(i)}", "follows a joint that itself follows another")
-waits = {i: {*above(source)} for i, source in turns.items()}      # a source stands once all that carries it does
+waits = {i: {source, *above(source)} for i, source in turns.items()}      # a source stands once it has turned itself and all that carries it does
 while ready := [i for i, w in waits.items() if not w & waits.keys()]:
     for i in ready: del waits[i]
 for i in waits: fault(f"constraint of {said(i)}", "waits for itself, or for joints that do: what it follows hangs from it, or they follow each other round")
