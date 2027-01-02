@@ -22,18 +22,19 @@ const raised = (id, name, above, ahead, rise, upper, elbow, hand) => ({id, name,
 /// What is held: no clip file, and no motion that the checks play. turns: a left bone without its side and its turns about the T-pose's axes, the first done first; the right one mirrors it. A bone named after a turn is the one it makes up for, and without that bone it is left out. room: what the whole-body view takes in, as in VIEWS, so that raised hands are in it, below the buttons too.
 export const HELD = [DRAWN, raised("arms-slanting", "Arms up, slanting", 45, 15, 23, 20, 25, 45), raised("arms-overhead", "Arms up, overhead", 74, 30, 33, 40, 40, 65)];
 
-/// A pose made by hand is a motion whose name holds it all, so whatever plays a motion by its name can show it: "pose*leftUpperArm_0_-15_40*...", for each turned bone the axis of its turn from the T-pose times the degrees, x to the character's left, y up, z forward, as normalised bones have them. Besides, where there is any: `at`, how far the hips are from their place, in heights of them over the soles; the expressions that the motion held; `room` as above.
+/// A pose made by hand is a motion whose name holds it all, so whatever plays a motion by its name can show it: "pose*arms-slanting*leftUpperArm_0_-15_40*...", the held pose that it came from, unless that is the T-pose, and for each bone that stands otherwise than there the axis of its turn from the T-pose times the degrees, x to the character's left, y up, z forward, as normalised bones have them. `at`: how far the hips are from their place, in heights of them over the soles. A part with a number past all sense is left out like one that is none (the limit is chosen).
 const HAND = "pose*", DEGREES = 180 / Math.PI, FLIP = vrm => vrm.meta.metaVersion === "0" ? -1 : 1;   // a figure of VRM 0 looks the other way
-const byHand = id => { const by = Object.fromEntries(id.slice(HAND.length).split("*").map(p => p.split("_")).map(([n, ...v]) => [n, v.map(Number)]).filter(([, v]) => v.length && v.every(Number.isFinite))); return {id, name: "By hand", loop: true, turns: {}, by, room: by.room?.length === 2 ? by.room : undefined}; };
-function handClip({by}, vrm) {
+const byHand = id => { const parts = id.slice(HAND.length).split("*"), from = HELD.find(m => parts.includes(m.id)) ?? DRAWN, by = Object.fromEntries(parts.map(p => p.split("_")).map(([n, ...v]) => [n, v.map(Number)]).filter(([, v]) => v.length && v.every(x => Math.abs(x) < 1e4))); return {id, name: "By hand", loop: true, turns: {}, by, from, room: from.room}; };
+const heldClip = (motion, vrm) => ({duration: 1, pose: () => ({rotations: Object.fromEntries(Object.entries(motion.turns).flatMap(([bone, turns]) => [["left", 1], ["right", -1]].filter(([side]) => vrm.humanoid.getNormalizedBoneNode(side + bone)).map(([side, s]) => [side + bone, turns.filter(([, , bone]) => !bone || vrm.humanoid.getNormalizedBoneNode(side + bone)).reduce((q, [axis, by]) => q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], by * (axis === "x" ? 1 : s) * (axis !== "y" && vrm.meta.metaVersion === "0" ? -1 : 1) * Math.PI / 180)), new THREE.Quaternion())]))), hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})});
+function handClip({by, from}, vrm) {
   const h = vrm.humanoid, f = FLIP(vrm), three = k => by[k]?.length === 3 && V(by[k][0] * f, by[k][1], by[k][2] * f), rest = V(...h.normalizedRestPose.hips.position), lift = h.getRawBoneNode("hips").userData.lift ?? 0, turned = Object.keys(h.humanBones).filter(three);
-  return {duration: 1, pose: () => ({rotations: Object.fromEntries(turned.map(b => [b, toRotation(three(b).divideScalar(DEGREES))])), hips: rest.clone().addScaledVector(three("at") || V(), rest.y - lift), face: {relaxed: by.relaxed?.[0] ?? 0, happy: by.happy?.[0] ?? 0}})};
+  return {duration: 1, pose: () => ({rotations: {...heldClip(from, vrm).pose().rotations, ...Object.fromEntries(turned.map(b => [b, toRotation(three(b).divideScalar(DEGREES))]))}, hips: rest.clone().addScaledVector(three("at") || V(), rest.y - lift), face: {relaxed: 0, happy: 0}})};
 }
 
 /// Several files as one motion.
 async function clipOf(motion, vrm, folder) {
   if (motion.by) return handClip(motion, vrm);
-  if (motion.turns) return {duration: 1, pose: () => ({rotations: Object.fromEntries(Object.entries(motion.turns).flatMap(([bone, turns]) => [["left", 1], ["right", -1]].filter(([side]) => vrm.humanoid.getNormalizedBoneNode(side + bone)).map(([side, s]) => [side + bone, turns.filter(([, , bone]) => !bone || vrm.humanoid.getNormalizedBoneNode(side + bone)).reduce((q, [axis, by]) => q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], by * (axis === "x" ? 1 : s) * (axis !== "y" && vrm.meta.metaVersion === "0" ? -1 : 1) * Math.PI / 180)), new THREE.Quaternion())]))), hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
+  if (motion.turns) return heldClip(motion, vrm);
   if (!motion.files?.length) throw Error("it names no files");
   const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../${folder}/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
@@ -133,11 +134,13 @@ export class Stage {
     for (const {node, off} of this.joints) { if (off) continue; const v = V().setFromMatrixPosition(node.matrixWorld).project(this.camera), d = Math.hypot((v.x / 2 + 0.5 - x) * w, (0.5 - v.y / 2 - y) * h); if (d < best.d) best = {d, node}; }
     return best.node ? this.#bone(this.ends.get(best.node) ?? best.node) : null;
   }
-  /// What could be taken hold of under a point of the picture, or null: {joint, bone, twist}. A joint's dot swings the bone that leads to it, and that of the hips moves the figure; a bone's line twists it. Of two that lie over each other the nearer one counts.
+  /// Whether the joints can be taken hold of: in a held pose only. Motions are there to check the figure in movement, paused ones too.
+  get still() { return Boolean(this.motion?.turns); }
+  /// What could be taken hold of under a point of the picture, or null: {joint, bone, twist}. A joint's dot swings the bone that leads to it, and that of the hips moves the figure; a bone's line twists it. Where a bone forks, as from the hips to the thighs, from the chest to the collarbones and from the hand to the fingers, only the line along its own axis does: the others would swing about it. Of two that lie over each other the nearer one counts.
   holdAt(x, y) {
-    if (this.clay !== "rig" || !this.rig) return null; const [w, h] = this.size(), at = n => { const p = V().setFromMatrixPosition(n.matrixWorld), far = p.distanceTo(this.camera.position); p.project(this.camera); return [(p.x / 2 + 0.5) * w, (0.5 - p.y / 2) * h, far]; }; let best = null;
+    if (this.clay !== "rig" || !this.rig || !this.still) return null; const [w, h] = this.size(), at = n => { const p = V().setFromMatrixPosition(n.matrixWorld), far = p.distanceTo(this.camera.position); p.project(this.camera); return [(p.x / 2 + 0.5) * w, (0.5 - p.y / 2) * h, far]; }; let best = null;
     for (const joint of this.joints) { if (!joint.main || /Eye|jaw/.test(joint.bone)) continue; const [a, b, far] = at(joint.node), d = Math.hypot(a - x * w, b - y * h), bone = joint.from ? this.#bone(joint.from) : joint.bone;
-      if (d < joint.r + 4) { const rank = d + far * 10; if (!best || best.twist || rank < best.rank) best = {joint, bone, twist: false, rank}; continue; } if (!joint.from || best && !best.twist) continue;
+      if (d < joint.r + 4) { const rank = d + far * 10; if (!best || best.twist || rank < best.rank) best = {joint, bone, twist: false, rank}; continue; } if (!joint.from || best && !best.twist || this.#along(bone) !== joint) continue;
       const [c, e] = at(joint.from), l = (c - a) ** 2 + (e - b) ** 2, t = Math.max(0, Math.min(1, ((x * w - a) * (c - a) + (y * h - b) * (e - b)) / l)), off = Math.hypot(a + (c - a) * t - x * w, b + (e - b) * t - y * h), rank = off + far * 10; if (off < 6 && (!best || rank < best.rank)) best = {joint, bone, twist: true, rank}; }
     return best;
   }
@@ -145,29 +148,30 @@ export class Stage {
   #along(bone) { const n = this.vrm.humanoid.getRawBoneNode(bone), next = this.joints.filter(j => j.main && j.from === n && !/Eye|jaw/.test(j.bone)); return next.find(j => !/^(left|right)/.test(j.bone)) ?? next.find(j => /Middle/.test(j.bone)) ?? next[0]; }
   /// The pose the figure has now, as the name of a pose by hand.
   #written() {
-    const h = this.vrm.humanoid, f = FLIP(this.vrm), rest = V(...h.normalizedRestPose.hips.position), put = (n, v, digits) => { const t = v.map(x => +x.toFixed(digits)); return t.some(Boolean) ? [[n, ...t].join("_")] : []; }, turned = v => [v.x * f, v.y, v.z * f], face = this.player.shown?.face ?? {};
-    return HAND + [...Object.keys(h.humanBones).flatMap(b => { const n = h.getNormalizedBoneNode(b); return n ? put(b, turned(toVector(n.quaternion).multiplyScalar(DEGREES)), 1) : []; }), ...put("at", turned(h.getNormalizedBoneNode("hips").position.clone().sub(rest).divideScalar(rest.y - this.lift)), 4), ...Object.entries(face).flatMap(([n, v]) => put(n, [v], 2)), ...this.motion?.room ? [["room", ...this.motion.room].join("_")] : []].join("*");
+    const h = this.vrm.humanoid, f = FLIP(this.vrm), rest = V(...h.normalizedRestPose.hips.position), round = (v, digits) => [v.x * f, v.y, v.z * f].map(x => +x.toFixed(digits) || 0).join("_"), turned = q => round(toVector(q).multiplyScalar(DEGREES), 1), from = this.motion.from ?? this.motion, was = heldClip(from, this.vrm).pose().rotations, still = new THREE.Quaternion(), at = round(h.getNormalizedBoneNode("hips").position.clone().sub(rest).divideScalar(rest.y - this.lift), 4);
+    return HAND + [...from === DRAWN ? [] : [from.id], ...Object.keys(h.humanBones).flatMap(b => { const n = h.getNormalizedBoneNode(b), now = n && turned(n.quaternion); return n && now !== turned(was[b] ?? still) ? [`${b}_${now}`] : []; }), ...at === "0_0_0" ? [] : [`at_${at}`]].join("*");
   }
   /// Stands in a pose by hand at once; hair and cloth follow as time goes on.
   hold(id) {
-    this.wanted = id; this.motion = byHand(id); this.clip = handClip(this.motion, this.vrm); this.travelled = this.going = this.ended = 0; this.#place();
+    this.wanted = id; this.motion = byHand(id); this.clip = handClip(this.motion, this.vrm); this.going = this.ended = 0; this.#place();
     Object.assign(this.player, {motion: {clip: this.clip, loop: true, carry: null}, offset: null, oldFace: null, time: 0}); this.step(0); this.vrm.scene.updateMatrixWorld(true);
   }
-  /// Takes hold at a point of the picture of what holdAt found there; the camera stays until it is let go.
+  /// Takes hold at a point of the picture of what holdAt found there; the camera stays until it is let go. A figure still on its way to a pose is there at once.
   grab({joint, bone, twist}, x, y) {
-    this.aim(); if (!this.motion.by) this.hold(this.#written()); const h = this.vrm.humanoid, own = h.getNormalizedBoneNode(bone), at = n => V().setFromMatrixPosition(n.matrixWorld), back = this.camera.getWorldDirection(V()).negate();
-    const end = at(joint.node), from = at(h.getRawBoneNode(bone)), axis = at(this.#along(bone).node).sub(from).normalize(), across = axis.clone().cross(back);
-    this.grip = {bone, twist, own, end, from, axis, moves: !joint.from, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(back, end), start: own.quaternion.clone(), hips: own.position.clone(), over: own.parent.getWorldQuaternion(new THREE.Quaternion()), across: (across.length() > 0.1 ? across : V(1, 0, 0).applyQuaternion(this.camera.quaternion)).normalize(), moved: this.moved.clone()};
+    this.aim(); this.player.offset = null; this.step(0); this.hold(this.#written()); const h = this.vrm.humanoid, own = h.getNormalizedBoneNode(bone), at = n => V().setFromMatrixPosition(n.matrixWorld), back = this.camera.getWorldDirection(V()).negate();
+    const end = at(joint.node), from = at(h.getRawBoneNode(bone)), to = end.clone().sub(from).normalize(), axis = at(this.#along(bone).node).sub(from).normalize(), across = axis.clone().cross(back);
+    this.grip = {bone, twist, own, end, from, to, back, axis, moves: !joint.from, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(back, end), start: own.quaternion.clone(), hips: own.position.clone(), over: own.parent.getWorldQuaternion(new THREE.Quaternion()), across: (across.length() > 0.1 ? across : V(1, 0, 0).applyQuaternion(this.camera.quaternion)).normalize(), moved: this.moved.clone()};
     this.grip.first = this.#onPlane(x, y);
   }
   #onPlane(x, y) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera); return ray.ray.intersectPlane(this.grip.plane, V()) ?? this.grip.end.clone(); }
-  /// Brings what is held to where the pointer is now: counted from where it was taken, so that going back undoes it.
+  /// Brings what is held to where the pointer is now. A twist counts from where it was taken; a swing goes on from where it is by the shortest turn, since from the start that would flip the roll near the opposite direction. Across its own joint the bone turns about the way one looks.
   pull(x, y) {
     const g = this.grip, way = this.#onPlane(x, y).sub(g.first), turn = new THREE.Quaternion();
     if (g.moves) g.own.position.copy(g.hips).addScaledVector(way.applyQuaternion(g.over.clone().invert()), 1 / this.vrm.scene.scale.x);
     else {
-      if (g.twist) turn.setFromAxisAngle(g.axis, way.dot(g.across) / this.perPixel * TWIST / DEGREES); else { const to = g.end.clone().add(way).sub(g.from); if (to.length() < 1e-3) return; turn.setFromUnitVectors(g.end.clone().sub(g.from).normalize(), to.normalize()); }
-      g.own.quaternion.copy(g.over.clone().invert().multiply(turn).multiply(g.over).multiply(g.start));
+      if (g.twist) turn.setFromAxisAngle(g.axis, way.dot(g.across) / this.perPixel * TWIST / DEGREES); else { const to = g.end.clone().add(way).sub(g.from); if (to.length() < 1e-3) return; to.normalize();
+        if (g.to.dot(to) < 0) { const side = g.back.clone().addScaledVector(g.to, -g.back.dot(g.to)); if (side.length() > 1e-3) { turn.setFromAxisAngle(side.normalize(), Math.PI); g.to.negate(); } } turn.premultiply(new THREE.Quaternion().setFromUnitVectors(g.to, to)); g.to = to; }
+      const now = g.over.clone().invert().multiply(turn).multiply(g.over).multiply(g.start).normalize(); g.own.quaternion.copy(now); if (!g.twist) g.start = now;
     }
     this.hold(this.#written());
   }

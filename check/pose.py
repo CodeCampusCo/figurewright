@@ -126,6 +126,7 @@ def motions(own=False):
 def known(id):
     """A motion by its id, one of the user's own too, which are read only for an id that is not the tool's."""
     if m := motions().get(id) or motions(own=True).get(id): return m
+    if id.startswith("pose*"): sys.exit("a pose by hand is shown by the checks that use the preview, such as check/sheet.sh")
     sys.exit(f"no motion {id}; there are {', '.join([*motions(), *motions(own=True)])}")
 
 
