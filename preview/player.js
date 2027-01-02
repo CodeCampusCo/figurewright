@@ -38,11 +38,11 @@ export async function loadMotion(url, vrm) {
 
 const still = new THREE.Quaternion();
 /// A rotation as its axis times its angle, the short way round, and back.
-const toVector = q => {
+export const toVector = q => {
   const s = Math.hypot(q.x, q.y, q.z);
   return new THREE.Vector3(q.x, q.y, q.z).multiplyScalar(s < 1e-7 ? 0 : Math.sign(q.w || 1) * 2 * Math.atan2(s, Math.abs(q.w)) / s);
 };
-const toRotation = v => {
+export const toRotation = v => {
   const angle = v.length();
   return angle < 1e-7 ? new THREE.Quaternion() : new THREE.Quaternion().setFromAxisAngle(v.clone().divideScalar(angle), angle);
 };
