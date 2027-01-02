@@ -44,7 +44,7 @@ Each step gives the next one something real to rest on.
 2. **Frame file**: landmarks in `sheet.json`, then joints, and the place and size where parts meet. Every part maker reads it.
 3. **Body**: the whole body, plain and closed, also where clothes will cover it, in the size it is drawn without clothes. The neck belongs to it, as a closed piece of its own ("Neck" in the runbook).
 4. **Head and face**, judged bald and in clay before any hair, each checked against the drawings before the next: shape of the head from its own drawn lines, the three-quarter view, eyes and ears, mouths, then lids, brows and gaze, then the head alone as a VRM file in the preview. It is drawn with its neck, since jaw line and nape are read there, but joined to the body without it. Never bend a ready-made head into the character.
-5. **Clothes**, dropped on the body.
+5. **Clothes**, dropped on the body. A second outfit is a list of its own and gives a file of its own, with the same body and head: "More than one outfit" in the runbook.
 6. **Hair**, laid over the clothed body. Anything that lies on cloth (braid, scarf, hood string) comes after that cloth.
 7. **Assembly**: bones, weights, colliders, springs, expressions.
 8. **Motion**, in the preview, with every motion on the page.
