@@ -1,10 +1,10 @@
-"""Parts of a character -> VRM 1.0. blender -b --factory-startup --python assemble.py -- parts.json out.vrm"""
+"""Parts of a character -> VRM 1.0. blender -b --factory-startup --python assemble.py -- parts.json out.vrm [outfit.json]; what the outfit names goes before the same key of parts.json"""
 import bpy, json, os, re, sys, tempfile
 from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chains, moves, sheet, trim, vrm, weights
 
-spec_path, out = sys.argv[sys.argv.index("--") + 1:]
-S = json.load(open(spec_path)); here = os.path.dirname(os.path.abspath(spec_path)); print("TERMS", json.dumps(vrm.terms(S), ensure_ascii=False))
+spec_path, out, *outfit = sys.argv[sys.argv.index("--") + 1:]
+S = {k: v for f in (spec_path, *outfit) for k, v in json.load(open(f)).items()}; here = os.path.dirname(os.path.abspath(spec_path)); print("TERMS", json.dumps(vrm.terms(S), ensure_ascii=False))
 file_ = os.path.join(here, "out/hands.json"); fingers = json.load(open(file_)) if os.path.exists(file_) else {}   # where the hands put the finger joints
 
 sources = [os.path.join(here, p) for p in ([S["source"]] if isinstance(S["source"], str) else S["source"])]   # one file for each part
