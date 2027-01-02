@@ -252,8 +252,36 @@ def same_skin():
         if own("Body")(Vector((0, -.04, 1.46))).get("head", 0) < .999: yield "over the edge it is not wholly with the head"
 
 
+def broad_neck():
+    """Without a ring file the skin goes wholly with the head from the edge up, also on a neck half as broad as the shoulders; under it the cap of the shoulder stays out."""
+    at = placed(bones())
+    own = weights.field({"shoulder": "fan"}, at, 1)[0]("Body")
+    edge = at["neck"][1].lerp(at["head"][1], .53).z
+    for a in np.linspace(0, 2 * np.pi, 12, False):
+        for r in (.035, .05, .065):
+            if (has := min(own(Vector((r * np.sin(a), r * np.cos(a), edge + h))).get("head", 0) for h in (0, .01, .04))) < .999: yield f"{r} from the middle the head has {has:.2f}"; return
+    if {"head", "neck"} & own(Vector((OUT, 0, edge + .02))).keys(): yield "a high shoulder goes with the head"
+
+
+def ribs():
+    """What "before_ribs" takes from arm and shoulder reaches the chest in full, all through its passage too: as much of every joint is left as without the fan."""
+    R = [.02, .05, .01]
+    bare = {"bare_shoulder": weights.FAN["bare_shoulder"]}
+    fan, kept, plain, held = (weights.field(S, placed(bones()), 1)[0]("Body") for S in ({"shoulder": "fan"}, {"shoulder": "fan", "before_ribs": R}, bare, {**bare, "before_ribs": R}))
+    trunk = lambda w: sum(w.get(b, 0) for b in ("chest", "spine", "hips"))
+    between = 0
+    for p in (Vector((x, y, z)) for x in np.arange(.1, .21, .01) for y in np.arange(-.08, 0, .005) for z in np.arange(1.24, 1.31, .005)):
+        a, b = trunk(plain(p)), trunk(held(p))
+        if a > .98: continue
+        stay = (1 - b) / (1 - a)
+        between += .1 < stay < .9
+        there, now = fan(p), kept(p)
+        if (off := max(abs(now.get(j, 0) - s * stay) for j, s in there.items() if j not in ("chest", "spine", "hips"))) > EVEN: yield f"at {np.round(p, 3)} a joint keeps {off:.2f} more or less than the {stay:.2f} that it is left"; return
+    if between < 50: yield "the passage was not looked at"
+
+
 def nothing_left():
-    """Of a thick arm, a low one and a short one nothing stays with the trunk from where the fan ends, and no joint's share jumps on the way there, nor further down where a hem may hang. What "before_ribs" gives to the chest stays there."""
+    """Of a thick arm, a low one and a short one nothing stays with the trunk from where the fan ends, and no joint's share jumps on the way there, nor further down where a hem may hang."""
     for name, long, low, thick in (("a thick, low arm", .32, np.tan(np.radians(4.8)), .07), ("a short, thick arm", .16, 0, .12)):
         at = bones(1, OUT, long)
         for b, k in (("leftLowerArm", 1), ("leftHand", 2)): at[b][1][1] -= k * low * long
@@ -264,9 +292,6 @@ def nothing_left():
         for z in np.arange(HIGH - .28, HIGH + .05, .01):
             line = [own("Body")(Vector((x, 0, z))) for x in np.arange(OUT, OUT + 1.2 * long, .001)]
             if (most := max(abs(a.get(b, 0) - c.get(b, 0)) for a, c in zip(line, line[1:]) for b in {*a, *c})) > STEP: yield f"{name}: {most:.2f} of a share jumps within a millimetre, {HIGH - z:.2f} under the joint"; break
-    f, g = (weights.field({"shoulder": "fan", **more}, placed(bones()), 1)[0]("Body") for more in ({}, {"before_ribs": [.02, .05, .01]}))
-    for p in (Vector((x, -.08, HIGH - .02)) for x in (.1, OUT)):
-        if (kept := g(p).get("chest", 0)) < .999 or f(p).get("chest", 0) > .5: yield f"before the ribs the chest keeps {kept:.2f}, and {f(p).get('chest', 0):.2f} without the setting"
 
 
 def elbow(f):
@@ -291,8 +316,9 @@ def refused():
     at = bones()
     hanging = {**at, "leftLowerArm": ["leftUpperArm", [OUT + .2, HIGH - .1, 0]]}
     straight = {**at, "leftUpperArm": ["chest", at["leftUpperArm"][1]]}
+    ahead = {**at, "leftHand": ["leftLowerArm", [OUT + LONG, HIGH, LONG]]}
     level = {**at, "head": ["neck", [0, 1.385, .07]]}
-    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight), ("a head no higher than its neck", {"shoulder": "fan"}, level)):
+    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("a forearm that points ahead", {"shoulder": "fan"}, ahead), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight), ("a head no higher than its neck", {"shoulder": "fan"}, level)):
         try: weights.fan(S, placed(of), 1)
         except SystemExit as e:
             if not str(e).startswith("WEIGHTS"): yield f"{what}: {e}"
@@ -340,7 +366,9 @@ with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tem
         answer(question, check(f), f.said)
     answer("a larger figure and one with other arms give the same picture", in_proportion(f, large, other))
     answer("a neck of its own goes with the skin", same_skin())
-    answer("thick, low and short arms leave nothing with the trunk, and the bust stays with the chest", nothing_left())
+    answer("thick, low and short arms leave nothing with the trunk", nothing_left())
+    answer("before_ribs keeps the bust with the chest, in its passage too", ribs())
+    answer("a broad neck without a ring file goes with the head", broad_neck())
     answer("what contradicts the fan is refused", refused())
     found = lambda what, faults: answer(f"planted, {what}: found", [] if [*faults] else ["it was not found"])
     found("a head that hands over no edge", (w for w in neck_and_toes(other) if "edge" in w))
