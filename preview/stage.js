@@ -2,7 +2,7 @@
 // The page and the checks both use it, so an agent sees what a person sees.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { VRMLoaderPlugin } from "@pixiv/three-vrm";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { Player, loadMotion } from "./player.js";
 
 const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4, GAIN = 12;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen); metres a second gained or lost in each second by one who sets off or stops, so that the hair is not torn along (chosen)
@@ -60,9 +60,14 @@ export class Stage {
     if (m) await (clips[motion] = this.#clip(m, vrm)).catch(() => {});   // play() tells what is wrong with it
     return () => this.#put({name, build, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips});
   }
+  /// Takes the figure away, and what it holds on the graphics card.
+  drop() {
+    for (const o of this.vrm ? this.meshes : []) o.material = o.userData.own;   // clay stays for the next one
+    for (const {lines, dots} of this.rig ?? []) { lines.dispose(); dots.dispose(); } if (this.vrm) { this.scene.remove(this.vrm.scene); VRMUtils.deepDispose(this.vrm.scene); }
+    Object.assign(this, {vrm: null, clip: null, name: null, motion: null, marks: [], pieces: null, helpers: null, rig: null, joints: null});
+  }
   #put(what) {
-    const {vrm, spec} = what; if (this.vrm) this.scene.remove(this.vrm.scene);
-    Object.assign(this, {...what, marks: [], pieces: null, helpers: null, rig: null, travelled: 0});
+    const {vrm, spec} = what; this.drop(); Object.assign(this, {...what, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
@@ -71,23 +76,27 @@ export class Stage {
   /// What is worn and shown together, by material: parts.json names the layers, and the first that fits counts.
   layer(material) { return Object.keys(this.spec.layers).find(k => new RegExp(this.spec.layers[k][1]).test(material)); }
   show() {
+    if (!this.vrm) return;
     this.clayMaterial ??= new THREE.MeshStandardMaterial({color: 0xcdbfb0, roughness: 0.85, side: THREE.DoubleSide});
     for (const o of this.meshes) { o.visible = !this.hidden.has(this.layer(o.userData.name)) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay === "wireframe" ? this.#wired(o) : this.clay ? this.clayMaterial : o.userData.own; }
     this.flat.visible = !this.clay; this.form.visible = Boolean(this.clay);
     if (this.colliders && !this.helpers) this.#helpers(); for (const h of this.helpers ?? []) h.visible = this.colliders;
-    const rig = this.rigged; if (rig && !this.rig) this.#rig(); for (const {lines, dots} of this.rig ?? []) lines.visible = dots.visible = rig;
+    const rig = this.rigged; if (rig && !this.rig) this.#rig(); for (const j of this.joints ?? []) j.off = j.skin.length > 0 && j.skin.every(n => this.hidden.has(this.layer(n)));
+    for (const {lines, dots} of this.rig ?? []) lines.visible = dots.visible = rig;
   }
   /// Clay, and over it the edges of all its triangles as the file has them: the form lies a hair deeper, so that it hides only the edges behind it.
   #wired(o) {
     this.wire ??= [Object.assign(this.clayMaterial.clone(), {polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}), new THREE.MeshBasicMaterial({color: 0x1d2b3a, wireframe: true, transparent: true, opacity: 0.35, depthWrite: false})];
     if (!Array.isArray(o.userData.own) && !o.geometry.groups.length) this.wire.forEach((_, i) => o.geometry.addGroup(0, Infinity, i)); return this.wire;   // one with an outline is drawn twice already
   }
-  /// Every joint with its look and the joint it hangs from: what VRM names, what a spring moves, and the rest, which helps: joints that follow others and what else carries skin. What a joint only aims at is none.
+  /// Every joint with its look and the joint it hangs from: what VRM names, what a spring moves, and the rest, which helps: joints that follow others and what else carries skin. What a joint only aims at is none. skin: the materials that it carries, or else the one it hangs from, or those that hang from it, so that it goes with their layer; none for what VRM names.
   #joints() {
-    const {humanoid: h, springBoneManager: s, nodeConstraintManager: c} = this.vrm, of = new Map(), add = (n, look) => { if (n && !of.has(n)) of.set(n, look); }, main = new Set(), follows = [...c?.constraints ?? []];
+    const {humanoid: h, springBoneManager: s, nodeConstraintManager: c} = this.vrm, of = new Map(), add = (n, look) => { if (n && !of.has(n)) of.set(n, look); }, main = new Set(), skin = new Map();
+    for (const o of this.meshes) { const {skinIndex: I, skinWeight: W} = o.geometry.attributes, used = new Set(); for (let i = 0; i < (I?.count ?? 0); i++) for (let k = 0; k < 4; k++) if (W.getComponent(i, k)) used.add(I.getComponent(i, k)); for (const b of used) { const n = o.skeleton.bones[b]; skin.set(n, [...skin.get(n) ?? [], o.userData.name]); } }
     for (const b of Object.keys(h.humanBones)) { const n = h.getRawBoneNode(b), [colour, r] = b.startsWith("left") ? LEFT : b.startsWith("right") ? RIGHT : MIDDLE; main.add(n); add(n, [colour, /Thumb|Index|Middle|Ring|Little|Eye|jaw/.test(b) ? r * 0.6 : r]); }
-    for (const j of s?.joints ?? []) { add(j.bone, SPRING); add(j.child, SPRING); } for (const k of follows) add(k.destination, HELPER); for (const o of this.meshes) for (const b of o.skeleton?.bones ?? []) if (!follows.some(k => k.source === b)) add(b, HELPER);
-    return [...of].map(([node, [colour, r]]) => { let from = node.parent; while (from && !(main.has(from) || !main.has(node) && of.has(from))) from = from.parent; return {node, from, colour: new THREE.Color(colour), r, main: main.has(node)}; });
+    for (const j of s?.joints ?? []) { add(j.bone, SPRING); add(j.child, SPRING); } for (const k of c?.constraints ?? []) add(k.destination, HELPER); for (const n of skin.keys()) add(n, HELPER);
+    const over = n => { do n = n.parent; while (n && !of.has(n)); return n; }, above = n => !n || main.has(n) ? null : skin.get(n) ?? above(over(n)), within = (n, top) => n && (n === top || within(n.parent, top)), below = n => [...skin].flatMap(([b, m]) => within(b, n) ? m : []);
+    return [...of].map(([node, [colour, r]]) => { let from = node.parent; while (from && !(main.has(from) || !main.has(node) && of.has(from))) from = from.parent; return {node, from, colour: new THREE.Color(colour), r, main: main.has(node), skin: main.has(node) ? [] : above(node) ?? below(node)}; });
   }
   /// The rig: a dot with a ring at each joint and a slim line to the one it hangs from, over the figure, those that VRM names over all others, and of each kind the nearer over the farther.
   #rig() {
@@ -101,15 +110,15 @@ export class Stage {
   #follow() {
     const {scene} = this.vrm, at = n => scene.worldToLocal(V().setFromMatrixPosition(n.matrixWorld)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), k = this.perPixel / scene.scale.x; scene.updateMatrixWorld(true);
     const near = scene.worldToLocal(this.camera.position.clone());
-    for (const {joints, lines, dots} of this.rig) { joints.forEach(({node, from, r}, i) => { const p = at(node), a = from ? at(from) : p, d = p.clone().sub(a), long = d.length();
+    for (const {joints, lines, dots} of this.rig) { joints.forEach(({node, from, r: size, off}, i) => { const r = off ? 0 : size; const p = at(node), a = from ? at(from) : p, d = p.clone().sub(a), long = d.length();
       lines.setMatrixAt(i, m.compose(a, q.setFromUnitVectors(V(0, 1, 0), long ? d.normalize() : V(0, 1, 0)), V(r * 0.3 * k, long, r * 0.3 * k)));
       dots.setMatrixAt(i, m.compose(p.addScaledVector(near.clone().sub(p).normalize(), r * k), this.camera.quaternion, V(r * k, r * k, r * k))); }); lines.instanceMatrix.needsUpdate = dots.instanceMatrix.needsUpdate = true; }
   }
   get rigged() { return this.clay === "rig" || this.skeleton; }
   /// The joint drawn under a point of the picture (0 to 1 from the left and the top), by name, or null.
   jointAt(x, y) {
-    if (!this.rigged) return null; const [w, h] = this.size(); let best = {d: 9};
-    for (const {node} of this.joints) { const v = V().setFromMatrixPosition(node.matrixWorld).project(this.camera), d = Math.hypot((v.x / 2 + 0.5 - x) * w, (0.5 - v.y / 2 - y) * h); if (d < best.d) best = {d, node}; }
+    if (!this.rigged || !this.rig) return null; const [w, h] = this.size(); let best = {d: 9};
+    for (const {node, off} of this.joints) { if (off) continue; const v = V().setFromMatrixPosition(node.matrixWorld).project(this.camera), d = Math.hypot((v.x / 2 + 0.5 - x) * w, (0.5 - v.y / 2 - y) * h); if (d < best.d) best = {d, node}; }
     return best.node ? this.#bone(best.node) : null;
   }
   #helpers() {
@@ -188,7 +197,7 @@ export class Stage {
     this.target = V(0, y, 0).add(moved).addScaledVector(right, pan[0]).addScaledVector(up, pan[1]); c.aspect = w / h; c.position.copy(this.target).addScaledVector(back, far); c.up.copy(up); c.lookAt(this.target); c.updateProjectionMatrix(); c.updateMatrixWorld(true); this.perPixel = 2 * far * tan / h;
     this.key.position.copy(this.target).add(V(Math.sin(a - 0.9) * 2.5, 1.6, Math.cos(a - 0.9) * 2.5)); this.key.target.position.copy(this.target);
   }
-  draw() { this.aim(); if (this.rigged) this.#follow(); this.renderer.render(this.scene, this.camera); }
+  draw() { this.aim(); if (this.rigged && this.rig) this.#follow(); this.renderer.render(this.scene, this.camera); }
 
   /// A small picture of the face for each expression (null: none), in the pose the character stands in now.
   portraits(names, px) {
@@ -216,7 +225,7 @@ export class Stage {
     const G = mesh.geometry.attributes, w = {}; for (let k = 0; k < 4; k++) { const v = G.skinWeight.getComponent(vertex, k); if (v) { const n = mesh.skeleton.bones[G.skinIndex.getComponent(vertex, k)]; w[this.#bone(n)] = (w[this.#bone(n)] ?? 0) + v; } }
     const bones = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 2), material = mesh.userData.name; return {mesh, vertex, rest, material, bones, layer: this.spec.layers[this.layer(material)][0], near: this.#near(mesh.skeleton.bones[G.skinIndex.getComponent(vertex, [0, 1, 2, 3].reduce((a, k) => G.skinWeight.getComponent(vertex, k) > G.skinWeight.getComponent(vertex, a) ? k : a, 0))]), ...await this.#piece(rest, material)};
   }
-  #bone(node) { this.boneNames ??= new Map(); if (!this.boneNames.has(node)) this.boneNames.set(node, Object.keys(this.vrm.humanoid.humanBones).find(b => this.vrm.humanoid.getRawBoneNode(b) === node) ?? node.name); return this.boneNames.get(node); }
+  #bone(node) { this.boneNames ??= new WeakMap(); if (!this.boneNames.has(node)) this.boneNames.set(node, Object.keys(this.vrm.humanoid.humanBones).find(b => this.vrm.humanoid.getRawBoneNode(b) === node) ?? node.name); return this.boneNames.get(node); }
   /// The body part a bone belongs to: a lock's or a skirt's bones belong to what they hang from.
   #near(node) { const h = this.vrm.humanoid; for (let n = node; n; n = n.parent) { const b = this.#bone(n); if (b in h.humanBones) return b.replace(/[A-Z]/g, c => " " + c.toLowerCase()); } return "body"; }
   /// The built model is a few big meshes; which piece a spot belongs to is read from the parts it was put together from.
