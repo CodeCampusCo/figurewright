@@ -14,7 +14,7 @@ def section(u, v, a0, a1, b0, b1, p):
     a, b = np.where(u < 0, a0, a1), np.where(v < 0, b0, b1)
     return (((np.abs(u) / a) ** p + (np.abs(v) / b) ** p) ** (1 / p) - 1) * np.sqrt(a * b)
 def soft(a, b, k):
-    """Two forms in one; where both surfaces are nearer than k the corner between them is filled."""
+    """Two forms in one; where both surfaces are nearer than k the corner between them is filled. k above 0."""
     h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a, b) - h * h * k / 4
 def slope(form, p, e=2e-4):
     """Which way is out, and how fast the form grows that way."""
@@ -28,10 +28,16 @@ def cast(form, centre, way, far):
     """Where rays from inside leave the form for the first time, no further off than far. Looked for in 239 steps: a gap narrower than one of them is not seen."""
     way = np.asarray(way, float); way = way / np.linalg.norm(way, axis=1, keepdims=True); c = np.broadcast_to(centre, way.shape); t = np.linspace(0, far, 240)
     v = form((c[:, None] + way[:, None] * t[:, None]).reshape(-1, 3)).reshape(len(way), -1) > 0
-    if (bad := v[:, 0] | ~v.any(1)).any(): k = np.argmax(bad); raise ValueError(f"{bad.sum()} of {len(way)} rays " + (f"begin outside the form, the first at {c[k].round(4)}" if v[k, 0] else f"find no way out within {far} m, the first from {c[k].round(4)} towards {way[k].round(2)}: a neighbour that touches? Cast onto the limb's own part"))
+    begin, stay = v[:, 0], ~v.any(1)
+    if (begin | stay).any(): raise ValueError(" and ".join(f"{bad.sum()} of {len(way)} rays {what}, the first from {c[k := np.argmax(bad)].round(4)} towards {way[k].round(2)}" for bad, what in ((begin, "begin outside the form"), (stay, f"find no way out within {far} m (a neighbour that touches? Cast onto the limb's own part)")) if bad.any()))
     k = np.argmax(v[:, 1:], 1); a, b = t[k], t[k + 1]
     for _ in range(18): m = (a + b) / 2; out = form(c + way * m[:, None]) > 0; a, b = np.where(out, a, m), np.where(out, m, b)
     return c + way * a[:, None]
+
+def inside(q):
+    """Of a face of four corners: does the diagonal from the first corner lie inside it, and the one from the second? Both do, unless it is concave."""
+    n = np.cross(q[2] - q[0], q[3] - q[1]); ok = lambda a, b, c: np.cross(q[b] - q[a], q[c] - q[a]) @ n > 0; return ok(0, 1, 2) and ok(0, 2, 3), ok(1, 2, 3) and ok(1, 3, 0)
+def parted(f, first): return [(f[0], f[1], f[2]), (f[0], f[2], f[3])] if first else [(f[1], f[2], f[3]), (f[1], f[3], f[0])]
 
 
 class Mesh:
@@ -45,8 +51,8 @@ class Mesh:
         if pin: self.pinned.update(ids)
         return ids
     def strip(self, a, b, closed=False):
-        """Quads between two rows of as many points."""
-        k = len(a) if closed else len(a) - 1; m = len(a); self.f += [tuple(dict.fromkeys((a[i], a[(i + 1) % m], b[(i + 1) % m], b[i]))) for i in range(k)]
+        """Quads between two rows of as many points; where the rows share a point a triangle, where they share an edge nothing."""
+        k = len(a) if closed else len(a) - 1; m = len(a); self.f += [f for i in range(k) if len(f := tuple(dict.fromkeys((a[i], a[(i + 1) % m], b[(i + 1) % m], b[i])))) > 2]
     def join(self, a, b, closed=True):
         """Triangles between two rows of different numbers of points, by their share of the way."""
         m, n = len(a), len(b); ea, eb = (m, n) if closed else (m - 1, n - 1); i = j = 0
@@ -55,8 +61,8 @@ class Mesh:
             else: t = (a[i % m], b[(j + 1) % n], b[j % n]); j += 1
             if len(set(t)) == 3: self.f.append(t)
     def middle(self):
-        """The points that both halves share: in the middle and on the half's edge. A limb that touches the other one there keeps points of its own."""
-        edges, n = np.unique(np.sort([(a, b) for f in self.f for a, b in zip(f, (*f[1:], f[0]))]), axis=0, return_counts=True); on = np.zeros(len(self.p), bool); on[edges[n == 1]] = True; return on & (np.abs([p[0] for p in self.p]) < 1e-7)
+        """The points that both halves share: the ends of the half's open edges that run in the middle. A limb that only touches the other one there keeps points of its own."""
+        edges, n = np.unique(np.sort([(a, b) for f in self.f for a, b in zip(f, (*f[1:], f[0]))]), axis=0, return_counts=True); mid = np.abs([p[0] for p in self.p]) < 1e-7; on = np.zeros(len(mid), bool); on[edges[(n == 1) & mid[edges].all(1)]] = True; return on
     def centres(self): return np.array([np.mean([self.p[i] for i in f], 0) for f in self.f])
     def relax(self, ids, times, hold=.5):
         """Evens out the spacing of the points that are free; they stay on the form, and those of the middle line in the middle."""
@@ -65,43 +71,54 @@ class Mesh:
             if a in near: near[a].append(b)
             if b in near: near[b].append(a)
         free = [i for i in ids if i not in self.pinned and len(near[i]) > 1]; mid = middle[free]
+        if not free: return
         for _ in range(times):
             q = np.array([P[near[i]].mean(0) if not m else np.mean([P[j] for j in near[i] if middle[j]], 0) for i, m in zip(free, mid)]); q = P[free] + hold * (q - P[free]); q = onto(self.form, q, 2); q[mid, 0] = 0; P[free] = q
         for i in free: self.p[i] = P[i]
     def refine(self, chosen):
-        """Splits the chosen faces of four corners in four; a neighbour with a split edge is cut into triangles."""
+        """Splits the chosen faces of four corners in four; a neighbour with a split edge is cut into triangles. Choose no concave face: its middle may lie outside it."""
         chosen = {k for k in chosen if len(self.f[k]) == 4}; cut = {}; middle = self.middle()
         for k in chosen:
             f = self.f[k]
             for i in range(4): cut.setdefault(tuple(sorted((f[i], f[(i + 1) % 4]))), None)
         if not cut: return
         keys = list(cut); new = onto(self.form, [(self.p[a] + self.p[b]) / 2 for a, b in keys]); new[[middle[a] and middle[b] for a, b in keys], 0] = 0; cut = dict(zip(keys, self.add(new))); faces = []
+        split = lambda f: any(tuple(sorted((f[i], f[(i + 1) % len(f)]))) in cut for i in range(len(f)))
         inner = iter(onto(self.form, [np.mean([self.p[cut[tuple(sorted((f[i], f[(i + 1) % 4])))]] for i in range(4)], 0) for k, f in enumerate(self.f) if k in chosen]))
         for k, f in enumerate(self.f):
-            e = [cut.get(tuple(sorted((f[i], f[(i + 1) % len(f)])))) for i in range(len(f))]
-            if k in chosen: c = self.add([next(inner)])[0]; faces += [(f[i], e[i], c, e[i - 1]) for i in range(4)]
-            elif not any(x is not None for x in e): faces.append(f)
-            else:
-                loop = [v for i in range(len(f)) for v in ((f[i], e[i]) if e[i] is not None else (f[i],))]; s = next(i for i, v in enumerate(loop) if v in e); loop = loop[s:] + loop[:s]
+            if k in chosen: e = [cut[tuple(sorted((f[i], f[(i + 1) % 4])))] for i in range(4)]; c = self.add([next(inner)])[0]; faces += [(f[i], e[i], c, e[i - 1]) for i in range(4)]; continue
+            if not split(f): faces.append(f); continue
+            one, other = inside([self.p[i] for i in f]) if len(f) == 4 else (True, True)
+            for f in [f] if one == other else parted(f, one):      # a concave face first along the diagonal inside it
+                e = [cut.get(tuple(sorted((f[i], f[(i + 1) % len(f)])))) for i in range(len(f))]; loop = [v for i in range(len(f)) for v in ((f[i], e[i]) if e[i] is not None else (f[i],))]; s = next((i for i, v in enumerate(loop) if v in e), 0); loop = loop[s:] + loop[:s]
                 faces += [(loop[0], loop[i], loop[i + 1]) for i in range(1, len(loop) - 1)]
         self.f = faces
     def whole(self):
         """Both halves in one skin: points and triangles, the left half's points first and under their own numbers. The faces are wound as the strips were laid; Model.add(closed=True) turns them outwards."""
         P = np.array(self.p); mid = self.middle(); P[mid, 0] = 0; twin = np.zeros(len(P), int); twin[mid] = np.flatnonzero(mid); twin[~mid] = len(P) + np.arange((~mid).sum()); Q = np.vstack([P, P[~mid] * [-1, 1, 1]])
-        def halves(f):      # cut along the diagonal that lies nearer to the form, or the light shows steps
+        def halves(f):      # cut along the diagonal that lies nearer to the form, or the light shows steps; a concave face along the one inside it
             if len(f) == 3: return [f]
-            a, b = np.abs(self.form(np.array([P[f[0]] + P[f[2]], P[f[1]] + P[f[3]]]) / 2)); return [(f[0], f[1], f[2]), (f[0], f[2], f[3])] if a <= b else [(f[1], f[2], f[3]), (f[1], f[3], f[0])]
+            one, other = inside(P[list(f)]); a, b = np.abs(self.form(np.array([P[f[0]] + P[f[2]], P[f[1]] + P[f[3]]]) / 2)); return parted(f, one if one != other else a <= b)
         F = [t for f in self.f for t in halves(f)]
         return Q, F + [tuple(int(twin[i]) for i in f[::-1]) for f in F]
 
 
 def cut(P, F, g):
-    """Cuts the edge of a colour into triangles: along g = 0, g a number for each point, above 0 inside. A corner nearer to the line than .28 of its edge is first moved onto it, or slivers come out. Gives points, triangles, which are inside."""
-    P, g = P.copy(), g.copy(); E = np.unique(np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); c = E[(g[E[:, 0]] > 0) != (g[E[:, 1]] > 0)]; best = {}
-    for a, b in np.vstack([c, c[:, ::-1]]):
+    """Cuts the edge of a colour into triangles: along g = 0, g a number for each point, above 0 inside. A corner nearer to the line than .28 of its edge is first moved onto it, or slivers come out, unless that would flatten a face beside it. Gives points, triangles, which are inside."""
+    P, F, g = np.array(P, float), np.array(F), np.array(g, float); E = np.unique(np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); c = E[(g[E[:, 0]] > 0) != (g[E[:, 1]] > 0)]; best = {}
+    place = lambda p: (*np.round([abs(p[0]), p[1], p[2]], 9),)      # the same for a point and its mirror image: where two ways are equally good it decides, so that both halves take the same
+    for a, b in np.vstack([c, c[:, ::-1]]).tolist():
         t = g[a] / (g[a] - g[b])
-        if t < .28 and t < best.get(a, (9,))[0] and (abs(P[a, 0]) > 1e-7 or abs(P[b, 0]) < 1e-7): best[a] = (t, P[a] + t * (P[b] - P[a]))
-    for a, (_, q) in best.items(): P[a] = q; g[a] = 0
+        if t < .28 and (abs(P[a, 0]) > 1e-7 or abs(P[b, 0]) < 1e-7): best[a] = min(best.get(a, ((9,),)), ((round(t, 9), place(P[b])), b))
+    across = lambda P: np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); before = across(P)
+    while True:      # a corner whose move would turn a face over, or leave it less than a hundredth of its size, stays; of several the one that moves furthest
+        Q = P.copy()
+        for a, (_, b) in best.items(): Q[a] = P[a] + g[a] / (g[a] - g[b]) * (P[b] - P[a])
+        stay = set()
+        for f in F[(across(Q) * before).sum(1) < .01 * (before ** 2).sum(1)].tolist(): most = max((best[i][0][0] for i in f if i in best), default=0); stay |= {i for i in f if i in best and best[i][0][0] == most > 0}
+        if not stay: break
+        for i in stay: del best[i]
+    P = Q; g[list(best)] = 0
     new, points, faces, inner = {}, list(P), [], []
     def on(a, b):
         k = (min(a, b), max(a, b))
@@ -112,5 +129,6 @@ def cut(P, F, g):
         if min(s) >= 0 or max(s) <= 0: faces.append(f); inner.append(sum(s) > 0); continue
         if 0 in s: k = s.index(0); a, b, c = f[k], f[(k + 1) % 3], f[(k + 2) % 3]; m = on(b, c); faces += [[a, b, m], [a, m, c]]; inner += [g[b] > 0, g[c] > 0]; continue
         k = next(i for i in range(3) if s[i] != s[(i + 1) % 3] and s[i] != s[(i + 2) % 3]); a, b, c = f[k], f[(k + 1) % 3], f[(k + 2) % 3]; m, n = on(a, b), on(a, c)
-        faces += [[a, m, n], *([[m, b, n], [n, b, c]] if np.linalg.norm(points[n] - points[b]) < np.linalg.norm(points[m] - points[c]) else [[m, b, c], [m, c, n]])]; inner += [g[a] > 0, g[b] > 0, g[b] > 0]
+        one, other = (np.linalg.norm(points[p] - points[q]) for p, q in ((n, b), (m, c))); first = place(points[b]) < place(points[c]) if abs(one - other) < 1e-9 else one < other
+        faces += [[a, m, n], *([[m, b, n], [n, b, c]] if first else [[m, b, c], [m, c, n]])]; inner += [g[a] > 0, g[b] > 0, g[b] > 0]
     return np.array(points), np.array(faces), np.array(inner, bool)

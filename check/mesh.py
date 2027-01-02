@@ -2,7 +2,7 @@
 
     python3 check/mesh.py
 
-Three made-up figures of trunk, arm and leg, each from its own tables, laid by the kit alone: rings cast onto the form, joined at armhole and crotch, refined, mirrored, the edge of a colour cut in. Then the same is asked of faults planted here, which have to be found. OK or FAULT lines; ends with 1 when one is a FAULT."""
+Three made-up figures of trunk, arm and leg, each from its own tables, laid by the kit alone: rings cast onto the form, joined at armhole and crotch, refined, mirrored, the edge of a colour cut in. Then small pieces that the kit has to take as they are, or refuse with the right words. Then the same is asked of faults planted here, which have to be found. OK or FAULT lines; ends with 1 when one is a FAULT."""
 import os, sys
 import numpy as np
 sys.dont_write_bytecode = True
@@ -31,7 +31,7 @@ class Figure:
     """The form of the left half in parts, and the skin laid on it."""
     def __init__(s, tall, shoulder, hang, hole, long, neck, trunk, arm, leg):
         s.u, s.hole, s.long, s.neck = tall / 1.7, hole, long, neck; s.T, s.A, s.L = (table(r) for r in (trunk, arm, leg)); s.crotch, s.hip, s.ankle = min(trunk)[0], max(leg)[0], min(leg)[0]
-        s.edges = lambda p: p[:, 2] - s.crotch + .1 * s.u + .2 * p[:, 1], lambda p: s.crotch + .15 * s.u - p[:, 2]      # of the coloured trousers, above 0 inside: the hem on the thighs, the waist
+        s.stocking = lambda p: s.crotch - .1 * s.u - .2 * p[:, 1] - p[:, 2]      # above 0 below its edge on the thighs
         a = np.radians(hang); s.at = np.array([shoulder[0], 0, shoulder[1]]); s.along = np.array([np.cos(a), 0, -np.sin(a)]); s.up = np.array([np.sin(a), 0, np.cos(a)])
     def trunk(s, p): w, f, b = (t(p[:, 2]) for t in s.T); c = (f + b) / 2; return np.maximum(section(p[:, 0], p[:, 1] - c, w, w, c - f, b - c, 2.2), s.crotch - p[:, 2])
     def arm(s, p): q = p - s.at; u = q @ s.along; h, d = (t(u) for t in s.A); return np.maximum(section(q[:, 1], q @ s.up, d, d, h, h, 2), -u)
@@ -69,9 +69,7 @@ class Figure:
         for q in necks: q = M.add(q); M.strip(q, last); last = q
         M.relax([i for f, b in chest for i in f + b] + free + rows[0], 14); M.relax([i for r in (rows[-2], *legs[:3]) for i in r], 5)
         x, y, z = M.centres().T; M.refine(np.flatnonzero((y < T(z) / 2) & (x < s.at[0] * .8) & (z > pit - .15 * u) & (z < s.at[2]) | (x > s.at[0] * .6) & (np.abs(z - s.crotch - .05 * u) < .07 * u)))
-        P, F = M.whole(); F = np.array(F)
-        for g in s.edges: P, F, _ = cut(P, F, g(P))
-        return P, F, np.all([g(P[F].mean(1)) > 0 for g in s.edges], 0), {"neck": last, "wrist": hand, "ankle": legs[-1]}
+        P, F = M.whole(); return *cut(P, F, s.stocking(P)), {"neck": last, "wrist": hand, "ankle": legs[-1]}
 
 
 def measure(P, F, form):
@@ -105,15 +103,60 @@ def faults(figure, P, F, colour, ends):
     if (n > 1).any(): yield f"{(n > 1).sum()} edges whose two faces are wound against each other, one {at(P[way[n > 1][0]].mean(0))}"
     if bad := fans(F): yield f"{len(bad)} points shared by skins that only touch, one {at(P[bad[0]])}"
     off, turn, bend, due, pair = measure(P, F, figure.form)
-    rim = [i for a, b in pair[colour[pair[:, 0]] != colour[pair[:, 1]]] for i in {*F[a]} & {*F[b]}]; stray = np.min([np.abs(g(P[rim])) for g in figure.edges], 0) if rim else np.ones(1)
+    rim = [i for a, b in pair[colour[pair[:, 0]] != colour[pair[:, 1]]] for i in {*F[a]} & {*F[b]}]; stray = np.abs(figure.stocking(P[rim])) if rim else np.ones(1)
     if stray.max() > 1e-9: yield f"the colour's edge leaves its line by {mm(stray.max())} {at(P[rim[stray.argmax()]])}" if rim else "the colour has no edge"
+    if (wrong := colour != (figure.stocking(mid) > 0)).any(): yield f"{wrong.sum()} faces have the wrong colour, one {at(mid[wrong][0])}"
     if abs(off[k := np.abs(off).argmax()]) > OFF * u: yield f"a face lies {mm(abs(off[k]))} off the form, {at(mid[k])}"
     if turn.min() <= 0: yield f"{(turn <= 0).sum()} faces look into the form, one {at(mid[turn.argmin()])}"
     if (over := (bend < OVER) & (due > 0)).any(): yield f"{over.sum()} faces lie folded over onto their neighbour, one {at(mid[pair[over][0, 0]])}"
+    far, where, n = unlike(P, F, colour)
+    if far > 1e-6 or n: yield f"the halves differ, by {mm(far)} {at(where)} and in {n} faces"
+
+
+def unlike(P, F, colour):
+    """How far the halves differ, where most, and in how many faces."""
     M = P * [-1, 1, 1]; twin, far = np.zeros(len(P), int), np.zeros(len(P))
     for i in range(0, len(P), 500): d = ((M[i:i + 500, None] - P) ** 2).sum(2); twin[i:i + 500] = d.argmin(1); far[i:i + 500] = np.sqrt(d.min(1))
     turned = lambda f: min((f[k], f[(k + 1) % 3], f[(k + 2) % 3]) for k in range(3)); here = {(turned(f), c) for f, c in zip(F.tolist(), colour)}; there = {(turned(f[::-1]), c) for f, c in zip(twin[F].tolist(), colour)}
-    if far.max() > 1e-6 or here != there: yield f"the halves differ, by {mm(far.max())} {at(P[far.argmax()])} and in {len(here - there)} faces"
+    return far.max(), P[far.argmax()], len(here - there)
+
+
+def pieces():
+    """Yields each small case, and what is wrong with it. All but the last lie flat at height 0."""
+    flat = lambda p: p[:, 2]; area = lambda P, F: np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])[:, 2] / 2
+    def laid(points, *faces, off=10): M = Mesh(flat); M.add(np.c_[np.array(points, float) + [off, 0], np.zeros(len(points))]); M.f = list(faces); return M
+    def snapped():
+        P, F, _ = cut(*laid([(0, 0), (6, 4), (1, 1), (-1, 1)], (0, 1, 2), (0, 2, 3)).whole(), np.array([-1, 3, 0, 0] * 2, float)); a = area(P, F)
+        if a.min() < .01: return f"a triangle of {a.min():.3f} is left"
+    yield "a corner whose move would flatten the face beside it", snapped
+    def concave(split):      # own: its corners, and the middle of the edge it shares with the one that is split
+        M = laid([(0, 0), (1, 1), (2, 0), (1, 3), (-3, 1), (-2, 2)], (0, 1, 2, 3)); own = {*range(4)}
+        if split: M.f.append((1, 0, 4, 5)); M.refine([1]); own |= {int(np.argmin([np.abs(p - [10.5, .5, 0]).sum() for p in M.p]))}
+        P, F = M.whole(); a = area(P, np.array([f for f in F if {*f} <= own]))
+        if (a <= 0).any() or abs(a.sum() - 2) > 1e-9: return f"its parts are {a.round(2)} large, and it is 2"
+    yield "a concave face", lambda: concave(False)
+    yield "a concave face beside one that is split", lambda: concave(True)
+    def rim():
+        M = Mesh(flat); a = np.radians(np.arange(6) * 60); ring = np.c_[1 - np.cos(a), np.sin(a), 0 * a]; ring[0] = 0; M.strip(M.add(ring), M.add(ring * [.8, 1, 1] + [.2, 0, 1]), True); P, F = M.whole()
+        if len(P) != 24: return f"{24 - len(P)} points are shared"
+    yield "an open rim that touches the middle in one point", rim
+    def even(points, g, *faces):
+        M = laid(points, *faces, off=0); far, _, n = unlike(*cut(*M.whole(), np.array([g[tuple(np.abs(p[:2]))] for p in M.whole()[0].tolist()], float)))
+        if far > 1e-9 or n: return f"the halves differ by {far:.3f} and in {n} faces"
+    yield "a corner equally near to the line on two edges", lambda: even([(1, 0), (0, 1), (2, 2), (0, -1)], {(1, 0): 1, (0, 1): -3, (2, 2): -3, (0, -1): 3}, (0, 2, 1), (0, 1, 3))
+    yield "a cut face with two equal diagonals", lambda: even([(2, 2), (1, 0), (3, 0)], {(2, 2): 1, (1, 0): -1, (3, 0): -1}, (0, 1, 2))
+    def shared():
+        M = laid([(0, 0), (1, 0), (2, 0), (2, 1)]); M.strip([0, 1, 2], [0, 1, 3])
+        if [len(f) for f in M.f] != [3]: return f"faces of {[len(f) for f in M.f]} corners"
+        M.whole()
+    yield "two rows that share an edge", shared
+    def still(): M = laid([(0, 0), (1, 0), (1, 1)], (0, 1, 2)); M.pinned = {0, 1, 2}; M.relax([0, 1, 2], 2)
+    yield "evening out where every point is pinned", still
+    def rays():
+        try: cast(lambda p: np.linalg.norm(p, axis=1) - 1, np.array([[2., 0, 0], [0, 0, 0], [0, 0, 0]]), [[1, 0, 0]] * 3, .5)
+        except ValueError as e: return None if "1 of 3 rays begin outside" in str(e) and "2 of 3 rays find no way out" in str(e) else str(e)
+        return "nothing is refused"
+    yield "rays that begin outside, and others without a way out", rays
 
 
 def planted():
@@ -132,6 +175,9 @@ def planted():
     kept = Mesh.middle; Mesh.middle = lambda M: np.abs([p[0] for p in M.p]) < 1e-7
     try: yield "thighs that share all points where they touch", any("more than two" in f for f in faults(figure, *figure.lay()))
     finally: Mesh.middle = kept
+    kept = globals()["cut"]; globals()["cut"] = lambda *a: (lambda P, F, inner: (P, F, ~inner))(*kept(*a))
+    try: yield "a cut that takes outside for inside", any("wrong colour" in f for f in faults(figure, *figure.lay()))
+    finally: globals()["cut"] = kept
     i, o, f, b = (float(t(.7)) for t in figure.L); c = np.array([(i + o) / 2, (f + b) / 2, .7]); inner = near([i + .001, c[1], .7]); twin = near(P[inner] * [-1, 1, 1]); far = cast(figure.both, c, [P[inner] - c], .5)[0]
     yield "thighs that share one point", found("only touch", F=np.where(F == twin, inner, F))
     yield "a ray that stops in the other thigh", far[0] < -.1 and found("off the form", moved((inner, far), (twin, far * [-1, 1, 1])))
@@ -143,5 +189,9 @@ if __name__ == "__main__":
     bad = False
     for name, sizes in FIGURES.items():
         figure = Figure(**sizes); skin = figure.lay(); wrong = [*faults(figure, *skin)]; bad |= bool(wrong); print("FAULT" if wrong else "OK", f"{name}: {len(skin[1])} triangles, closed but for neck, wrists and ankles, unfolded, both halves the same", *wrong, sep="\n  " if wrong else " ")
+    for what, ask in pieces():
+        try: wrong = ask()
+        except Exception as e: wrong = f"{type(e).__name__}: {e}"
+        bad |= bool(wrong); print("FAULT" if wrong else "OK", what + (f": {wrong}" if wrong else ""))
     for what, found in planted(): bad |= not found; print("OK found:" if found else "FAULT not found:", what)
     sys.exit(bad)
