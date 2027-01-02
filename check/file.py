@@ -30,10 +30,10 @@ def walk(d, where, name):
         for k, v in d.items():
             if k == "extras": continue
             table = "accessors" if name in ("attributes", "targets") else "textures" if k == "index" and name.lower().endswith("texture") else HOLDS.get(f"{name}.{k}")
-            if table: [fault(f"{where}.{k} is null") if i is None else index(f"{where}.{k}", i, g.get(table, []), table) for i in (v if isinstance(v, list) else [v])]
+            if table: [fault(f"{where}.{k} is null") if i is None else index(f"{where}.{k}", i, g.get(table, []), table) for i in (v if isinstance(v, list) and k in ("nodes", "children", "joints") else [v])]
             else: walk(v, f"{where}.{k}", k)
 for k in ("scenes", "nodes", "meshes", "skins", "materials", "accessors", "bufferViews", "textures", "images"): walk(g.get(k, []), k, k)
-index("scene", g.get("scene"), g.get("scenes", []), "scenes"); need("asset", g.get("asset", {}), "version")
+"scene" in g and g["scene"] is None and fault("scene is null"); index("scene", g.get("scene"), g.get("scenes", []), "scenes"); need("asset", g.get("asset", {}), "version")
 for i, v in enumerate(g.get("bufferViews", [])):
     if v.get("byteOffset", 0) + v["byteLength"] > len(data): fault(f"bufferViews[{i}] reaches past the end of the data")
 SIZE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}; TYPE = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
@@ -44,12 +44,12 @@ def values(i):
     def part(at, kind, count, n=1):
         v = g["bufferViews"][at["bufferView"]]; s = at.get("byteOffset", 0); w = array(TYPE[kind]); size = n * w.itemsize; step = v.get("byteStride", size)
         if count and s + (count - 1) * step + size > v["byteLength"]: fault(f"accessors[{i}] reaches past the end of its bufferView"); w.frombytes(bytes(count * size)); return w
-        s += v.get("byteOffset", 0); s % w.itemsize and fault(f"accessors[{i}] begins between two numbers"); w.frombytes(data[s:s + count * size] if step == size else b"".join(data[s + k * step:s + k * step + size] for k in range(count))); return w
+        odd = s % w.itemsize; s += v.get("byteOffset", 0); (odd or s % w.itemsize) and fault(f"accessors[{i}] begins between two numbers"); w.frombytes(data[s:s + count * size] if step == size else b"".join(data[s + k * step:s + k * step + size] for k in range(count))); return w
     w = part(a, a["componentType"], most, n) if "bufferView" in a else array(TYPE[a["componentType"]], [0]) * (most * n)
     if (p := a.get("sparse")) is None: return n, w
     count, at, new = p.get("count"), p.get("indices") or {}, p.get("values") or {}
     if type(count) is not int or not 0 < count <= most or at.get("componentType") not in (5121, 5123, 5125) or "bufferView" not in at.keys() & new.keys(): fault(f"accessors[{i}] has a sparse part whose count, indices or values are missing or impossible"); return n, w
-    if any("byteStride" in g["bufferViews"][x["bufferView"]] for x in (at, new)): fault(f"accessors[{i}] has sparse data with a byteStride"); return n, w
+    if any(g["bufferViews"][x["bufferView"]].keys() & {"byteStride", "target"} for x in (at, new)): fault(f"accessors[{i}] has sparse data with a byteStride or a target"); return n, w
     at, new = part(at, at["componentType"], count), part(new, a["componentType"], count, n)
     if at[-1] >= most or any(x >= y for x, y in zip(at, at[1:])): fault(f"accessors[{i}] has sparse indices that do not rise, or reach past its", most, "points"); return n, w
     for k, j in enumerate(at): w[j * n:j * n + n] = new[k * n:k * n + n]
