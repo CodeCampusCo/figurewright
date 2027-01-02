@@ -70,6 +70,9 @@ export class Player {
     this.flat = flat;
     this.restZ = vrm.humanoid.normalizedRestPose.hips.position[2];
     this.hipsLimit = HIPS_LIMIT * vrm.humanoid.normalizedRestPose.hips.position[1];
+    // three-vrm (3.5.5, and still 3.7.0) measures a spring joint's length to where its child stood a frame ago: a fast body makes it too long or too short, and it jumps
+    const renew = (node, top) => { if (node && node !== top) { renew(node.parent, top); node.updateWorldMatrix(false, false); } };
+    for (const joint of vrm.springBoneManager?.joints ?? []) { const update = joint.update; joint.update = function (dt) { renew(this.child, this.bone); update.call(this, dt); }; }
     this.clear();
   }
 
