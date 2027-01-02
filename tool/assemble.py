@@ -21,7 +21,7 @@ bpy.context.view_layer.update()
 for o in meshes:   # bake the places in: weights and chains are worked out in the character's own space
     m = o.matrix_world.copy(); o.parent = None; o.matrix_world.identity(); o.data.transform(m)
 for o in meshes:   # on a true plane the importer takes faces for flat shaded, and each would get points of its own: where nobody sees the normals, they become those of a ball as far behind the piece as it reaches
-    if o.data.materials and all(vrm.unseen(S, m.name, extras.get(m.name, {})) for m in o.data.materials) and not all(f.use_smooth for f in o.data.polygons):
+    if o.data.materials and all(m and vrm.unseen(S, m.name, extras.get(m.name, {})) for m in o.data.materials) and not all(f.use_smooth for f in o.data.polygons):
         P = [v.co for v in o.data.vertices]; mid = sum(P, Vector()) / len(P); back = mid - sum((f.normal * f.area for f in o.data.polygons), Vector()).normalized() * max((p - mid).length for p in P)
         o.data.shade_smooth(); o.data.normals_split_custom_set_from_vertices([(p - back).normalized() for p in P])
 
