@@ -117,16 +117,19 @@ class Clip(Glb):
 def motions(own=False):
     """What motions.json names, by id; with own, what the user has in local/motions instead, but for ids that are taken."""
     folder = "local/motions" if own else "motions"
-    file, taken = os.path.join(HERE, "..", folder, "motions.json"), {"t-pose", *motions()} if own else {}
+    file, taken = os.path.join(HERE, "..", folder, "motions.json"), {*HELD, *motions()} if own else {}
     if own and not os.path.exists(file): return {}
     try: return {m["id"]: {**m, "folder": folder} for m in json.load(open(file, encoding="utf-8")) if m["id"] not in taken}
     except (ValueError, TypeError, KeyError) as e: sys.exit(f"{folder}/motions.json cannot be read: {e!r}")
 
 
+HELD = ("t-pose", "arms-slanting", "arms-overhead")      # the preview has these besides the motions
+
+
 def known(id):
     """A motion by its id, one of the user's own too, which are read only for an id that is not the tool's."""
     if m := motions().get(id) or motions(own=True).get(id): return m
-    if id.startswith("pose*"): sys.exit("a pose by hand is shown by the checks that use the preview, such as check/sheet.sh")
+    if id.startswith("pose*"): sys.exit("a pose by hand is shown by check/look.py and by the checks that use the preview, such as check/sheet.sh")
     sys.exit(f"no motion {id}; there are {', '.join([*motions(), *motions(own=True)])}")
 
 
@@ -233,9 +236,9 @@ def follow(vrm, changed):
     return out
 
 
-def swung(file, asked):
-    """What stand gives, with everything on springs hanging or swinging as in the preview, for each thing asked of check/swing.mjs. None where that cannot be had; it says why."""
-    if not Glb(file).g["extensions"].get("VRMC_springBone", {}).get("springs"): why = "the file has no springs"
+def swung(file, asked, always=False):
+    """What stand gives, with everything on springs hanging or swinging as in the preview, for each thing asked of check/swing.mjs. None where that cannot be had; it says why. always: a file without springs too, for a pose that only the preview knows."""
+    if not always and not Glb(file).g["extensions"].get("VRMC_springBone", {}).get("springs"): why = "the file has no springs"
     elif not shutil.which("node"): why = "node is not on PATH"
     else:
         r = subprocess.run(["node", os.path.join(HERE, "swing.mjs"), file], input=json.dumps(asked), capture_output=True, text=True)

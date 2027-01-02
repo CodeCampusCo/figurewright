@@ -11,8 +11,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"): self.send_error(403); return None
         where = os.path.relpath(os.path.realpath(self.translate_path(self.path)), ROOT).split(os.sep)   # where it really leads, links followed
         if where[0] not in OPEN and where != [*OWN, "motions.json"] and not (where[:2] == OWN and where[-1].endswith(".vrma") and os.path.isfile(os.path.join(*where))): self.send_error(404); return None
-        if where == [*OWN, "motions.json"] and not os.path.exists(os.path.join(*where)):   # no own motions is no error
-            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", "2"); self.end_headers(); return io.BytesIO(b"[]")
+        none = b"[]" if where == [*OWN, "motions.json"] else b"null" if where[0] == "characters" and where[-1] in ("index.json", "sheet.json", "ask.json") else None
+        if none and not os.path.exists(os.path.join(*where)):   # the page asks for what need not be there, and a browser notes each 404 as an error
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(none))); self.end_headers(); return io.BytesIO(none)
         return super().send_head()
     def log_message(self, *_): pass
 

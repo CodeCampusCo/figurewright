@@ -41,7 +41,7 @@ Seen from: 40° towards its left side, whole body
 Open: http://127.0.0.1:8797/preview/?character=mira&motion=run&t=0.35&yaw=40&spots=...
 ```
 
-The page shows a new build by itself.
+The page shows a new build by itself. Where a character has more than one outfit, each has a button with its picture. "Surface" shows the figure in colour, in clay, as a wireframe or with its joints; there, in one of the three standing poses at the top of the list, you can drag the joints to try a pose, and what goes beyond a real body turns red.
 
 ## For agents
 

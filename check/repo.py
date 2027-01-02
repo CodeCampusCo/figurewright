@@ -108,6 +108,7 @@ def own():
             server.stdout.readline()      # it says so when it listens
             yield SEEN
             if got("local/motions/motions.json") != b"[]": yield "without own motions the preview gets no empty list"
+            if got("characters/nobody/sheet.json") != b"null" or got("characters/nobody/out/nobody.vrm") != 404: yield "what a character need not have is an error, or its missing file is none"
             os.makedirs(os.path.join(home, "local/motions"))
             clip = json.loads(text("motions/motions.json"))[1]
             shutil.copy(f"motions/{clip['files'][0]['file']}.vrma", os.path.join(home, "local/motions/mine.vrma"))
@@ -126,6 +127,7 @@ def own():
         if (r := place("mine", clip["id"])).returncode: yield f"swing.mjs does not play an own motion: {r.stderr.strip()[-300:]}"
         elif len({json.dumps(p) for p in json.loads(r.stdout)}) != 1: yield "swing.mjs: an own motion stands otherwise than the same clip of the tool"
         if (r := check("look.py", figure, os.path.join(home, "out.png"), "mine", ".4")).returncode: yield f"look.py does not play an own motion: {(r.stdout + r.stderr).strip()[-300:]}"
+        if (r := check("look.py", figure, os.path.join(home, "out.png"), "pose*leftUpperArm_0_0_40", "0")).returncode: yield f"look.py does not show a pose made by hand: {(r.stdout + r.stderr).strip()[-300:]}"
         if "mine" in json.loads(check("pose.py", "moments").stdout): yield "the checks play an own motion that nobody named"
         yield SEEN
         if "No motion" not in place("nobody").stderr: yield "swing.mjs does not say that it knows no such motion"
@@ -435,6 +437,10 @@ def tones():
         file = os.path.join(home, "strips.vrm")
         figure.save(file)
         vrm = look.Vrm(file)
+        head, chest = figure.bone["head"], figure.bone["chest"]
+        figure.parts = [(*shape, [{chest if k == head else k: v for k, v in w.items()} for w in weights], faces) for *shape, weights, faces in figure.parts]
+        figure.save(file)
+        if look.Vrm(file).head is not None: yield "a head is found where nothing hangs on one"
     for m in vrm.g["materials"]:
         if m["name"] == "coat": m.update(pbrMetallicRoughness={"baseColorFactor": [1, 0, 0, 1]}, extensions={"VRMC_materials_mtoon": {"shadeColorFactor": [0, 0, 1]}})
     yield SEEN
