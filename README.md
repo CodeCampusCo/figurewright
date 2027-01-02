@@ -12,7 +12,7 @@ There is no modelling by hand. The tool itself uses no online service: Blender, 
 - [Blender](https://www.blender.org) 5.2, as `blender` on PATH, or named in `BLENDER` by a path without spaces
 - Python 3 and bash
 - For the checks: curl, and [agent-browser](https://github.com/vercel-labs/agent-browser) with a browser that has WebGL (`agent-browser install` fetches one)
-- For the checks without a browser (`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `mouth.py`, `locks.py`, `repo.py`): numpy; the Python inside Blender has it. For `repo.py`, and for skirts and hair that swing in the others, also [node](https://nodejs.org) 22.15 or later (of 23, 23.5)
+- For the checks without a browser (`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `mouth.py`, `mouth_inside.py`, `locks.py`, `repo.py`): numpy; the Python inside Blender has it. For `repo.py`, and for skirts and hair that swing in the others, also [node](https://nodejs.org) 22.15 or later (of 23, 23.5)
 - Optional: an image tool for the agent, to draw the sheets; OpenCV, to read lines off them
 
 ## Start
