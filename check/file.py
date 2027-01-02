@@ -30,13 +30,13 @@ def walk(d, where, name):
         for k, v in d.items():
             if k == "extras": continue
             table = "accessors" if name in ("attributes", "targets") else "textures" if k == "index" and name.lower().endswith("texture") else HOLDS.get(f"{name}.{k}")
-            if table: [index(f"{where}.{k}", i, g.get(table, []), table) for i in (v if isinstance(v, list) else [v])]
+            if table: [fault(f"{where}.{k} is null") if i is None else index(f"{where}.{k}", i, g.get(table, []), table) for i in (v if isinstance(v, list) else [v])]
             else: walk(v, f"{where}.{k}", k)
 for k in ("scenes", "nodes", "meshes", "skins", "materials", "accessors", "bufferViews", "textures", "images"): walk(g.get(k, []), k, k)
 index("scene", g.get("scene"), g.get("scenes", []), "scenes"); need("asset", g.get("asset", {}), "version")
 for i, v in enumerate(g.get("bufferViews", [])):
     if v.get("byteOffset", 0) + v["byteLength"] > len(data): fault(f"bufferViews[{i}] reaches past the end of the data")
-SIZE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}; TYPE = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
+SIZE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}; TYPE = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
 @functools.cache
 def values(i):
     """How many numbers a point of an accessor has, and all of them: zeros where it has no data, and over them what its sparse part names."""
@@ -44,16 +44,19 @@ def values(i):
     def part(at, kind, count, n=1):
         v = g["bufferViews"][at["bufferView"]]; s = at.get("byteOffset", 0); w = array(TYPE[kind]); size = n * w.itemsize; step = v.get("byteStride", size)
         if count and s + (count - 1) * step + size > v["byteLength"]: fault(f"accessors[{i}] reaches past the end of its bufferView"); w.frombytes(bytes(count * size)); return w
-        s += v.get("byteOffset", 0); w.frombytes(data[s:s + count * size] if step == size else b"".join(data[s + k * step:s + k * step + size] for k in range(count))); return w
+        s += v.get("byteOffset", 0); s % w.itemsize and fault(f"accessors[{i}] begins between two numbers"); w.frombytes(data[s:s + count * size] if step == size else b"".join(data[s + k * step:s + k * step + size] for k in range(count))); return w
     w = part(a, a["componentType"], most, n) if "bufferView" in a else array(TYPE[a["componentType"]], [0]) * (most * n)
     if (p := a.get("sparse")) is None: return n, w
-    count, at, new = p.get("count"), p.get("indices", {}), p.get("values", {})
+    count, at, new = p.get("count"), p.get("indices") or {}, p.get("values") or {}
     if type(count) is not int or not 0 < count <= most or at.get("componentType") not in (5121, 5123, 5125) or "bufferView" not in at.keys() & new.keys(): fault(f"accessors[{i}] has a sparse part whose count, indices or values are missing or impossible"); return n, w
+    if any("byteStride" in g["bufferViews"][x["bufferView"]] for x in (at, new)): fault(f"accessors[{i}] has sparse data with a byteStride"); return n, w
     at, new = part(at, at["componentType"], count), part(new, a["componentType"], count, n)
     if at[-1] >= most or any(x >= y for x, y in zip(at, at[1:])): fault(f"accessors[{i}] has sparse indices that do not rise, or reach past its", most, "points"); return n, w
     for k, j in enumerate(at): w[j * n:j * n + n] = new[k * n:k * n + n]
     return n, w
 if not faults:   # the numbers can be read only when the indices hold
+    for i in range(len(g.get("accessors", []))):
+        if not all(map(math.isfinite, values(i)[1])): fault(f"accessors[{i}] holds a number that is not finite")
     for node in N:
         if "mesh" not in node: continue
         m = g["meshes"][node["mesh"]]
@@ -65,7 +68,6 @@ if not faults:   # the numbers can be read only when the indices hold
                 if isinstance(t, dict) and "index" in t and f"TEXCOORD_{t.get('texCoord', 0)}" not in A: fault(where, "lacks the texture coordinates", t.get("texCoord", 0), "that", paint.get("name"), "asks for")
             for name, i in [*A.items(), *[(f"target {t} {n}", i) for t, T in enumerate(p.get("targets", [])) for n, i in T.items()]]:
                 if g["accessors"][i]["count"] != count: fault(where, name, "has", g["accessors"][i]["count"], "points, not", count)
-                if not all(map(math.isfinite, values(i)[1])): fault(where, name, "holds a number that is not finite")
             if "indices" in p and (most := max(values(p["indices"])[1], default=0)) >= count: fault(where, "has a corner at point", most, "of", count)
             if "skin" in node:
                 if "JOINTS_0" not in A or "WEIGHTS_0" not in A: fault(where, "has a skin but no weights"); continue
