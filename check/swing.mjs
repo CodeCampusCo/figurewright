@@ -26,7 +26,8 @@ const file = await loader.parseAsync(read(process.argv[2]), ""), vrm = file.user
 const settle = () => { vrm.scene.updateMatrixWorld(true); for (const o of nodes) if (!o.parent) o.updateMatrixWorld(true); };   // some may lie outside the scene
 const list = folder => { const file = new URL(`../${folder}/motions.json`, import.meta.url); return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : []; };
 const stage = Object.assign(new Stage(), {vrm, player: new Player(vrm), clips: {__proto__: null}, travelled: 0, grid: new THREE.Object3D(), motions: list("motions")});
-const asked = JSON.parse(fs.readFileSync(0)); if (asked.some(a => a.motion && a.motion !== "t-pose" && !stage.motions.some(m => m.id === a.motion))) stage.own = list("local/motions");   // read only for one that is not the tool's
+const asked = JSON.parse(fs.readFileSync(0)); if (asked.some(a => a.motion && !stage.named(a.motion))) stage.own = list("local/motions");   // read only for one that is not the tool's
+const odd = asked.flatMap(a => a.motion ? stage.odd(a.motion) : []); if (odd.length) { console.error(`neither a held pose nor a bone of this figure with three numbers: ${odd.join(", ")}`); process.exit(1); }
 vrm.update(0);
 
 // A pose is held until nothing on springs gets further than STILL metres from its place within a second, for MOST seconds at the longest. Both are chosen. The preview holds a moment for one second, which left a skirt up to 2 cm from its rest.

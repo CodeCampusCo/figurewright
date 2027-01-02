@@ -119,8 +119,8 @@ def motions(own=False):
     folder = "local/motions" if own else "motions"
     file, taken = os.path.join(HERE, "..", folder, "motions.json"), {*HELD, *motions()} if own else {}
     if own and not os.path.exists(file): return {}
-    try: return {m["id"]: {**m, "folder": folder} for m in json.load(open(file, encoding="utf-8")) if m["id"] not in taken}
-    except (ValueError, TypeError, KeyError) as e: sys.exit(f"{folder}/motions.json cannot be read: {e!r}")
+    try: return {m["id"]: {**m, "folder": folder} for m in json.load(open(file, encoding="utf-8")) if m["id"] not in taken and not (own and m["id"].startswith("pose*"))}
+    except (ValueError, TypeError, KeyError, AttributeError) as e: sys.exit(f"{folder}/motions.json cannot be read: {e!r}")
 
 
 HELD = ("t-pose", "arms-slanting", "arms-overhead")      # the preview has these besides the motions
