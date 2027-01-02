@@ -63,7 +63,7 @@ function chosen() { const {id, turns, from} = stage.motion; motionButtons.forEac
 /// Posing by hand: what was before each drag since a pose was last chosen, and the two buttons.
 const past = []; function showPosing(text) {
   const {still, motion, clay} = stage, undo = still && past.length; if (!still) { stage.lit = null; $("canvas").style.cursor = ""; }
-  $("posing").hidden = bare || !still || clay !== "rig" && !motion.by && !undo; $("undo").hidden = !undo; $("reset").hidden = !motion?.by; $("turned").textContent = text ?? (undo || motion?.by ? "" : "Drag a dot to move a bone, its line to twist it, beside them to turn the view · two fingers or Shift + drag to move it");
+  $("posing").hidden = bare || !still || clay !== "rig" && !motion.by && !undo; $("undo").hidden = !undo; $("reset").hidden = !motion?.by; $("turned").textContent = text ?? (undo || motion?.by ? "" : "Drag a dot to move a bone, its line to twist it, beside them to turn the view, with Shift to move it");
 }
 $("reset").onclick = () => { past.push(stage.motion.id); play(stage.motion.from.id); }; $("undo").onclick = () => play(past.pop());
 
@@ -141,14 +141,11 @@ const spot = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX
 function release() { if (stage.grip) letGo(); else if (drag) drag.hold = null; }
 canvas.onpointercancel = e => { if (others(e)) return; letGo(); canvas.classList.remove("turning"); };
 canvas.onpointerup = async e => { if (others(e)) return; const d = drag; letGo(); canvas.classList.remove("turning"); if (!d || d.far >= 4 || d.pan || !stage.vrm) return; playing(false); const r = canvas.getBoundingClientRect(), own = home(stage.name); let {vrm} = stage, m = await stage.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); while (m && stage.vrm !== vrm) { vrm = stage.vrm; m = vrm && home(stage.name) === own ? await stage.spotAt(m.rest, m.material) : null; } if (m) { stage.marks.push(m); list(); $("marks").lastChild.querySelector("textarea").focus(); } };
-/// Two fingers on a touchpad come as a wheel. What tells them apart: whole lines (Firefox) or steps of 120 are a wheel's; a part sideways, or a wheelDelta of exactly three times the way, a touchpad's. Whatever is in doubt is a wheel. Settled by the first event, until none came for a fifth of a second (chosen). A pinch has ctrlKey.
-let scroll = {at: -1e9}; canvas.addEventListener("wheel", e => {
-  e.preventDefault(); $("hint").hidden = true; const lines = e.deltaMode, {deltaX: x, deltaY: y, wheelDeltaY: w} = e; if (e.ctrlKey) { zoomBy(Math.exp(-y * 0.01)); return; } if (!x && !y) return;   // deltaMode is read first: Firefox gives pixels to whoever does not ask
-  if (e.timeStamp - scroll.at > 200) scroll.slides = !lines && (x !== 0 || w === -3 * y && w % 120 !== 0); scroll.at = e.timeStamp;
-  if (scroll.slides) { view.pan[0] += x * stage.perPixel; view.pan[1] -= y * stage.perPixel; keep(); } else zoomBy(Math.exp(-y * (lines ? 33 : 1) * 0.0015));
+/// A wheel, or two fingers on a touchpad: zooms, or with Shift moves the view as content is scrolled. How it begins it goes on, since a touchpad rolls out for a while after the fingers and the key are gone: until none came for a tenth of a second (chosen).
+const scroll = {at: -1e9}; canvas.addEventListener("wheel", e => {
+  e.preventDefault(); $("hint").hidden = true; if (e.timeStamp - scroll.at > 100) scroll.moves = e.shiftKey && !e.ctrlKey; scroll.at = e.timeStamp;
+  if (scroll.moves) { view.pan[0] += e.deltaX * stage.perPixel; view.pan[1] -= e.deltaY * stage.perPixel; keep(); } else zoomBy(Math.exp(-e.deltaY * 0.0015));
 }, {passive: false});
-// Safari tells of a pinch in its own way
-let zoomed = 1; canvas.addEventListener("gesturestart", e => { e.preventDefault(); zoomed = view.zoom; }); canvas.addEventListener("gesturechange", e => { e.preventDefault(); zoomBy(zoomed * e.scale / view.zoom); });
 
 function draw() {
   stage.draw(); const [w, h] = stage.size(); stage.marks.forEach((m, i) => { const [x, y] = stage.onScreen(m), pin = $("pins").children[i]; if (pin) pin.style.transform = `translate(${x * w}px,${y * h}px)`; });
