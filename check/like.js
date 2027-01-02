@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 
-const q = new URLSearchParams(location.search), HOME = `../characters/${q.get("character")}/`, S = await (await fetch(HOME + "limits.json", {cache: "no-store"})).json(), Z = 2;
+const q = new URLSearchParams(location.search), [WHO, OUTFIT] = q.get("character").split("/"), HOME = `../characters/${WHO}/`, S = await (await fetch(HOME + "limits.json", {cache: "no-store"})).json(), Z = 2;
 const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
 const sheet = await createImageBitmap(await (await fetch(HOME + S.sheet)).blob());
 const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true}), scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -48,7 +48,7 @@ function island(c, w, box, view) {
 function patch(c, w, box, view) { const [bx, by] = view.box; let n = 0; for (let y = (box[1]-by)*Z; y < (box[3]-by)*Z; y++) for (let x = (box[0]-bx)*Z; x < (box[2]-bx)*Z; x++) n += c[y*w+x] === 2; return n/Z/Z; }
 
 window.like = async () => {
-  const vrm = (await loader.loadAsync(`${HOME}out/${q.get("character")}.vrm`)).userData.vrm; vrm.scene.traverse(o => { o.frustumCulled = false; }); scene.add(vrm.scene); for (let i = 0; i < 90; i++) vrm.update(1/60);
+  const vrm = (await loader.loadAsync(`${HOME}out/${OUTFIT ? OUTFIT + "/" : ""}${WHO}.vrm`)).userData.vrm; vrm.scene.traverse(o => { o.frustumCulled = false; }); scene.add(vrm.scene); for (let i = 0; i < 90; i++) vrm.update(1/60);
   const report = {};
   for (const [name, view] of Object.entries(S.views)) {
     const [x0, y0, x1, y1] = view.box, w = (x1-x0)*Z, h = (y1-y0)*Z, ref = pixels(w, h, g => { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(sheet, x0, y0 + view.down, x1-x0, y1-y0, 0, 0, w, h); }), R = classes(ref, w, h);
