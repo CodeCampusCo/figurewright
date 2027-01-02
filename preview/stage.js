@@ -4,11 +4,12 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { Player, loadMotion, toRotation, toVector } from "./player.js";
+import {beyond} from "./limits.js";
 
 const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4, GAIN = 12, TWIST = 0.5;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen); metres a second gained or lost in each second by one who sets off or stops, so that the hair is not torn along (chosen); degrees that a held bone twists for each pixel (chosen)
 const AXES = {x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1)};
 /// How each kind of joint is drawn in the rig: colour, and half its dot in pixels.
-const LEFT = [0x3b9be0, 5], RIGHT = [0xee7d4a, 5], MIDDLE = [0xffffff, 5], HELPER = [0xa58bd6, 2.2], SPRING = [0x7fa65a, 2.2];
+const LEFT = [0x3b9be0, 5], RIGHT = [0xee7d4a, 5], MIDDLE = [0xffffff, 5], HELPER = [0xa58bd6, 2.2], RED = new THREE.Color(0xff0000), SPRING = [0x7fa65a, 2.2];
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
@@ -125,10 +126,16 @@ export class Stage {
   /// Puts dots and lines where the joints are now, as large on the screen from near as from far.
   #follow() {
     const {scene} = this.vrm, at = n => scene.worldToLocal(V().setFromMatrixPosition(n.matrixWorld)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), k = this.perPixel / scene.scale.x; scene.updateMatrixWorld(true);
-    const near = scene.worldToLocal(this.camera.position.clone());
-    for (const {joints, lines, dots} of this.rig) { joints.forEach((j, i) => { const {node, from} = j, r = j.off ? 0 : j.r, lit = this.lit?.joint === j ? this.lit.twist ? [2.4, 1] : [1, 1.5] : [1, 1]; const p = at(node), a = from ? at(from) : p, d = p.clone().sub(a), long = d.length();
-      lines.setMatrixAt(i, m.compose(a, q.setFromUnitVectors(V(0, 1, 0), long ? d.normalize() : V(0, 1, 0)), V(r * 0.3 * k * lit[0], long, r * 0.3 * k * lit[0])));
-      dots.setMatrixAt(i, m.compose(p.addScaledVector(near.clone().sub(p).normalize(), r * k), this.camera.quaternion, V(1, 1, 1).multiplyScalar(r * k * lit[1]))); }); lines.instanceMatrix.needsUpdate = dots.instanceMatrix.needsUpdate = true; }
+    const near = scene.worldToLocal(this.camera.position.clone()), red = this.#red();
+    for (const {joints, lines, dots} of this.rig) { joints.forEach((j, i) => { const {node, from} = j, far = [red.turn, red.at].map(x => x.has(j)), r = j.off ? 0 : j.r * (far[1] ? 1.3 : 1), lit = this.lit?.joint === j ? this.lit.twist ? [2.4, 1] : [1, 1.5] : [1, 1]; const p = at(node), a = from ? at(from) : p, d = p.clone().sub(a), long = d.length();
+      lines.setMatrixAt(i, m.compose(a, q.setFromUnitVectors(V(0, 1, 0), long ? d.normalize() : V(0, 1, 0)), V(1, 0, 1).multiplyScalar(r * 0.3 * k * (far[0] ? 1.6 : 1) * lit[0]).setY(long)));
+      [lines, dots].forEach((x, n) => x.setColorAt(i, far[n] ? RED : j.colour)); dots.setMatrixAt(i, m.compose(p.addScaledVector(near.clone().sub(p).normalize(), r * k), this.camera.quaternion, V(1, 1, 1).multiplyScalar(r * k * lit[1]))); }); for (const x of [lines, dots]) x.instanceMatrix.needsUpdate = x.instanceColor.needsUpdate = true; }
+  }
+  /// The joints that a pose by hand takes beyond what people can do: those whose dot is red, and those whose line is. Motions and the poses of the list are there to check the figure and stay as they are.
+  #red() {
+    if (this.redFor?.clip === this.clip && this.redFor.rig === this.rig) return this.redFor; const red = {clip: this.clip, rig: this.rig, at: new Set(), turn: new Set()}; this.redFor = red; if (!this.motion?.by) return red;
+    const h = this.vrm.humanoid, now = this.clip.pose(0).rotations, to = beyond(b => h.getNormalizedBoneNode(b) && (now[b] ?? new THREE.Quaternion()), FLIP(this.vrm) < 0);
+    for (const b of to.at) red.at.add(this.joints.find(j => j.main && j.bone === b && !this.ends.has(j.node))); for (const b of to.turn) red.turn.add(this.#along(b)); return red;
   }
   get rigged() { return this.clay === "rig" || this.skeleton; }
   /// The joint drawn under a point of the picture (0 to 1 from the left and the top), by name, or null.
