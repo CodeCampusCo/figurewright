@@ -3,7 +3,7 @@ import json, math, os, re
 from mathutils import Vector
 import fit
 from moves import fail, joints
-from weights import clamp, mix, rolled, smooth
+from weights import clamp, mix, rises, rolled, smooth
 
 place = lambda p: Vector((p[0], -p[2], p[1]))   # parts.json has y up and z forward, Blender z up and y back
 
@@ -117,7 +117,12 @@ class Chains:
             for a, b in zip(names, names[1:]):
                 p, q = self.bones[a][1], self.bones[b][1]; d = (q - p).normalized(); back = Vector((x - p.x, y - p.y, 0)); back = (back - d * back.dot(d)).normalized() * k["radius"]; made.append((a, p + back, q + back, k["radius"]))
         return made
-    def chest(self, k): U = round(self.bones["head"][1].z / 1.335, 4); t = self.clothed(k, 1 / U); return [("chest", Vector(a) * U, None if b is None else Vector(b) * U, float(r) * U) for a, b, r in fit.fill(fit.seen(t), t, k["count"])]
+    def chest(self, k):
+        U = round(self.bones["head"][1].z / 1.335, 4); t = self.clothed(k, 1 / U); breast = rises(self.S, self.bones, U); made = []
+        for a, b, r in fit.fill(fit.seen(t), t, k["count"]):
+            a, b, r = Vector(a) * U, None if b is None else Vector(b) * U, float(r) * U; mid = a if b is None else (a + b) / 2
+            made.append((("left" if mid.x > 0 else "right") + "Bust" if breast and breast(mid - Vector((0, r, 0))) > .5 else "chest", a, b, r))   # what holds up the front of a breast goes up with it
+        return made
     def arms(self, k):
         t = self.clothed(k); made = []
         for side in ("left", "right"):

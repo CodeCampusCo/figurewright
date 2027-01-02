@@ -10,8 +10,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "../tool")]
-import look, pose, stances, weights
+sys.path[:0] = [os.path.join(HERE, "../tool"), HERE]      # the tool first: both have a chains.py
+import chains, look, pose, stances, weights
 
 OUT, LONG, HIGH, THICK, LOOSE = .14, .23, 1.3, .045, .006      # the arm's joint from the middle, the upper arm, the joint's height, half an arm, a sleeve's room
 ROWS, ACROSS = 96, 32      # rings from the middle to the wrist, points round each
@@ -21,7 +21,7 @@ EVEN = .004      # of a share: what the writer's rounding and the smallest share
 WOUND = -1      # the tube is wound inwards
 LONGER, THIN, SUNK, FAR = 1.8, {"side": .88, "front": .75}, .005, .012      # chosen: how many times as long an edge of the upper side may get, what is left at least of the arm's thickness when it comes up by either way, which share of a sleeve's places may lie under the skin, and metres that one may stand off it. An arm that rolls by nearly half a turn loses most, a third of the way down: there the joint that does not roll and those that do carry the skin together
 DRAWN, STAYS = .004, .002      # metres, chosen: how far the chest 50 mm under the arm's joint rises at least with a shoulder bone raised by 25 degrees, and sinks with one lowered by as much, and how far it may 130 mm under it, where a bust stands out
-BUST, LIFTED, FORM = [HIGH - .03, HIGH - .14], .012, .004      # its upper edge and its fold; metres, chosen: how far it rises at least with a shoulder bone raised by 25 degrees, and by how much one place of it may rise more than another over its fold
+BUST, LIFTED, FORM = [HIGH - .02, HIGH - .1], .012, .004      # its upper edge and its fold; metres, chosen: how far it rises at least with a shoulder bone raised by 25 degrees, and by how much one place of it may rise more than another over its fold
 STEP = .12      # of a share, chosen: how much one joint may gain or lose from one millimetre to the next along an arm of two thirds the usual length
 OUTWARDS = 25      # degrees that the feet point outwards
 turned = lambda *t: pose.matrix(stances.turned(t))
@@ -202,18 +202,38 @@ def chest(f):
 def bust(f):
     """With "bust" a breast rises whole when its shoulder does, the fold with it, and sinks so; the other one, the line between them, the back and what lies a hand's breadth under the fold stay. The arm alone does not move it."""
     P = f.made["Body"][0]
-    x, high = P[:, 0], P[:, 2]
-    front = P[:, 1] < -.05
-    on = front & (x > .07) & (x < .11) & (high > BUST[1] - .005) & (high < BUST[0] - .04)
-    still = (x < .004) | (P[:, 1] > .06) & (high < BUST[0] - .08) | (np.abs(x) < .12) & (high < BUST[1] - .125)
-    for way, by in (("up", 1), ("down", -1)):
-        goes = f.moved("Body", {"leftShoulder": turned(("z", 25 * by))}) - P[:, [0, 2, 1]] * [1, 1, -1]
-        rises = by * goes[on, 1]
-        f.said.append(f"{way} by {1000 * rises.min():.0f} to {1000 * rises.max():.0f} mm")
-        if rises.min() < LIFTED: yield f"{way}: a place of it goes along by {1000 * rises.min():.1f} mm only"
-        if np.ptp(rises) > FORM: yield f"{way}: one place of it goes {1000 * np.ptp(rises):.1f} mm further than another"
-        if (far := np.linalg.norm(goes[still], axis=1).max()) > STAYS: yield f"{way}: what should stay moves by {1000 * far:.1f} mm"
-    if (far := np.linalg.norm(f.moved("Body", {"leftUpperArm": turned(("z", -80))})[on] - (P[:, [0, 2, 1]] * [1, 1, -1])[on], axis=1).max()) > STAYS: yield f"a lowered arm moves it by {1000 * far:.1f} mm"
+    for side, s in (("left", 1), ("right", -1)):
+        x, high, front = s * P[:, 0], P[:, 2], P[:, 1] < -.05
+        on = front & (x > .07) & (x < .11) & (high > BUST[1] - .012) & (high < BUST[0] - .04)
+        if np.abs(high[on] - BUST[1]).min() > .005: yield "no place of the figure lies at the fold"
+        still = (x < .004) | (P[:, 1] > .06) & (high < BUST[0] - .08) | (np.abs(x) < .12) & (high < BUST[1] - .132)
+        if not (high[still] < BUST[1] - .132).any(): yield "no place of the figure lies under the ribs' passage"
+        for way, by in (("up", 1), ("down", -1)):
+            goes = f.moved("Body", {side + "Shoulder": turned(("z", 25 * by * s))}) - P[:, [0, 2, 1]] * [1, 1, -1]
+            rises = by * goes[on, 1]
+            f.said.append(f"{side} {way} by {1000 * rises.min():.0f} to {1000 * rises.max():.0f} mm")
+            if rises.min() < LIFTED: yield f"{side}, {way}: a place of it goes along by {1000 * rises.min():.1f} mm only"
+            if np.ptp(rises) > FORM: yield f"{side}, {way}: one place of it goes {1000 * np.ptp(rises):.1f} mm further than another"
+            if (far := np.linalg.norm(goes[still], axis=1).max()) > STAYS: yield f"{side}, {way}: what should stay moves by {1000 * far:.1f} mm"
+        if (far := np.linalg.norm(f.moved("Body", {side + "UpperArm": turned(("z", -80 * s))})[on] - (P[:, [0, 2, 1]] * [1, 1, -1])[on], axis=1).max()) > STAYS: yield f"the lowered {side} arm moves it by {1000 * far:.1f} mm"
+
+
+def short():
+    """A bust of little height goes up whole in its lower half all the same."""
+    for top, fold in (BUST, (BUST[1] + .03, BUST[1])):
+        share = weights.rises({"bust": [top, fold]}, placed(bones()), 1)
+        if (least := min(share(Vector((.09, -.09, z))) for z in np.linspace(fold, (top + fold) / 2, 9))) < .99: yield f"of one {1000 * (top - fold):.0f} mm high only {least:.2f} goes along"
+
+
+def ride():
+    """What is fitted to the chest to push hair and cloth goes up with the breast that it fills, and only then."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    body("Body", 1, OUT, LONG)
+    on = lambda S: chains.Chains(S, "", [bpy.data.objects["Body"]], placed(bones())).chest({"over": None, "count": 14})
+    for bone, a, b, r in on({"bust": BUST}):
+        mid = a if b is None else (a + b) / 2
+        if (bone != "chest") != (BUST[1] - .02 < mid.z < BUST[0] and abs(mid.x) > .035 and mid.y - r < -.05) or bone != "chest" and (bone == "leftBust") != (mid.x > 0): yield f"one at {np.round(mid, 3)} goes with {bone}"
+    if {c[0] for c in on({})} != {"chest"}: yield "without a bust one goes with something else than the chest"
 
 
 def even(own):
@@ -369,7 +389,7 @@ def refused():
     straight = {**at, "leftUpperArm": ["chest", at["leftUpperArm"][1]]}
     ahead = {**at, "leftHand": ["leftLowerArm", [OUT + LONG, HIGH, LONG]]}
     level = {**at, "head": ["neck", [0, 1.385, .07]]}
-    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("a forearm that points ahead", {"shoulder": "fan"}, ahead), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight), ("a head no higher than its neck", {"shoulder": "fan"}, level), *((f"a bust of {v}", {"shoulder": "fan", "bust": v}, at) for v in ([1.2], [1.1, 1.2], [1.4, 1.2])), ("a bust without the fan", {"bust": BUST}, at)):
+    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("a forearm that points ahead", {"shoulder": "fan"}, ahead), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight), ("a head no higher than its neck", {"shoulder": "fan"}, level), *((f"a bust of {v}", {"shoulder": "fan", "bust": v}, at) for v in ([1.2], [1.1, 1.2], [1.4, 1.2], ["1.27", "1.16"], [True, True], True, False)), ("a bust without the fan", {"bust": BUST}, at)):
         try: weights.fan(S, placed(of), 1)
         except SystemExit as e:
             if not str(e).startswith("WEIGHTS"): yield f"{what}: {e}"
@@ -417,6 +437,8 @@ with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tem
         answer(question, check(f), f.said)
     full.said = []
     answer("a bust rises whole with its shoulder", bust(full), full.said)
+    answer("a low one too", short())
+    answer("what pushes hair off it goes along", ride())
     answer("round it the shares run out evenly", even(weights.field({"shoulder": "fan", "bust": BUST}, placed(bones()), 1.46 / 1.335, rim(1))[0]("Body")))
     answer("a larger figure and one with other arms give the same picture", in_proportion(f, large, other))
     answer("a neck of its own goes with the skin", same_skin())
@@ -453,8 +475,8 @@ with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tem
     large.moved = sunk
     found("an arm that is pinched at the joint itself", (w for w in whole(large) if "as thick" in w))
     found("a head's share that ends at once", seam(lambda p: {"head": .1, "chest": .9} if p.x < .0701 else {"chest": 1}))
-    given(full, "Body", "chest", lambda P: P[:, 1] < BUST[1] + .02, "leftBust")
-    found("a fold that stays when the bust rises", (w for w in bust(full) if "up: a place" in w))
+    given(full, "Body", "chest", lambda P: P[:, 1] < BUST[1] + .004, "rightBust")
+    found("a fold that stays when the bust rises", (w for w in bust(full) if "right, up: a place" in w))
     found("a share of the bust that ends at once", even(lambda p: {"leftBust": .1, "chest": .9} if p.x < .04505 else {"chest": 1}))
     given(f, "Sleeve", "leftUpperArm", lambda P: P[:, 0] > f.joint)      # as with weights of its own
     found("a sleeve without the fan", along(f))
