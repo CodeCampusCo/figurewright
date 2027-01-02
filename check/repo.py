@@ -276,6 +276,49 @@ def covered():
             if "FAULT meta.thumbnailImage" not in r.stdout or r.stderr: yield f"check/file.py does not name a thumbnailImage of {bad!r}: {r.stdout}{r.stderr[-200:]}"
 
 
+def unseen():
+    """tool/lean.py on a made-up head with a mark on its edge, whose normals nobody sees, and with rounding in all changes of normals. First the mark moves beside the head, then one point of the head, then nothing. Then check/file.py is given the file with a sparse table that is spoilt."""
+    import lean
+    figure = made_up.figure()
+    head, (_, at, out, weights, faces) = next((i, p) for i, p in enumerate(figure.parts) if p[0] == "Face/skin")
+    figure.parts.append(("Face/hair", np.vstack([at[:2], at[:2] + [0, .1, 0]]), out[:4], weights[:4], np.array([0, 1, 2, 2, 1, 3])))
+    beside = [{0, 1}, {int(k) for f in faces.reshape(-1, 3) if 40 in f for k in f}, set()]      # the points of the head whose normals change
+    figure.shapes = {head: [], len(figure.parts) - 1: []}
+    for point, near in ((None, beside[0]), (40, beside[1]), (None, beside[2])):
+        moves, turns = np.zeros(at.shape), np.full(at.shape, 1e-7)
+        if point: moves[point] = .01
+        turns[list(near)] = .1
+        figure.shapes[head].append((moves, turns)); figure.shapes[len(figure.parts) - 1].append(([[0, 0, 0]] * 2 + [[0, .01 * (near == beside[0]), 0]] * 2, np.full((4, 3), .1)))
+    with tempfile.TemporaryDirectory() as home:
+        file = os.path.join(home, "made-up.vrm"); figure.save(file)
+        def write(g, data): j = json.dumps(g).encode(); j += b" " * (-len(j) % 4); open(file, "wb").write(b"glTF" + struct.pack("<III", 2, 28 + len(j) + len(data), len(j)) + b"JSON" + j + struct.pack("<I", len(data)) + b"BIN\0" + data)
+        was = pose.Glb(file); g = json.loads(json.dumps(was.g)); data = lean.shapes(g, was.data, [m["name"] == "hair" for m in g["materials"]]); write(g, data)
+        now, face = pose.Glb(file), next(i for i, m in enumerate(g["meshes"]) if "targets" in m["primitives"][0])
+        yield SEEN
+        skin, mark = now.g["meshes"][face]["primitives"]
+        if any("NORMAL" in t for t in mark["targets"]): yield "normals that nobody sees are still in the shapes"
+        for k, (t, near) in enumerate(zip(skin["targets"], beside)):
+            yield SEEN
+            if {*np.flatnonzero(now.table(t["NORMAL"]).any(1)).tolist()} != near: yield f"shape {k} changes other normals of the head than those beside what moves"
+        for m, n in zip(was.g["meshes"], now.g["meshes"]):
+            for p, q in zip(m["primitives"], n["primitives"]):
+                for a, b in [(p["attributes"], q["attributes"]), ({"indices": p["indices"]}, q), *(({"POSITION": t["POSITION"]}, u) for t, u in zip(p.get("targets", []), q.get("targets", [])))]:
+                    for name, i in a.items():
+                        yield SEEN
+                        if (was.table(i) != now.table(b[name])).any(): yield f"{name} has changed"
+        named = [d["bufferView"] for a in now.g["accessors"] for d in (a, *(a.get("sparse", {}).get(k, {}) for k in ("indices", "values"))) if "bufferView" in d]
+        if sorted(named) != list(range(len(now.g["bufferViews"]))) or len(data) >= len(was.data): yield "data that nothing uses is still in the file"
+        sound, sparse = json.dumps(g), skin["targets"][1]["NORMAL"]
+        def over(key, values):      # other numbers in the place of the first ones
+            def change(a, g, data): at = g["bufferViews"][a["sparse"][key]["bufferView"]]["byteOffset"]; data[at:at + len(values)] = values
+            return change
+        for what, change in ((None, lambda *_: None), ("points at bufferViews 9999", lambda a, *_: a["sparse"]["indices"].update(bufferView=9999)), ("points at bufferViews 9999", lambda a, *_: a["sparse"]["values"].update(bufferView=9999)), ("do not rise", over("indices", struct.pack("<2H", 41, 24))), ("do not rise", over("indices", struct.pack("<2H", 24, 24))),
+                             ("do not rise, or reach past", lambda a, *_: a.update(count=40)), ("reaches past the end of its bufferView", lambda a, *_: a["sparse"].update(count=a["sparse"]["count"] + 9)), ("missing or impossible", lambda a, *_: a["sparse"].update(count=0)), ("missing or impossible", lambda a, *_: a["sparse"].pop("values")), ("not finite", over("values", struct.pack("<f", float("nan"))))):
+            yield SEEN
+            g, spoilt = json.loads(sound), bytearray(data); change(g["accessors"][sparse], g, spoilt); write(g, bytes(spoilt)); r = run(sys.executable, "-I", "check/file.py", file)
+            if r.stderr or (what or "OK") not in r.stdout or bool(what) != bool(r.returncode): yield f"check/file.py does not say '{what or 'OK'}': {(r.stdout + r.stderr).strip()[:300]}"
+
+
 def comes_through():
     """check/through.py on made-up skirts, at one moment of a walk: tight ones that move with the legs or stay with the hips, long ones that begin too low or not. The one that stays with the hips also wound inside out. The bounds lie far from what each gives (0, 5328, 5328, 0, 10013). Then a wider one over the first, both sunk into the legs, the wider one deeper (2534)."""
     long = {"chains": 24, "joints": 14, "wider": .03}
@@ -404,7 +447,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("a cover goes in and changes nothing else", covered), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("a cover goes in and changes nothing else", covered), ("shapes lose the normals that nobody sees and nothing else, and a spoilt sparse table is refused", unseen), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():
