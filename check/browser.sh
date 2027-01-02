@@ -1,7 +1,7 @@
 # Sourced by the checks. `page address javascript [picture]` opens a page on the preview's server, runs the script, prints what it returns as plain lines, and may take a picture. What goes wrong is printed instead, and the status is 1.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); SITE=${FIGUREWRIGHT_URL:-http://127.0.0.1:${FIGUREWRIGHT_PORT:-8797}}
 curl -sf -o /dev/null "$SITE/preview/" || { echo "The preview is not running: python3 preview/serve.py"; exit 1; }
-WHO=${1%%/*} BUILT="$HERE/../characters/${1%%/*}/out" AS=${1//\//-}; [[ $1 != */* ]] || BUILT="$BUILT/${1#*/}"   # the first argument is character or character/outfit: whose folder, where its files are, what its pictures are called
+WHO=${1%%/*} BUILT="$HERE/../characters/${1%%/*}/out" AS=${1//\//.}; [[ $1 != */* ]] || BUILT="$BUILT/${1#*/}"   # the first argument is character or character/outfit: whose folder, where its files are, what its pictures are called, with a dot, which no name has
 LONGEST=600   # seconds that a script may take; chosen, far above the longest check
 page(){ local s="fw-$$-$RANDOM$RANDOM" r bad; ab(){ agent-browser --session "$s" "$@" 2>&1; }
   r=$(answer "$@"); bad=$?; ab close > /dev/null; [ $bad = 0 ] || { echo "$r"; return 1; }

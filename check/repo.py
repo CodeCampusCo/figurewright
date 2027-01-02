@@ -300,6 +300,15 @@ def dressed():
         yield SEEN
         covers = [b"thumbnailImage" in open(os.path.join(home, f), "rb").read() for f in (first, other.split()[0])]
         if covers != [False, True]: yield f"covers in the first outfit and the other: {covers}, not only in the other, which has one"
+        for name in ("all", "long way", "..long"): shutil.copy(os.path.join(home, "outfits/long.json"), os.path.join(home, f"outfits/{name}.json"))
+        shutil.copy(os.path.join(home, "outfits/long.json"), os.path.join(home, "aside.json")); shutil.rmtree(os.path.join(home, "out")); there = sorted(os.listdir(home))
+        for name in ("all", "long way", "..long", "../aside"):
+            yield SEEN
+            r = run("bash", os.path.join(root, "tool/build.sh"), "mira/" + name, env={**os.environ, "BLENDER": os.path.join(root, "blender")})
+            if not r.returncode or "cannot be called" not in r.stdout or sorted(os.listdir(home)) != there: yield f"an outfit called {name!r} is not refused plainly before anything is written: {r.stdout}{r.stderr}"
+        for name in ("all", "long way", "..long"): os.makedirs(os.path.join(home, "out", name)); shutil.copy(os.path.join(root, "figure"), os.path.join(home, "out", name, "mira.vrm"))
+        yield SEEN
+        if (now := build("mira/long")[2]) != ["mira", "mira/long", "mirabel"]: yield f"the page's list holds a name that the build refuses: {now}"
         os.remove(os.path.join(home, "outfits/long.json"))
         yield SEEN
         if (now := build("mira")[2]) != ["mira", "mirabel"]: yield f"an outfit that is gone stays in the page's list: {now}"

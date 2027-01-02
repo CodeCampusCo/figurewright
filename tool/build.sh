@@ -1,12 +1,14 @@
 #!/bin/bash
 # build.sh character[/outfit] [part ...]: makes those parts (all when none is named) side by side, those in "after" once what they rest on is there,
 # then puts characters/<character>/out/<character>.vrm together: whatever parts.json lists, so a character can be looked at before it is whole. A part without a script of its own comes from tool/. characters/<character>/cover.png, if it is there, goes into the file as its cover. outfits/<outfit>.json holds what an outfit has other than parts.json; character/outfit builds that one into out/<outfit>/, with outfits/<outfit>.png as its cover, and character/all the first and every other, each part once. BLENDER names another Blender than the one on PATH.
-T=$(cd "$(dirname "$0")" && pwd); IFS=/ read -r N O <<< "$1"; shift; cd "$T/../characters/$N" || exit 1; B="${BLENDER:-blender} -b --factory-startup --python-exit-code 1"; mkdir -p out
+T=$(cd "$(dirname "$0")" && pwd); IFS=/ read -r N O <<< "$1"; shift; cd "$T/../characters/$N" || exit 1; B="${BLENDER:-blender} -b --factory-startup --python-exit-code 1"
 command -v "${BLENDER:-blender}" > /dev/null || { echo "Blender is not on PATH: install it, or set BLENDER"; exit 1; }
 spec(){ python3 -I -c "import json,sys;S={k: v for f in sys.argv[1:] for k, v in json.load(open(f)).items()};$1" parts.json ${O:+"outfits/$O.json"}; }
 MADE=; W=("$O"); [ "$O" != all ] || { W=(""); for f in outfits/*.json; do [ ! -f "$f" ] || W+=("$(basename "$f" .json)"); done; }
+for O in "${W[@]}"; do [ -z "$O" ] || { [ "$O" != all ] && printf %s "$O" | LC_ALL=C grep -qxE '[A-Za-z0-9_-]+'; } || { echo "An outfit cannot be called '$O': letters, digits, - and _ only, and not all"; exit 1; }
+[ -z "$O" ] || [ -f "outfits/$O.json" ] || { echo "No outfit characters/$N/outfits/$O.json"; exit 1; }; done; mkdir -p out
 one(){ local s="$1.py"; [ -f "$s" ] || s="$T/$1.py"; rm -f "out/$1.glb"; $B --python-expr "import sys; sys.path[:0] = ['$PWD', '$T']" --python "$s" -- "$PWD/out/$1.glb" > "out/$1.log" 2>&1; grep -hE "^(INSIDE|DRAPE)" "out/$1.log"; [ -s "out/$1.glb" ] || { grep -A12 -E "Traceback|Error" "out/$1.log"; echo "FAILED $1"; }; }
-for O in "${W[@]}"; do D=out${O:+/$O}; C=${O:+outfits/$O.png}; C=${C:-cover.png}; [ -z "$O" ] || [ -f "outfits/$O.json" ] || { echo "No outfit characters/$N/outfits/$O.json"; exit 1; }
+for O in "${W[@]}"; do D=out${O:+/$O}; C=${O:+outfits/$O.png}; C=${C:-cover.png}
 [ ! -f "$C" ] || python3 -I "$T/cover.py" "$C" || exit 1
 A=$(spec "print(*[p[4:-4] for p in S['source']])") || exit 1; P=; for p in ${*:-$A}; do case " $MADE " in *" $p "*) continue;; esac; [ ${#W[@]} = 1 ] || case " $A " in *" $p "*) ;; *) continue;; esac; P="$P $p"; done; MADE="$MADE$P"
 L=$(spec "print(*[' '.join(w) for w in S.get('after', [])], sep='\n')")   # "after" in parts.json: parts that rest on others, one wave after another
@@ -19,10 +21,11 @@ for f in "$D/$N.vrm" "$D/$N-release.vrm" "$D/$N-"*.glb; do [ ! -s "$f" ] || pyth
 done; for p in "$@"; do case " $MADE " in *" $p "*) ;; *) echo "FAILED $p: no outfit lists it"; exit 1;; esac; done
 # The page finds the outfits that are built in characters/index.json, as "character/outfit" after their character.
 python3 -I - "$N" <<'P'
-import glob, json, os, sys
-n, file = sys.argv[1], "../index.json"; was = json.load(open(file)) if os.path.exists(file) else []; now = [x for x in was if not x.startswith(n + "/")]
-if n in now: at = now.index(n) + 1; now[at:at] = [f"{n}/{o}" for o in sorted(os.path.basename(f)[:-5] for f in glob.glob("outfits/*.json")) if os.path.exists(f"out/{o}/{n}.vrm")]
+import fcntl, json, os, re, sys
+n, file, new = sys.argv[1], "../index.json", f"../index.json.{os.getpid()}"; lock = os.open("..", os.O_RDONLY); fcntl.flock(lock, fcntl.LOCK_EX)   # two builds at once: one after the other, held until this ends
+was = json.load(open(file)) if os.path.exists(file) else []; now = [x for x in was if not x.startswith(n + "/")]
+if n in now: at = now.index(n) + 1; now[at:at] = [f"{n}/{o}" for o in sorted(f[:-5] for f in (os.listdir("outfits") if os.path.isdir("outfits") else []) if re.fullmatch(r"(?!all\.)[A-Za-z0-9_-]+\.json", f)) if os.path.exists(f"out/{o}/{n}.vrm")]
 if now != was:
-    with open(file + ".new", "w") as f: f.write(json.dumps(now) + "\n")
-    os.replace(file + ".new", file)
+    with open(new, "w") as f: f.write(json.dumps(now) + "\n")
+    os.replace(new, file)
 P

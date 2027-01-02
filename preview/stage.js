@@ -40,14 +40,14 @@ export class Stage {
     try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
-  /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise.
-  async load(name) {
+  /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise. late: whether another was asked for meanwhile; then nothing changes here.
+  async load(name, late = () => false) {
     const [who, outfit] = name.split("/"), url = fileOf(name), r = await fetch(url, {cache: "no-store"});
     if (!r.ok) throw Error(`"${name}" is not built yet. Run tool/build.sh ${name}.`);
     const bytes = await r.arrayBuffer(), spec = {...await json(`../characters/${who}/parts.json`), ...outfit && await json(`../characters/${who}/outfits/${outfit}.json`)}, loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
-    const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (this.vrm) this.scene.remove(this.vrm.scene);
-    this.build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
-    Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {__proto__: null}, marks: [], pieces: null, helpers: null, travelled: 0});
+    const build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
+    const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (late()) return; if (this.vrm) this.scene.remove(this.vrm.scene);
+    Object.assign(this, {name, build, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {__proto__: null}, marks: [], pieces: null, helpers: null, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
@@ -73,7 +73,7 @@ export class Stage {
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
   async play(id, {fresh = false} = {}) {
     const all = [DRAWN, ...this.motions, ...this.own], motion = all.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"; there are ${all.map(m => m.id).join(", ")}`);
-    this.wanted = id; const clip = await (this.clips[id] ??= clipOf(motion, this.vrm, this.own.includes(motion) ? "local/motions" : "motions")); if (this.wanted !== id) return;
+    this.wanted = id; const {vrm} = this, clip = await (this.clips[id] ??= clipOf(motion, this.vrm, this.own.includes(motion) ? "local/motions" : "motions")); if (this.wanted !== id || this.vrm !== vrm) return;
     if (motion.travel) clip.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.going = 0; this.#place(); }
     this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
   }
@@ -122,7 +122,7 @@ export class Stage {
   /// Comes to a moment the way it is reached in play, so that hair and cloth are caught in their swing; one who travels is at full pace, and ends as far from where it was as the moments are apart, by the shorter way round a loop.
   arrive(t) {
     const d = this.clip.duration, end = Math.max(0, Math.min(t, d - 1e-4)), run = this.motion.loop ? end + d * Math.ceil(RUN_UP / d) : end, from = Math.max(0, run - RUN_UP), n = Math.round((run - from) * 60);
-    const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
+    const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.#face(); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
     for (let i = 0; i < n; i++) this.step((run - from) / n);
   }
 
