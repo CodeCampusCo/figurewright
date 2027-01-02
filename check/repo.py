@@ -276,6 +276,35 @@ def covered():
             if "FAULT meta.thumbnailImage" not in r.stdout or r.stderr: yield f"check/file.py does not name a thumbnailImage of {bad!r}: {r.stdout}{r.stderr[-200:]}"
 
 
+def dressed():
+    """tool/build.sh with a stand-in for Blender: all outfits of a character, each part made once, each outfit from its own list into its own folder and with its own cover, and all that are built in the page's list."""
+    import draw
+    with tempfile.TemporaryDirectory() as root:
+        for folder in ("tool", "check"): shutil.copytree(folder, os.path.join(root, folder), ignore=shutil.ignore_patterns("out", "__pycache__"))
+        home, index, log = os.path.join(root, "characters/mira"), os.path.join(root, "characters/index.json"), os.path.join(root, "log"); os.makedirs(os.path.join(home, "outfits"))
+        def put(name, what): open(os.path.join(home, name), "w").write(json.dumps(what))
+        put("parts.json", {"source": ["out/body.glb", "out/skirt.glb"], "after": [["skirt"]]}); put("outfits/long.json", {"source": ["out/body.glb", "out/gown.glb"], "after": [["gown"]]}); put("../index.json", ["mira", "mirabel"])
+        made_up.figure().save(os.path.join(root, "figure")); draw.save(np.full((8, 8, 3), 200.), os.path.join(home, "outfits/long.png"))
+        open(os.path.join(root, "blender"), "w").write(f'#!/bin/bash\nwhile [ "$1" != -- ]; do shift; done; [ $# = 2 ] || shift\necho "${{@:2}}" >> "{log}"; cp "{root}/figure" "$2"\n'); os.chmod(os.path.join(root, "blender"), 0o755)
+        def build(*a):
+            open(log, "w").close(); r = run("bash", os.path.join(root, "tool/build.sh"), *a, env={**os.environ, "BLENDER": os.path.join(root, "blender")})
+            return r.returncode, text(log).replace(os.path.realpath(home) + "/", "").replace(home + "/", "").splitlines(), json.load(open(index))
+        first, other = "out/mira.vrm", "out/long/mira.vrm outfits/long.json"
+        for asked, *want in ((["mira"], 0, ["out/body.glb", "out/skirt.glb", first], ["mira", "mirabel"]),
+                             (["mira/long", "gown"], 0, ["out/gown.glb", other], ["mira", "mira/long", "mirabel"]),
+                             (["mira/all"], 0, ["out/body.glb", "out/skirt.glb", first, "out/gown.glb", other], ["mira", "mira/long", "mirabel"]),
+                             (["mira/all", "gown"], 0, [first, "out/gown.glb", other], ["mira", "mira/long", "mirabel"]),
+                             (["mira/short"], 1, [], ["mira", "mira/long", "mirabel"])):
+            yield SEEN
+            if (got := [*build(*asked)]) != want: yield f"build.sh {' '.join(asked)}: {got}, not {want}"
+        yield SEEN
+        covers = [b"thumbnailImage" in open(os.path.join(home, f), "rb").read() for f in (first, other.split()[0])]
+        if covers != [False, True]: yield f"covers in the first outfit and the other: {covers}, not only in the other, which has one"
+        os.remove(os.path.join(home, "outfits/long.json"))
+        yield SEEN
+        if (now := build("mira")[2]) != ["mira", "mirabel"]: yield f"an outfit that is gone stays in the page's list: {now}"
+
+
 def comes_through():
     """check/through.py on made-up skirts, at one moment of a walk: tight ones that move with the legs or stay with the hips, long ones that begin too low or not. The one that stays with the hips also wound inside out. The bounds lie far from what each gives (0, 5328, 5328, 0, 10013). Then a wider one over the first, both sunk into the legs, the wider one deeper (2534)."""
     long = {"chains": 24, "joints": 14, "wider": .03}
@@ -404,7 +433,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("a cover goes in and changes nothing else", covered), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("a cover goes in and changes nothing else", covered), ("a character's outfits are built apart, and each part once", dressed), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

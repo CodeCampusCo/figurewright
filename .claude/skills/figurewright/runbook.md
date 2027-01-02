@@ -632,6 +632,19 @@ The hair still has keys of its own (`guides`, `ring`, below); these come before 
 
 Hair of characters made by others, for reference: 3 to 7 joints, 4 to 7 cm a bone, stiffness .4 to .85, drag .4, gravity about 0.
 
+## More than one outfit
+
+`parts.json` is the first outfit. Each further one is `characters/<character>/outfits/<outfit>.json` (small letters, digits and dashes; not `all`), in the same form, with only the keys that differ: one that it names takes the place of the whole key in `parts.json`, all others hold for it too, so bones, joints and terms are written once.
+
+    {"source": ["out/body.glb", "out/hands.glb", "out/head.glb", "out/gown.glb", "out/hair_gown.glb"], "after": [["gown"], ["hair_gown"]], "moves": [...]}
+
+- `source` and `moves` are lists, so give them whole, with the entries of the body.
+- All parts lie in one `out/`, so a garment of another cut needs a part name of its own, and so does what its script writes there (`hair_gown.json`). Long hair that lies on the clothes is made anew for each outfit.
+- `tool/build.sh <character>/<outfit> [part ...]` makes `out/<outfit>/<character>.vrm`, an ordinary VRM, with its release and what it holds beside it. `tool/build.sh <character>/all [part ...]` makes the first and all others, each part once: use it after a change to a part they share, since `<character>` alone builds the first outfit only.
+- Its cover is `outfits/<outfit>.png`. Without one it has none, for `cover.png` shows other clothes.
+- The page lists the outfits that are built under "Outfit"; the build writes them into `characters/index.json` as `<character>/<outfit>`. Motion, moment, view and expression stay when the person changes it, and the spots whose material the other outfit has too. The link and the copied text then say `<character>/<outfit>`; for `tool/ask.py` put `character=<character>/<outfit>` into `--view`, together with a motion.
+- The checks that take a character's name take `<character>/<outfit>` too. `part.sh` looks at parts and takes the character alone; `checks.json`, `limits.json` and `sheet.json` are one for all outfits.
+
 ## The cover
 
 `characters/<character>/cover.png` is a source like the drawings: if it is there, `tool/build.sh` puts it into the file and its release (`meta.thumbnailImage`), a square PNG; without it the file has none.

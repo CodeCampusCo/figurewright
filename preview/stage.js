@@ -9,6 +9,8 @@ const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
+/// Where the finished file of "character" or "character/outfit" lies.
+export const fileOf = name => { const [who, outfit] = name.split("/"); return `../characters/${who}/out/${outfit ? outfit + "/" : ""}${who}.vrm`; };
 /// The file's own T-pose, held: what the page opens with. It is not in motions.json, so no check counts it as a motion.
 export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true};
 
@@ -38,10 +40,11 @@ export class Stage {
     try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
+  /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise.
   async load(name) {
-    const url = `../characters/${name}/out/${name}.vrm`, r = await fetch(url, {cache: "no-store"});
+    const [who, outfit] = name.split("/"), url = fileOf(name), r = await fetch(url, {cache: "no-store"});
     if (!r.ok) throw Error(`"${name}" is not built yet. Run tool/build.sh ${name}.`);
-    const bytes = await r.arrayBuffer(), spec = await json(`../characters/${name}/parts.json`), loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
+    const bytes = await r.arrayBuffer(), spec = {...await json(`../characters/${who}/parts.json`), ...outfit && await json(`../characters/${who}/outfits/${outfit}.json`)}, loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
     const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (this.vrm) this.scene.remove(this.vrm.scene);
     this.build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
     Object.assign(this, {name, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {__proto__: null}, marks: [], pieces: null, helpers: null, travelled: 0});
