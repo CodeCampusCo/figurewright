@@ -2,21 +2,29 @@
 // The page and the checks both use it, so an agent sees what a person sees.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { VRMLoaderPlugin } from "@pixiv/three-vrm";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { Player, loadMotion } from "./player.js";
 
 const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4, GAIN = 12;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen); metres a second gained or lost in each second by one who sets off or stops, so that the hair is not torn along (chosen)
+const AXES = {x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1)};
+/// How each kind of joint is drawn in the rig: colour, and half its dot in pixels.
+const LEFT = [0x3b9be0, 5], RIGHT = [0xee7d4a, 5], MIDDLE = [0xffffff, 5], HELPER = [0xa58bd6, 2.2], SPRING = [0x7fa65a, 2.2];
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
 /// Where the finished file of "character" or "character/outfit" lies.
 export const fileOf = name => { const [who, outfit] = name.split("/"); return `../characters/${who}/out/${outfit ? outfit + "/" : ""}${who}.vrm`; };
 /// The file's own T-pose, held: what the page opens with. It is not in motions.json, so no check counts it as a motion.
-export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true};
+export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true, turns: {}};
+/// Arms raised by the side, to look at the shoulders by. Degrees, chosen: above level; forward of straight out; the shoulder bone's share, by the rule of check/lift.py; and the turn outwards, which the upper arm and the elbow share, and the forearm's, told at the hand as in the clips. Together they bring the palm, down in the T-pose, forward at 90 and inward at 180. Each within what a person can do.
+const raised = (id, name, above, ahead, rise, upper, elbow, hand) => ({id, name, loop: true, room: [0.62, 1.42], turns: {Shoulder: [["z", rise]], UpperArm: [["x", -upper], ["z", above], ["y", -ahead], ["z", -rise, "Shoulder"]], LowerArm: [["y", -8], ["x", -elbow]], Hand: [["x", -hand]],
+  ...Object.fromEntries(["Index", "Middle", "Ring", "Little"].flatMap((f, i) => [["Proximal", 8 + 3 * i], ["Intermediate", 14 + 3 * i], ["Distal", 8]].map(([part, bend]) => [f + part, [["z", -bend]]])))}});
+/// What is held: no clip file, and no motion that the checks play. turns: a left bone without its side and its turns about the T-pose's axes, the first done first; the right one mirrors it. A bone named after a turn is the one it makes up for, and without that bone it is left out. room: what the whole-body view takes in, as in VIEWS, so that raised hands are in it, below the buttons too.
+export const HELD = [DRAWN, raised("arms-slanting", "Arms up, slanting", 45, 15, 23, 20, 25, 45), raised("arms-overhead", "Arms up, overhead", 74, 30, 33, 40, 40, 65)];
 
 /// Several files as one motion.
 async function clipOf(motion, vrm, folder) {
-  if (motion === DRAWN) return {duration: 1, pose: () => ({rotations: {}, hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
+  if (motion.turns) return {duration: 1, pose: () => ({rotations: Object.fromEntries(Object.entries(motion.turns).flatMap(([bone, turns]) => [["left", 1], ["right", -1]].filter(([side]) => vrm.humanoid.getNormalizedBoneNode(side + bone)).map(([side, s]) => [side + bone, turns.filter(([, , bone]) => !bone || vrm.humanoid.getNormalizedBoneNode(side + bone)).reduce((q, [axis, by]) => q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], by * (axis === "x" ? 1 : s) * (axis !== "y" && vrm.meta.metaVersion === "0" ? -1 : 1) * Math.PI / 180)), new THREE.Quaternion())]))), hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
   if (!motion.files?.length) throw Error("it names no files");
   const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../${folder}/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
@@ -25,7 +33,7 @@ async function clipOf(motion, vrm, folder) {
 export class Stage {
   view = {yaw: 0, pitch: 4, zoom: 1, frame: "body", pan: [0, 0]};
   motions = []; own = [];   // the tool's, which the checks play, and the user's in local/motions
-  speed = 1; going = 0; paused = false; face = null; gaze = null; clay = false; skeleton = false; hidden = new Set(); marks = [];
+  speed = 1; going = 0; paused = false; face = null; gaze = null; clay = false; skeleton = false; colliders = false; hidden = new Set(); marks = [];
   static async create(canvas, size) { const s = new Stage(); await s.#start(canvas, size); return s; }
   async #start(canvas, size) {
     this.size = size;   // () => [width, height]
@@ -37,7 +45,7 @@ export class Stage {
     this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
     this.metres = new THREE.GridHelper(40, 40, 0xb0aba0, 0xb0aba0); this.metres.visible = false; this.grid.add(this.metres);   // shown to one who travels: at a run the fine lines pass too fast for the eye
     this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
-    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
+    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [...HELD, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
   /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise.
@@ -52,9 +60,14 @@ export class Stage {
     if (m) await (clips[motion] = this.#clip(m, vrm)).catch(() => {});   // play() tells what is wrong with it
     return () => this.#put({name, build, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips});
   }
+  /// Takes the figure away, and what it holds on the graphics card.
+  drop() {
+    for (const o of this.vrm ? this.meshes : []) o.material = o.userData.own;   // clay stays for the next one
+    for (const {lines, dots} of this.rig ?? []) { lines.dispose(); dots.dispose(); } if (this.vrm) { this.scene.remove(this.vrm.scene); VRMUtils.deepDispose(this.vrm.scene); }
+    Object.assign(this, {vrm: null, clip: null, name: null, motion: null, marks: [], pieces: null, helpers: null, rig: null, joints: null});
+  }
   #put(what) {
-    const {vrm, spec} = what; if (this.vrm) this.scene.remove(this.vrm.scene);
-    Object.assign(this, {...what, marks: [], pieces: null, helpers: null, travelled: 0});
+    const {vrm, spec} = what; this.drop(); Object.assign(this, {...what, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
@@ -63,13 +76,53 @@ export class Stage {
   /// What is worn and shown together, by material: parts.json names the layers, and the first that fits counts.
   layer(material) { return Object.keys(this.spec.layers).find(k => new RegExp(this.spec.layers[k][1]).test(material)); }
   show() {
+    if (!this.vrm) return;
     this.clayMaterial ??= new THREE.MeshStandardMaterial({color: 0xcdbfb0, roughness: 0.85, side: THREE.DoubleSide});
-    for (const o of this.meshes) { o.visible = !this.hidden.has(this.layer(o.userData.name)) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay ? this.clayMaterial : o.userData.own; }
-    this.flat.visible = !this.clay; this.form.visible = this.clay;
-    if (this.skeleton && !this.helpers) this.#helpers(); for (const h of this.helpers ?? []) h.visible = this.skeleton;
+    for (const o of this.meshes) { o.visible = !this.hidden.has(this.layer(o.userData.name)) && !(this.clay && this.flatNames.test(o.userData.name)); o.material = this.clay === "wireframe" ? this.#wired(o) : this.clay ? this.clayMaterial : o.userData.own; }
+    this.flat.visible = !this.clay; this.form.visible = Boolean(this.clay);
+    if (this.colliders && !this.helpers) this.#helpers(); for (const h of this.helpers ?? []) h.visible = this.colliders;
+    const rig = this.rigged; if (rig && !this.rig) this.#rig(); for (const j of this.joints ?? []) j.off = j.skin.length > 0 && j.skin.every(n => this.hidden.has(this.layer(n)));
+    for (const {lines, dots} of this.rig ?? []) lines.visible = dots.visible = rig;
+  }
+  /// Clay, and over it the edges of all its triangles as the file has them: the form lies a hair deeper, so that it hides only the edges behind it.
+  #wired(o) {
+    this.wire ??= [Object.assign(this.clayMaterial.clone(), {polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}), new THREE.MeshBasicMaterial({color: 0x1d2b3a, wireframe: true, transparent: true, opacity: 0.35, depthWrite: false})];
+    if (!Array.isArray(o.userData.own) && !o.geometry.groups.length) this.wire.forEach((_, i) => o.geometry.addGroup(0, Infinity, i)); return this.wire;   // one with an outline is drawn twice already
+  }
+  /// Every joint with its look and the joint it hangs from: what VRM names, what a spring moves, and the rest, which helps: joints that follow others and what else carries skin. What a joint only aims at is none. skin: the materials that it carries, or else the one it hangs from, or those that hang from it, so that it goes with their layer; none for what VRM names.
+  #joints() {
+    const {humanoid: h, springBoneManager: s, nodeConstraintManager: c} = this.vrm, of = new Map(), add = (n, look) => { if (n && !of.has(n)) of.set(n, look); }, main = new Set(), skin = new Map();
+    for (const o of this.meshes) { const {skinIndex: I, skinWeight: W} = o.geometry.attributes, used = new Set(); for (let i = 0; i < (I?.count ?? 0); i++) for (let k = 0; k < 4; k++) if (W.getComponent(i, k)) used.add(I.getComponent(i, k)); for (const b of used) { const n = o.skeleton.bones[b]; skin.set(n, [...skin.get(n) ?? [], o.userData.name]); } }
+    for (const b of Object.keys(h.humanBones)) { const n = h.getRawBoneNode(b), [colour, r] = b.startsWith("left") ? LEFT : b.startsWith("right") ? RIGHT : MIDDLE; main.add(n); add(n, [colour, /Thumb|Index|Middle|Ring|Little|Eye|jaw/.test(b) ? r * 0.6 : r]); }
+    for (const j of s?.joints ?? []) { add(j.bone, SPRING); add(j.child, SPRING); } for (const k of c?.constraints ?? []) add(k.destination, HELPER); for (const n of skin.keys()) add(n, HELPER);
+    const over = n => { do n = n.parent; while (n && !of.has(n)); return n; }, above = n => !n || main.has(n) ? null : skin.get(n) ?? above(over(n)), within = (n, top) => n && (n === top || within(n.parent, top)), below = n => [...skin].flatMap(([b, m]) => within(b, n) ? m : []);
+    return [...of].map(([node, [colour, r]]) => { let from = node.parent; while (from && !(main.has(from) || !main.has(node) && of.has(from))) from = from.parent; return {node, from, colour: new THREE.Color(colour), r, main: main.has(node), skin: main.has(node) ? [] : above(node) ?? below(node)}; });
+  }
+  /// The rig: a dot with a ring at each joint and a slim line to the one it hangs from, over the figure, those that VRM names over all others, and of each kind the nearer over the farther.
+  #rig() {
+    const dot = new THREE.CircleGeometry(1, 20, 0, 2 * Math.PI), ring = new THREE.RingGeometry(0.68, 1, 20), P = [...dot.toNonIndexed().attributes.position.array.map(v => v * 0.7), ...ring.toNonIndexed().attributes.position.array], disc = new THREE.BufferGeometry(), dark = dot.index.count;
+    disc.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); disc.setAttribute("color", new THREE.Float32BufferAttribute(P.map((_, i) => i < dark * 3 ? 0.03 : 1), 3));
+    const line = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0); this.joints = this.#joints();
+    this.rig = [false, true].map((main, k) => { const joints = this.joints.filter(j => j.main === main), [lines, dots] = [line, disc].map((g, i) => { const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({vertexColors: g === disc, transparent: true}), joints.length); joints.forEach((j, n) => m.setColorAt(n, j.colour)); m.frustumCulled = false; m.renderOrder = 1000 + 2 * k + i; this.vrm.scene.add(m); return m; });
+      lines.onBeforeRender = r => { r.state.buffers.depth.setMask(true); r.clearDepth(); }; return {joints, lines, dots}; });
+  }
+  /// Puts dots and lines where the joints are now, as large on the screen from near as from far.
+  #follow() {
+    const {scene} = this.vrm, at = n => scene.worldToLocal(V().setFromMatrixPosition(n.matrixWorld)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), k = this.perPixel / scene.scale.x; scene.updateMatrixWorld(true);
+    const near = scene.worldToLocal(this.camera.position.clone());
+    for (const {joints, lines, dots} of this.rig) { joints.forEach(({node, from, r: size, off}, i) => { const r = off ? 0 : size; const p = at(node), a = from ? at(from) : p, d = p.clone().sub(a), long = d.length();
+      lines.setMatrixAt(i, m.compose(a, q.setFromUnitVectors(V(0, 1, 0), long ? d.normalize() : V(0, 1, 0)), V(r * 0.3 * k, long, r * 0.3 * k)));
+      dots.setMatrixAt(i, m.compose(p.addScaledVector(near.clone().sub(p).normalize(), r * k), this.camera.quaternion, V(r * k, r * k, r * k))); }); lines.instanceMatrix.needsUpdate = dots.instanceMatrix.needsUpdate = true; }
+  }
+  get rigged() { return this.clay === "rig" || this.skeleton; }
+  /// The joint drawn under a point of the picture (0 to 1 from the left and the top), by name, or null.
+  jointAt(x, y) {
+    if (!this.rigged || !this.rig) return null; const [w, h] = this.size(); let best = {d: 9};
+    for (const {node, off} of this.joints) { if (off) continue; const v = V().setFromMatrixPosition(node.matrixWorld).project(this.camera), d = Math.hypot((v.x / 2 + 0.5 - x) * w, (0.5 - v.y / 2 - y) * h); if (d < best.d) best = {d, node}; }
+    return best.node ? this.#bone(best.node) : null;
   }
   #helpers() {
-    const lines = new THREE.SkeletonHelper(this.vrm.scene); lines.material.depthTest = false; lines.renderOrder = 9; this.vrm.scene.add(lines); this.helpers = [lines];
+    this.helpers = [];
     const wire = new THREE.MeshBasicMaterial({color: 0x2a7fb8, wireframe: true, transparent: true, opacity: 0.22, depthTest: false});
     for (const c of this.vrm.springBoneManager?.colliders ?? []) {
       const {offset, tail, radius} = c.shape, long = tail ? tail.distanceTo(offset) : 0, m = new THREE.Mesh(long ? new THREE.CapsuleGeometry(radius, long, 4, 10) : new THREE.SphereGeometry(radius, 12, 8), wire);
@@ -77,7 +130,7 @@ export class Stage {
     }
   }
 
-  get #all() { return [DRAWN, ...this.motions, ...this.own]; }
+  get #all() { return [...HELD, ...this.motions, ...this.own]; }
   #clip(motion, vrm) { return clipOf(motion, vrm, this.own.includes(motion) ? "local/motions" : "motions"); }
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
   async play(id, {fresh = false} = {}) {
@@ -103,9 +156,9 @@ export class Stage {
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
   }
-  /// Whether the T-pose stands with hair and cloth come to rest, so that going on would change nothing. Ask after each step that was drawn.
+  /// Whether a held pose stands with hair and cloth come to rest, so that going on would change nothing. Ask after each step that was drawn.
   rests(dt) {
-    if (this.motion !== DRAWN || this.going || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
+    if (!this.motion?.turns || this.going || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
     const now = [...this.vrm.springBoneManager?.joints ?? []].map(j => V().setFromMatrixPosition((j.child ?? j.bone).matrixWorld));
     if (this.rest?.from.length !== now.length || now.some((p, k) => p.distanceTo(this.rest.from[k]) > STILL)) this.rest = {from: now, age: 0};
     return (this.rest.age += dt) > 1;
@@ -131,27 +184,27 @@ export class Stage {
   /// Comes to a moment the way it is reached in play, so that hair and cloth are caught in their swing; one who travels is at full pace, and ends as far from where it was as the moments are apart, by the shorter way round a loop.
   arrive(t) {
     const d = this.clip.duration, end = Math.max(0, Math.min(t, d - 1e-4)), run = this.motion.loop ? end + d * Math.ceil(RUN_UP / d) : end, from = Math.max(0, run - RUN_UP), n = Math.round((run - from) * 60);
-    const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.#face(); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
+    const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from + (this.motion.loop && end < 1e-6 ? 1e-9 : 0); this.ended = 0; this.player.step(0); this.#face(); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
     for (let i = 0; i < n; i++) this.step((run - from) / n);
   }
 
   aim() {
     const [w, h] = this.size(), r = this.renderer, s = r.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h) r.setSize(w, h, false);
-    const {yaw, pitch, zoom, frame, pan} = this.view, top = this.tall - this.head, [y, span] = frame === "face" ? [this.head + top * 0.42, top * 1.5] : VIEWS[frame].map(k => k * this.tall);
+    const {yaw, pitch, zoom, frame, pan} = this.view, top = this.tall - this.head, [y, span] = frame === "face" ? [this.head + top * 0.42, top * 1.5] : (frame === "body" && this.motion?.room || VIEWS[frame]).map(k => k * this.tall);
     const wide = frame === "body" ? span * 0.5 : span * 0.8, tan = Math.tan(FOV * Math.PI / 360), far = Math.max(span, wide * h / w) / zoom / 2 / tan, a = yaw * Math.PI / 180, b = pitch * Math.PI / 180;
     const right = V(Math.cos(a), 0, -Math.sin(a)), back = V(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)), up = back.clone().cross(right), c = this.camera;
     const moved = frame === "face" ? this.vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()).sub(this.headRest) : V(0, 0, this.travelled);   // close by, the picture goes with the head
     this.target = V(0, y, 0).add(moved).addScaledVector(right, pan[0]).addScaledVector(up, pan[1]); c.aspect = w / h; c.position.copy(this.target).addScaledVector(back, far); c.up.copy(up); c.lookAt(this.target); c.updateProjectionMatrix(); c.updateMatrixWorld(true); this.perPixel = 2 * far * tan / h;
     this.key.position.copy(this.target).add(V(Math.sin(a - 0.9) * 2.5, 1.6, Math.cos(a - 0.9) * 2.5)); this.key.target.position.copy(this.target);
   }
-  draw() { this.aim(); this.renderer.render(this.scene, this.camera); }
+  draw() { this.aim(); if (this.rigged && this.rig) this.#follow(); this.renderer.render(this.scene, this.camera); }
 
   /// A small picture of the face for each expression (null: none), in the pose the character stands in now.
   portraits(names, px) {
-    const {size, clay, hidden, view, face, vrm: {expressionManager: em}} = this; Object.assign(this, {size: () => [px, px], clay: false, hidden: new Set(), view: {frame: "face", yaw: 0, pitch: 4, zoom: 1.45, pan: [0, (this.head - this.tall) * 0.14]}}); this.show();
+    const {size, clay, skeleton, colliders, hidden, view, face, vrm: {expressionManager: em}} = this; Object.assign(this, {size: () => [px, px], clay: false, skeleton: false, colliders: false, hidden: new Set(), view: {frame: "face", yaw: 0, pitch: 4, zoom: 1.45, pan: [0, (this.head - this.tall) * 0.14]}}); this.show();
     const set = n => { for (const k of Object.keys(em.expressionMap)) em.setValue(k, k === n ? 1 : 0); em.update(); };
     const made = names.map(n => { set(n); this.draw(); const c = Object.assign(document.createElement("canvas"), {width: px, height: px}); c.getContext("2d").drawImage(this.renderer.domElement, 0, 0, px, px); return c; });
-    set(null); Object.assign(this, {size, clay, hidden, view, face}); this.show(); return made;
+    set(null); Object.assign(this, {size, clay, skeleton, colliders, hidden, view, face}); this.show(); return made;
   }
 
   /// The spot under a point of the picture (0 to 1 from the left and the top), or null. A spot's place is the scripts', without the lift.
@@ -172,7 +225,7 @@ export class Stage {
     const G = mesh.geometry.attributes, w = {}; for (let k = 0; k < 4; k++) { const v = G.skinWeight.getComponent(vertex, k); if (v) { const n = mesh.skeleton.bones[G.skinIndex.getComponent(vertex, k)]; w[this.#bone(n)] = (w[this.#bone(n)] ?? 0) + v; } }
     const bones = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 2), material = mesh.userData.name; return {mesh, vertex, rest, material, bones, layer: this.spec.layers[this.layer(material)][0], near: this.#near(mesh.skeleton.bones[G.skinIndex.getComponent(vertex, [0, 1, 2, 3].reduce((a, k) => G.skinWeight.getComponent(vertex, k) > G.skinWeight.getComponent(vertex, a) ? k : a, 0))]), ...await this.#piece(rest, material)};
   }
-  #bone(node) { this.boneNames ??= new Map(); if (!this.boneNames.has(node)) this.boneNames.set(node, Object.keys(this.vrm.humanoid.humanBones).find(b => this.vrm.humanoid.getRawBoneNode(b) === node) ?? node.name); return this.boneNames.get(node); }
+  #bone(node) { this.boneNames ??= new WeakMap(); if (!this.boneNames.has(node)) this.boneNames.set(node, Object.keys(this.vrm.humanoid.humanBones).find(b => this.vrm.humanoid.getRawBoneNode(b) === node) ?? node.name); return this.boneNames.get(node); }
   /// The body part a bone belongs to: a lock's or a skirt's bones belong to what they hang from.
   #near(node) { const h = this.vrm.humanoid; for (let n = node; n; n = n.parent) { const b = this.#bone(n); if (b in h.humanBones) return b.replace(/[A-Z]/g, c => " " + c.toLowerCase()); } return "body"; }
   /// The built model is a few big meshes; which piece a spot belongs to is read from the parts it was put together from.
