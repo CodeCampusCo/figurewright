@@ -120,6 +120,28 @@ def refusals(head, name):
         if found: yield f"{name}: {found}"
 
 
+def measures():
+    """Yields what is made wrongly of measures that a head can have, in jaws' lengths, and those that are no numbers and are taken."""
+    lip, hinge = (0, 1), (-.4, 0)
+    def made(what, ask):
+        try: return ask(), None
+        except ValueError as e: return None, f"{what} is refused: {e}"
+    few = np.array([(0, 1), (.15, .942), (.385, .647), (.8, .3)]); arch = lambda m: np.stack(m.arch(np.linspace(0, 1, 200)), 1)
+    m, wrong = made("a section of few points", lambda: Mouth(lip, hinge, few))
+    if wrong or (least := (np.interp(arch(m)[:, 0], *few.T) - arch(m)[:, 1]).min()) < .034: yield wrong or f"a section of few points: between them {least:.3f} is left of the cheek"
+    S = Head(**{**HEADS["long narrow"], "jaw": 1., "wide": .5}).section; m, wrong = made("a section", lambda: Mouth(lip, hinge, S)); u = 5e-5 / S[1, 0]
+    n, more = made("a point close to the middle", lambda: Mouth(lip, hinge, np.insert(S, 1, S[0] + (S[1] - S[0]) * u, 0)))
+    if wrong or more or abs(m.half - n.half) > 1e-9: yield wrong or more or f"a point close to the middle turns the arches from {m.half:.3f} to {n.half:.3f}"
+    m, wrong = made("a head widest before its back teeth", lambda: Mouth(lip, hinge, [(0, 1), (.2, .97), (.4, .85), (.5, .7), (.49, .6), (.46, .45), (.3, -.2), (0, -.5)]))
+    if wrong or m.half < .2: yield wrong or f"a head widest before its back teeth gets arches of {m.half:.3f}"
+    m = Mouth(lip, hinge, S); smile = np.array([(-.2, -.08, .9), (-.04, -.012, 1), (0, -.01, 1), (.04, -.012, 1), (.2, -.08, .9), (.18, -.064, .9), (0, .035, 1), (-.18, -.064, .9)])
+    if wrong := made("a smile whose lower points stand close to its corners", lambda: m.build(smile))[1]: yield wrong
+    for bad in (np.nan, np.inf):
+        spoilt = lambda a: np.where(np.arange(np.size(a)).reshape(np.shape(a)) == 5, bad, a)
+        for what, ask in (("lip", lambda: Mouth((bad, 1), hinge, S)), ("hinge", lambda: Mouth(lip, (bad, 0), S)), ("section", lambda: Mouth(lip, hinge, spoilt(S))), ("rim", lambda: m.build(spoilt(smile))), ("height", lambda: m.turn_to(bad)), ("turn", lambda: m.build(smile, bad))):
+            if "no finite number" not in (made("", ask)[1] or ""): yield f"{bad} in {what} is not refused as such"
+
+
 def opened(head, mouth, spoil=lambda full: None):
     full = head.pose(**mouth); spoil(full); return faults(head.pose(**MOUTHS["shut"]), full, head.jaw)
 
@@ -155,5 +177,6 @@ if __name__ == "__main__":
         for mouth, how in MOUTHS.items():
             found = opened(head, how); least.append(min(found, key=lambda f: f[2])); wrong += [f"{mouth} at {share:g}: {part}" + (f" {d:.4f} of the jaw's length from the skin, at {np.round(at, 2)} of it" if at is not None else "") for share, part, d, at in found if d < NEAR]
         bad |= bool(wrong); _, part, d, at = min(least, key=lambda f: f[2]); print("FAULT" if wrong else "OK", f"{name}: nearest to the skin the {part}, {d:.4f} of the jaw's length", *wrong, sep="\n  " if wrong else " ")
+    wrong = [*measures()]; bad |= bool(wrong); print("FAULT" if wrong else "OK", "measures of other heads are taken as they are, and none that is no number", *wrong, sep="\n  " if wrong else " ")
     for what, found in planted(): bad |= not found; print("OK found:" if found else "FAULT not found:", what)
     sys.exit(bad)

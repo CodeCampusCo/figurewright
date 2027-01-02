@@ -124,7 +124,7 @@ Known faults: closed mouth, eye and brow stay narrower from the side than drawn,
 - `turn`: `turn_to()` with a height .085 of the jaw's length below the lower lip's edge, with shut lips too, or half open mouths bare the lower teeth. Where the teeth are bitten together (`ee`), 0. `drop` .115 in `ee`, .045 in `ih`; `lift` -.1 in `oh`.
 - The mouth's corners slide along the face's own section at rest. Pulled straight back they let the teeth through.
 - `build()` gives grids with a material's name each; put `mouth_` before it.
-- Cut your head down the middle and from above, in full and half shapes. The piece does not know the chin: on made-up heads the hollow's floor came through under it where lips and chin lie less than about .4 of the jaw's length apart, or .42 with a pointed chin, and the lower lip sinks by .2. Open the mouth less there.
+- Cut your head down the middle and from above, in full and half shapes. The piece knows the face at one height only. Where it falls back above the lips, the upper teeth's gum may come through. Nor does it know the chin: on made-up heads the hollow's floor came through under it where lips and chin lie less than about .4 of the jaw's length apart, or .42 with a pointed chin, and the lower lip sinks by .2. Open the mouth less there.
 
 **Parts on the face.** `Surface` in `tool/surface.py` tells where the skin is under a point of the drawing, and `on()` lifts a piece off it. The shapes in `tool/kit.py` (`between`, `disc`, `stroke`) take it as their surface. Beside the outline a `Surface` has no place and gives nan; `Model.add` refuses it. A piece that has to run over the edge needs the map's empty places next to it filled from their neighbours first.
 

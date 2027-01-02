@@ -2,7 +2,7 @@
 Points are (x to her left, y down, d towards the viewer) in the head's own unit. A head hands over, measured on it at rest:
   lip      (y, d) of the line between the shut lips, at the face's middle
   hinge    (y, d) of the jaw's hinge, just before the ear's opening
-  section  the face's own line seen from above at the height of the upper teeth's edge, [(x, d), ...] from the middle to her left side, where the head is widest
+  section  the face's own line seen from above at the height of the upper teeth's edge, [(x, d), ...] from the middle round her left side, past the widest place where the back teeth lie behind it. It is taken as straight between its points, and nothing is known of other heights: where the face falls back above it, over the upper teeth's gum, or narrows much to the chin, only a cut through the head shows whether all fits
 and for each expression: rim, the ring of points of the lips' inner edge (from her right corner over the upper lip to the left one and back over the lower), turn, the jaw's angle in radians (turn_to() gives it), lift, how far the tongue's back is raised, and drop, how far the whole bite stands lower, both rows with jaw and tongue, as shares of the jaw's length. An upper lip that is drawn lower in one smile than in another needs the last; a real face does not.
 The arches are the broadest ellipse that fits inside the face's section, less lips and cheeks, and no broader than a share of the head: where the lower row swings down the face is narrower. So the lips lie on the teeth, and a mouth's corner that moves must slide along that section: pulled straight back it would let the teeth through.
 The upper teeth stand still with the skull; the lower teeth, the floor and the tongue's front turn with the jaw; the tongue's root hardly does. All sizes are shares of the jaw's length, from lip to hinge. Measures that no head can have are refused with a ValueError."""
@@ -12,13 +12,18 @@ LIPS, CHEEK, DEEP, BITE, THICK = .06, .035, .45, .03, .028      # from the skin 
 PALATE, FLOOR, THROAT = .17, .18, .5      # above and below the teeth's edge; behind the front teeth
 BROAD = .52      # the arches' breadth at most, as a share of the section's
 
+def finite(**given):
+    for name, value in given.items():
+        if not np.isfinite(np.asarray(value, float)).all(): raise ValueError(f"{name} holds a place that is no finite number")
+
 class Mouth:
     def __init__(s, lip, hinge, section):
-        L = lip[1] - hinge[1]
+        finite(lip=lip, hinge=hinge, section=section); L = lip[1] - hinge[1]
         if not L > 0: raise ValueError(f"the jaw's hinge (depth {hinge[1]:g}) does not lie behind the lips (depth {lip[1]:g}): depth grows towards the viewer")
         s.long = L; s.hinge = hinge; s.edge = lip[0] - EDGE * L; x, d = np.array(section, float).T; s.front = d[0] - LIPS * L; s.low = s.front - BITE * L
-        if len(x) < 2 or abs(x[0]) > LIPS * L or not (np.diff(x) >= 0).all() or not x[-1] > 0: raise ValueError("the section must run from the face's middle to her left side and end at the widest place: its x begins at 0 and never falls")
-        fall = np.clip((s.front - d + CHEEK * L) / (DEEP * L), 1e-6, 1); k = x > 0; s.half = min(float((x[k] / np.sqrt(1 - (1 - fall[k]) ** 2)).min()), BROAD * float(x[-1]))      # the broadest ellipse that leaves the cheek its thickness everywhere, and its share of the head's width
+        if len(x) < 2 or abs(x[0]) > LIPS * L or not x.max() > 0 or (np.diff(x)[:x.argmax()] < 0).any() or (np.diff(x)[x.argmax():] > 0).any(): raise ValueError("the section must run from the face's middle round her left side: its x begins at 0, rises to the widest place and only falls from there")
+        t = np.linspace(0, 1, 200, endpoint=False)[:, None]; at, far = (np.r_[v, (v[:-1] + np.diff(v) * t).ravel()] for v in (x, d)); fall = (s.front - far + CHEEK * L) / (DEEP * L)      # the points and what lies between them
+        k = (fall > 0) & (fall <= 1); s.half = float((at[k] / np.sqrt(1 - (1 - fall[k]) ** 2)).min(initial=BROAD * x.max()))      # the broadest ellipse that leaves the cheek its thickness everywhere, and its share of the head's width; skin before the front teeth or behind the arch sets no limit
         if d.min() > (most := s.arch(1)[1] + CHEEK * L): raise ValueError(f"the section ends at depth {d.min():g}, before the back teeth: measure it further round, to depth {most:g} at least")
         if s.half <= (least := (BITE + THICK + .01) * L): raise ValueError(f"the section leaves the arches {s.half:g} to each side, and the tongue needs more than {least:g}: a broader section, or a shorter way from lips to hinge")
     def arch(s, u, by=0):
@@ -26,15 +31,15 @@ class Mouth:
         a = np.asarray(u) * np.radians(80); return (s.half - by) * np.sin(a), s.front - by - (DEEP * s.long - by) * (1 - np.cos(a))
     def turn_to(s, y, drop=0):
         """The jaw's angle that brings the lower front teeth's edge to this height. The drop comes first: turned down to a lowered upper row, the lower one would swing back from it."""
-        a, r = s.edge - OVER * s.long - s.hinge[0], s.low - s.hinge[1]; far = np.hypot(a, r); down = y - drop * s.long - s.hinge[0]
+        finite(height=y, drop=drop); a, r = s.edge - OVER * s.long - s.hinge[0], s.low - s.hinge[1]; far = np.hypot(a, r); down = y - drop * s.long - s.hinge[0]
         if down > far: raise ValueError(f"the jaw is too short: its teeth reach down to {s.hinge[0] + far + drop * s.long:g} at most, and {y:g} is asked for: open the mouth less, or lay the hinge further back or lower")
         return max(0., np.arcsin(max(down / far, -1)) - np.arctan2(a, r))
     def turned(s, p, angle):
         y, d = p[..., 1] - s.hinge[0], p[..., 2] - s.hinge[1]; c, n = np.cos(angle), np.sin(angle); return np.stack([p[..., 0], s.hinge[0] + y * c + d * n, s.hinge[1] + d * c - y * n], -1)
     def build(s, rim, turn=0, lift=0, drop=0):
         """Pieces as {name: [(grid of points, closed round, material), ...]}."""
-        L = s.long; n = len(rim); x = rim[:, 0]; near = .05 * np.ptp(x)
-        if n < 4 or n % 2 or x[0] > x.min() + near or x[n // 2] < x.max() - near or rim[1:n // 2, 1].mean() > rim[n // 2 + 1:, 1].mean() + 1e-6 * L: raise ValueError(f"the rim ({n} points) must begin at her right corner, have the left one half way round and the upper lip before the lower: as many points on the one lip as on the other, y down")
+        finite(rim=rim, turn=turn, lift=lift, drop=drop); L = s.long; n = len(rim); x, y = rim[:, 0], rim[:, 1]; near = .05 * np.ptp(x); over = ((y + np.roll(y, -1)) * (np.roll(x, -1) - x)).sum() / 2      # how far the first lip lies under the second, summed up over x
+        if n < 4 or n % 2 or x[0] > x.min() + near or x[n // 2] < x.max() - near or over > 1e-6 * L * np.ptp(x): raise ValueError(f"the rim ({n} points) must begin at her right corner, have the left one half way round and the upper lip before the lower: as many points on the one lip as on the other, y down")
         row = lambda x, y, d: np.stack(np.broadcast_arrays(np.asarray(x, float), y, d), -1); a = np.linspace(-1, 1, 25); out = {}; down = np.array([0, drop * L, 0])
         rise = .9 * CROWN * L * np.clip(np.abs(a) * 1.6 - .6, 0, 1) ** 2      # the rows get lower towards the back, the lower one less, or the bite would gape there
         def teeth(by, up):
