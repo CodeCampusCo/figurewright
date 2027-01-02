@@ -130,7 +130,7 @@ export class Stage {
     const near = scene.worldToLocal(this.camera.position.clone()), red = this.#red();
     for (const {joints, lines, dots} of this.rig) { joints.forEach((j, i) => { const {node, from} = j, far = [red.turn, red.at].map(x => x.has(j)), r = j.off ? 0 : j.r * (far[1] ? 1.3 : 1), lit = this.lit?.joint === j ? this.lit.twist ? [2.4, 1] : [1, 1.5] : [1, 1]; const p = at(node), a = from ? at(from) : p, d = p.clone().sub(a), long = d.length();
       lines.setMatrixAt(i, m.compose(a, q.setFromUnitVectors(V(0, 1, 0), long ? d.normalize() : V(0, 1, 0)), V(1, 0, 1).multiplyScalar(r * 0.3 * k * (far[0] ? 1.6 : 1) * lit[0]).setY(long)));
-      [lines, dots].forEach((x, n) => x.setColorAt(i, far[n] ? RED : j.colour)); dots.setMatrixAt(i, m.compose(p.addScaledVector(near.clone().sub(p).normalize(), r * k), this.camera.quaternion, V(1, 1, 1).multiplyScalar(r * k * lit[1]))); }); for (const x of [lines, dots]) x.instanceMatrix.needsUpdate = x.instanceColor.needsUpdate = true; }
+      [lines, dots].forEach((x, n) => x.setColorAt(i, far[n] ? RED : j.colour)); dots.setMatrixAt(i, m.compose(p.addScaledVector(near.clone().sub(p).normalize(), r * k), this.camera.quaternion, V(1, 1, 1).multiplyScalar(r * k * lit[1]))); }); if (joints.length) for (const x of [lines, dots]) x.instanceMatrix.needsUpdate = x.instanceColor.needsUpdate = true; }
   }
   /// The joints that a pose by hand takes beyond what people can do: those whose dot is red, and those whose line is. Motions and the poses of the list are there to check the figure and stay as they are.
   #red() {
@@ -197,29 +197,35 @@ export class Stage {
     }
     this.hold(this.#written());
   }
-  /// For a forearm or a shin, what #bend needs: an elbow and a knee only bend, about one axis, and to point anywhere else the bone above turns about its length. Null for other bones. One that is not bent so, as in a pose from before, is at the first pull: then the bone above takes over at once what the joint was bent sideways.
+  /// For a forearm or a shin, what #bend needs: an elbow and a knee only bend, about one axis, and to point anywhere else the bone above turns about its length. Null for other bones. Straight is where both bones are in line, or as drawn if that is further back; a lower bone drawn aside of that line may lean by as much.
   #hinge(bone) {
     const [, side, limb] = /^(left|right)Lower(Arm|Leg)$/.exec(bone) ?? []; if (!side) return null;
     const h = this.vrm.humanoid, node = b => h.getNormalizedBoneNode(side + b), upper = node("Upper" + limb), lower = node("Lower" + limb), f = FLIP(this.vrm), arm = limb === "Arm", long = lower.position.clone().normalize(), rest = node(arm ? "Hand" : "Foot").position.clone().normalize();
-    const axis = (arm ? V(side === "left" ? f : -f, 0, 0) : V(0, -1, 0)).cross(V(0, 0, arm ? f : -f)), flat = rest.clone().projectOnPlane(axis), up = axis.clone().cross(flat), q = lower.quaternion.clone(), points = rest.clone().applyQuaternion(q), bend = Math.atan2(up.dot(points), flat.dot(points)) * DEGREES, off = Math.abs(Math.asin(axis.dot(points) - axis.dot(rest))) * DEGREES;
-    const o = {upper, lower, start: upper.quaternion.clone(), frame: turnOf(upper), long, rest, axis, flat, up, straight: Math.atan2(long.dot(up), long.dot(flat)) * DEGREES, turned: 0, last: points.clone().applyQuaternion(turnOf(upper)), roll: new THREE.Quaternion()};
-    const to = this.#wanted(o, points); if ((off > 1 || bend < Math.min(0, o.straight) - 1) && to) o.turned = to.turn;   // a degree: for rounding
-    o.roll = new THREE.Quaternion().setFromAxisAngle(axis, this.#bent(o, points) / DEGREES).invert().multiply(new THREE.Quaternion().setFromAxisAngle(long, -o.turned / DEGREES)).multiply(q); return o;
+    const axis = (arm ? V(side === "left" ? f : -f, 0, 0) : V(0, -1, 0)).cross(V(0, 0, arm ? f : -f)), flat = rest.clone().projectOnPlane(axis).normalize(), up = axis.clone().cross(flat), q = lower.quaternion.clone(), points = rest.clone().applyQuaternion(q), straight = Math.atan2(long.dot(up), long.dot(flat));
+    const o = {upper, lower, start: upper.quaternion.clone(), frame: turnOf(upper), long, rest, axis, flat, up, straight, least: Math.min(0, straight), leans: [axis.dot(rest), axis.dot(long)].map(Math.asin), out: side === "left" ? -1 : 1, turned: 0, last: points.clone().applyQuaternion(turnOf(upper)), off: Math.PI, roll: new THREE.Quaternion()};
+    o.roll = this.#joint(o, points).invert().multiply(q); return o;
   }
-  /// How far the bone above has to turn for the one below to point there (as the one above has it), and how far from straight or folded up that is. Null where any turn would do.
-  #wanted({long, rest, axis, flat, up, straight}, to) {
-    const own = axis.dot(rest) * axis.dot(long), reach = Math.hypot(long.dot(flat), long.dot(up)), cos = long.dot(to), bend = straight / DEGREES + Math.acos(Math.max(-1, Math.min(1, (cos - own) / reach))), a = rest.clone().applyAxisAngle(axis, bend).projectOnPlane(long), b = to.clone().projectOnPlane(long); if (a.length() < 1e-4 || b.length() < 1e-4) return null;
-    return {turn: Math.atan2(a.clone().cross(b).dot(long), a.dot(b)) * DEGREES, off: Math.asin(Math.min(1, b.length())) * DEGREES};
+  /// Where the lower bone points at that bend and lean, as the bone above has it.
+  #points({flat, up, axis}, bend, lean) { return flat.clone().multiplyScalar(Math.cos(bend)).addScaledVector(up, Math.sin(bend)).multiplyScalar(Math.cos(lean)).addScaledVector(axis, Math.sin(lean)); }
+  /// The joint's turn that brings the lower bone there while the bone above is turned as it is, or as near as a hinge can. What it was off a hinge before, as in a pose from an old link, it may still be, but never more again.
+  #joint(o, to) {
+    const {axis, flat, up, rest, least, leans} = o, v = to.clone().applyAxisAngle(o.long, -o.turned), b = Math.atan2(up.dot(v), flat.dot(v)), bend = b >= least ? b : b < least - Math.PI / 2 ? Math.PI : least, lean = Math.max(Math.min(...leans), Math.min(Math.max(...leans), Math.asin(Math.max(-1, Math.min(1, axis.dot(v))))));
+    const near = this.#points(o, bend, lean), off = near.angleTo(v); o.off = Math.min(o.off, off); const leant = new THREE.Quaternion().setFromUnitVectors(rest, this.#points(o, 0, lean)), all = new THREE.Quaternion().setFromUnitVectors(near, v);
+    return new THREE.Quaternion().slerp(all, off > 1e-9 ? o.off / off : 0).multiply(new THREE.Quaternion().setFromAxisAngle(axis, bend)).multiply(leant);
   }
-  /// The bend that comes nearest to a direction while the bone above is turned as it is, not past straight.
-  #bent({long, flat, up, straight, turned}, to) {
-    const v = to.clone().applyAxisAngle(long, -turned / DEGREES), bend = Math.atan2(up.dot(v), flat.dot(v)) * DEGREES, least = Math.min(0, straight); return bend >= least ? bend : bend < least - 90 ? 180 : least;
+  /// How far the bone above has yet to turn for a hinge to point there. Both leans and all between will do, so what is nearest counts; half a turn goes outwards, on both sides of the body alike.
+  #yet({long, axis, flat, up, straight, least, leans, turned, out}, to) {
+    const b = to.clone().projectOnPlane(long), wrap = x => x - 2 * Math.PI * Math.round(x / (2 * Math.PI)); if (Math.asin(Math.min(1, b.length())) * DEGREES < CALM) return 0; let best = Infinity;
+    for (const way of [1, -1]) {
+      const ends = leans.flatMap(lean => { const reach = Math.cos(lean) * Math.hypot(long.dot(flat), long.dot(up)), bend = straight + way * Math.acos(Math.max(-1, Math.min(1, (long.dot(to) - Math.sin(lean) * axis.dot(long)) / reach))); if (bend < least - 1e-6) return []; const a = this.#points({flat, up, axis}, bend, lean).projectOnPlane(long); return a.length() < 1e-4 ? [] : [wrap(Math.atan2(a.clone().cross(b).dot(long), a.dot(b)) - turned)]; });
+      if (ends.length === 2 && ends[0] * ends[1] <= 0 && Math.abs(ends[0] - ends[1]) < Math.PI) return 0; for (const x of ends) if (Math.abs(x) < Math.abs(best)) best = x;
+    }
+    return !isFinite(best) ? 0 : Math.abs(best) * DEGREES < 170 || best * out > 0 ? best : best + out * 2 * Math.PI;
   }
   /// Points a forearm or a shin there. Near straight the turn of the bone above is not settled, and through it would leap to the other side: so it stays as it was within CALM degrees of straight, and turns no more than SPIN degrees for each that the bone below is pulled, which then comes after a little late.
   #bend(o, to) {
-    const own = to.clone().applyQuaternion(o.frame.clone().invert()), want = this.#wanted(o, own), room = o.last.angleTo(to) * DEGREES * SPIN; o.last = to;
-    if (want && want.off > CALM) { const on = ((want.turn - o.turned) % 360 + 540) % 360 - 180; o.turned += Math.max(-room, Math.min(room, on)); }
-    o.upper.quaternion.copy(o.start).multiply(new THREE.Quaternion().setFromAxisAngle(o.long, o.turned / DEGREES)); o.lower.quaternion.setFromAxisAngle(o.axis, this.#bent(o, own) / DEGREES).multiply(o.roll);
+    const own = to.clone().applyQuaternion(o.frame.clone().invert()), yet = this.#yet(o, own), room = o.last.angleTo(to) * SPIN; o.last = to; o.turned += Math.max(-room, Math.min(room, yet));
+    o.upper.quaternion.copy(o.start).multiply(new THREE.Quaternion().setFromAxisAngle(o.long, o.turned)); o.lower.quaternion.copy(this.#joint(o, own)).multiply(o.roll);
   }
   /// Both legs as they stand, for #stand: hip, knee and ankle with their places and turns, how long thigh and shin are, and where the knee bends to: on where it does, or to where the thigh's front looks if it is all but straight (a twentieth of the leg off the line; chosen).
   #legs() {
