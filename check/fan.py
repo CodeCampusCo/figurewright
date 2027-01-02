@@ -19,7 +19,8 @@ SHARES = (0, .25, .5, .75, 1)
 STILL = 5e-5      # metres that rounding makes in a file and in the constraints
 EVEN = .004      # of a share: what the writer's rounding and the smallest shares, which it leaves out, may take
 WOUND = -1      # the tube is wound inwards
-LONGER, THIN, SUNK, FAR = 1.8, .6, .005, .012      # chosen: how many times as long an edge of the upper side may get, what is left at least of the arm's thickness, which share of a sleeve's places may lie under the skin, and metres that one may stand off it. An arm that rolls by nearly half a turn loses most, .68, a third of the way down: there the joint that does not roll and those that do carry the skin together
+LONGER, THIN, SUNK, FAR = 1.8, {"side": .88, "front": .75}, .005, .012      # chosen: how many times as long an edge of the upper side may get, what is left at least of the arm's thickness when it comes up by either way, which share of a sleeve's places may lie under the skin, and metres that one may stand off it. An arm that rolls by nearly half a turn loses most, a third of the way down: there the joint that does not roll and those that do carry the skin together
+DRAWN, STAYS = .004, .002      # metres, chosen: how far the chest 50 mm under the arm's joint rises at least with a shoulder bone raised by 25 degrees, and sinks with one lowered by as much, and how far it may 130 mm under it, where a bust stands out
 STEP = .12      # of a share, chosen: how much one joint may gain or lose from one millimetre to the next along an arm of two thirds the usual length
 OUTWARDS = 25      # degrees that the feet point outwards
 turned = lambda *t: pose.matrix(stances.turned(t))
@@ -176,12 +177,34 @@ def whole(f):
         thin = 1
         for r in range(ROWS, 2 * ROWS + 1):
             ring = slice(r * ACROSS, (r + 1) * ACROSS)
-            if not f.joint + .1 * f.long < P[ring][0, 0] < f.joint + f.long: continue
+            if not f.joint - .001 < P[ring][0, 0] < f.joint + f.long: continue
             across = lambda p: min(np.linalg.norm(p[j] - p[(j + ACROSS // 2) % ACROSS]) for j in range(ACROSS))
             thin = min(thin, across(now[ring]) / across(P[ring]))
         f.said.append(f"by the {way} {longer:.2f} times as long, {thin:.2f} as thick")
         if longer > LONGER: yield f"by way of the {way} an edge gets {longer:.2f} times as long"
-        if thin < THIN: yield f"by way of the {way} the arm is only {thin:.2f} as thick"
+        if thin < THIN[way]: yield f"by way of the {way} the arm is only {thin:.2f} as thick"
+
+
+def chest(f):
+    """A shoulder that goes up or down alone takes chest and back along, less and less on the way down to a bust's height, where nothing moves."""
+    P = f.made["Body"][0] / f.size
+    for way, by in (("up", 1), ("down", -1)):
+        goes = by * (f.moved("Body", {"leftShoulder": turned(("z", 25 * by))})[:, 1] / f.size - P[:, 2])
+        for face, where in (("chest", P[:, 1] < -.02), ("back", P[:, 1] > .02)):
+            on = where & (P[:, 0] * f.size > .3 * f.joint) & (P[:, 0] * f.size < .7 * f.joint)
+            near, far = (goes[on & (np.abs(HIGH - P[:, 2] - low) < .015)] for low in (.05, .13))
+            f.said.append(f"{face} {way} {1000 * near.mean():.1f} mm at 50 mm under the joint, {1000 * np.abs(far).max():.1f} at 130")
+            if near.mean() < DRAWN: yield f"{face}, {way}: 50 mm under the joint it goes along by {1000 * near.mean():.1f} mm only"
+            if np.abs(far).max() > STAYS: yield f"{face}, {way}: 130 mm under it it still moves by {1000 * np.abs(far).max():.1f} mm"
+
+
+def seam(own):
+    """Between neck and cap, where more than four joints have a share and a file keeps four, the head's share does not step from one place to the next. own: the shares at a place."""
+    def head(*p):
+        w = sorted(own(Vector(p)).items(), key=lambda t: -t[1])[:4]
+        return dict(w).get("head", 0) / sum(s for _, s in w)
+    most = max((abs(head(x, y, z) - head(x + dx, y, z + dz)), x, y, z) for x in np.arange(.03, .13, .005) for y in np.arange(-.05, .06, .025) for z in np.arange(HIGH, 1.44, .0025) for dx, dz in ((.0001, 0), (0, .0001)))
+    if most[0] > STEP / 4: yield f"at {np.round(most[1:], 3)} the head's share jumps by {most[0]:.2f}"
 
 
 def along(f):
@@ -361,13 +384,14 @@ def answer(question, faults, said=()):
 
 with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as c:
     f, large, other = Figure(a), Figure(b, 1.3), Figure(c, 1, .165, .29, ring=False)
-    for question, check in (("the skin lies in the order trunk, quarter, half, three quarters, arm", order), ("with the arm up no place is wrung or torn", whole), ("a sleeve goes with the skin", along), ("without the constraints the arm's skin goes with the arm", with_arm), ("the fan is brought back to the shoulder's bearing", turns_back), ("a bent elbow keeps its point", elbow), ("the right arm stands as the left one", both_sides), ("neck and toes go with their joints", neck_and_toes)):
+    for question, check in (("the skin lies in the order trunk, quarter, half, three quarters, arm", order), ("with the arm up no place is wrung or torn", whole), ("a rising shoulder draws the chest up over a long way", chest), ("a sleeve goes with the skin", along), ("without the constraints the arm's skin goes with the arm", with_arm), ("the fan is brought back to the shoulder's bearing", turns_back), ("a bent elbow keeps its point", elbow), ("the right arm stands as the left one", both_sides), ("neck and toes go with their joints", neck_and_toes)):
         f.said = []
         answer(question, check(f), f.said)
     answer("a larger figure and one with other arms give the same picture", in_proportion(f, large, other))
     answer("a neck of its own goes with the skin", same_skin())
     answer("thick, low and short arms leave nothing with the trunk", nothing_left())
     answer("before_ribs keeps the bust with the chest, in its passage too", ribs())
+    for what, ring in (("its ring", rim(1)), ("no ring", None)): answer(f"from the neck to the cap the head's share runs out evenly, with {what}", seam(weights.field({"shoulder": "fan"}, placed(bones()), 1.46 / 1.335, ring)[0]("Body")))
     answer("a broad neck without a ring file goes with the head", broad_neck())
     answer("what contradicts the fan is refused", refused())
     found = lambda what, faults: answer(f"planted, {what}: found", [] if [*faults] else ["it was not found"])
@@ -382,6 +406,22 @@ with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tem
     answer("planted, shares in the wrong order: found", [] if [*order(other)] else ["it was not found"])
     large.g["nodes"][large.node["rightArmRollB"]]["extensions"]["VRMC_node_constraint"]["constraint"]["roll"]["weight"] = 0
     found("a joint of the right arm that does not roll", both_sides(large))
+    given(f, "Body", "leftShoulder", lambda P: np.abs(HIGH - .13 - P[:, 1]) < .015, "chest")
+    found("a bust that sinks with the shoulder", (w for w in chest(f) if "chest, down: 130" in w))
+    given(f, "Body", "chest", lambda P: (P[:, 1] < HIGH) & (P[:, 2] < 0), "leftShoulder")
+    found("a back that stays behind when the shoulder rises", (w for w in chest(f) if "back, up: 50" in w))
+    given(f, "Body", "chest", lambda P: P[:, 1] < HIGH, "leftShoulder")
+    found("a chest that stays behind then", (w for w in chest(f) if "chest, up: 50" in w))
+    f.g["nodes"][f.node["leftShoulderC"]]["extensions"]["VRMC_node_constraint"]["constraint"]["aim"]["weight"] = .5
+    found("an upper side that lags behind the underside", (w for w in whole(f) if "by way of the side the arm" in w))
+    large.said, stands = [], large.moved
+    def sunk(name, turns):
+        p, ring = stands(name, turns), slice(ROWS // 2 * 3 * ACROSS, (ROWS // 2 * 3 + 1) * ACROSS)
+        p[ring] = p[ring].mean(0) + (p[ring] - p[ring].mean(0)) * .57
+        return p
+    large.moved = sunk
+    found("an arm that is pinched at the joint itself", (w for w in whole(large) if "as thick" in w))
+    found("a head's share that ends at once", seam(lambda p: {"head": .1, "chest": .9} if p.x < .0701 else {"chest": 1}))
     given(f, "Sleeve", "leftUpperArm", lambda P: P[:, 0] > f.joint)      # as with weights of its own
     found("a sleeve without the fan", along(f))
     given(f, "Body", "leftUpperArm", lambda P: np.abs(P[:, 0] - f.joint - f.long) < .01)

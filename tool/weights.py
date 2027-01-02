@@ -14,7 +14,7 @@ def heights(rows):
     x, *lines = np.array(rows, float).T; wide = np.hanning(43)[1:-1]; at = np.arange(-20, round(x[-1] * 1000) + 21) / 1000
     return [at[20:-20], *(np.convolve(np.interp(abs(at), x, line), wide / wide.sum(), "valid") for line in lines)]
 
-FAN = {"bare_shoulder": {"line": [.062, .05, .5, .002], "slope": [.03, .115, .05]}}   # below the cap and at the armpit the fan keeps to this passage
+FAN = {"bare_shoulder": {"line": [.062, .05, .5, .002], "slope": [.03, .115, .1]}}   # below the cap and at the armpit the fan keeps to this passage
 def fans(S, bones):
     """Does parts.json ask for "shoulder": "fan", and can it be had?"""
     if S.get("shoulder") not in (None, "fan"): sys.exit('WEIGHTS "shoulder" in parts.json is "fan" or left out')
@@ -86,10 +86,10 @@ def field(S, bones, U, ring=None):
         w = {b: s * stay for b, s in on_fan(p, w, side, at("UpperArm"), at("LowerArm")).items()}
         for b, s in trunk_weight(p).items(): give(b, (1 - stay) * s)   # what "before_ribs" takes, it takes from the fan
         return on_neck(p, w)
-    def on_fan(p, w, side, J, E):   # how far a place goes with the arm, 0 to 1, lies between the two of trunk, quarter, half, three quarters and arm that stand next to it: none is averaged over more than a quarter of the swing
+    def on_fan(p, w, side, J, E):   # how far a place goes with the arm, 0 to 1, lies between the two of trunk, quarter, half, three quarters and arm that stand next to it: none is averaged over more than a quarter of the swing. The cap's share must not lag far behind the underside's, or a raised arm is pinched there; if it ends much sooner than half-way to the elbow, a lowered one gets a corner
         out, along = abs(p.x) / abs(J.x), (abs(p.x) - abs(J.x)) / abs(E.x - J.x)   # shares of the way to the joint, and from there to the elbow
         if along > .79: return w
-        cap = smooth((p.z - J.z + .0447 * U) / (.0776 * U)) * smooth((out - .362) / .471); arm = w.pop(side + "UpperArm", 0); arm += (smooth(max(0, .419 * (out - .362) / .638 if out < 1 else .419 + .581 * along / .535) ** 1.3) - arm) * cap
+        cap = smooth((p.z - J.z + .0447 * U) / (.0776 * U)) * smooth((out - .362) / .471); arm = w.pop(side + "UpperArm", 0); arm += (smooth(.45 * (out - .362) / .638 if out < 1 else .45 + .55 * along / .5) - arm) * cap
         k = min(3, int(arm * 4)); part, whole, low = arm * 4 - k, sum(w.values()), min(1, arm / .75); new = {}
         if not whole: w, whole = {side + "Shoulder": 1}, 1   # where the passage leaves nothing to the trunk and the fan does
         def more(b, s): new[b] = new.get(b, 0) + s
@@ -109,7 +109,8 @@ def field(S, bones, U, ring=None):
         long = neck_high - neck_low; h = (p.z - edge(p)) / long; near = 1 - smooth(math.hypot(p.x - collar.x, p.y - collar.y) / (1.18 * reach) - 1)
         if ring is None: near += (1 - near) * smooth(h / .35 + 1) * (1 - smooth((abs(p.x / bones["leftUpperArm"][1].x) - .6) / .24))   # how broad the neck is nobody has said: from the edge up all is the head's, out to where the shoulder begins
         low = smooth((h + 1.04) / .714) * near; high = min(low, smooth((h + .65) / .65) * near)
-        return {b: s for b, s in {**{b: s * (1 - low) for b, s in w.items()}, "neck": low - high, "head": high}.items() if s > 0}
+        w = {**{b: s * (1 - low) for b, s in w.items()}, "neck": low - high, "head": high}; least = sorted([0] * 5 + [*w.values()])[-5] * min(1, 20 * low); whole = sum(max(0, s - least) for s in w.values())   # a file keeps four shares: the fifth runs out into nothing together with the fourth, or the skin would step where they change places
+        return {b: (s - least) / whole for b, s in w.items() if s > least}
     def leg_weight(p):
         side = "left" if p.x >= 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
         toes = 0
@@ -165,7 +166,7 @@ def fan(S, bones, U):
         put("ArmMark", "UpperArm", far); put("SlopeMark", "UpperArm", .042 * U, slope[1]); put("SteadyMarkA", "Shoulder", up=-far / 2, back=-far * .866); put("SteadyMarkB", "Shoulder", far); put("SteadyMarkC", "Shoulder", up=far)
         put("SteadyA", "UpperArm", aim=("SteadyMarkA", X, 1)); put("SteadyB", "SteadyA", aim=("SteadyMarkB", X, 1)); put("SteadyC", "SteadyB", aim=("SteadyMarkC", "PositiveY", 1))
         put("Slope", "Shoulder", *slope, aim=("SlopeMark", X, .3)); put("SlopeArm", "SteadyC", *slope, aim=("SlopeMark", X, .3))
-        for name, above, share in (("ShoulderA", "Slope", .25), ("ShoulderB", "SlopeArm", .5), ("ShoulderC", "SteadyC", .75)): put(name, above, up=.0091 * U, aim=("ArmMark", X, share))
+        for name, above, share in (("ShoulderA", "Slope", .25), ("ShoulderB", "SlopeArm", .5), ("ShoulderC", "SteadyC", .75)): put(name, above, -.0091 * U, .0091 * U, aim=("ArmMark", X, share))
         put("ArmRoot", "SteadyC", aim=("ArmMark", X, 1))
         for name, at, share in zip("ABC", ROLLED[1:], (.25, .5, .75)): put("ArmRoll" + name, "ArmRoot", at * long, roll=("UpperArm", "X", share))
     return out
