@@ -17,7 +17,7 @@ So these files and their lifted versions may be passed on and built into what yo
 
 > If you publish results obtained using this data, we would appreciate it if you would send the citation to your published paper to jkh+mocap@cs.cmu.edu, and also would add this text to your acknowledgments section: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
-`motions.json` names what the checks play, and the preview besides the pose as drawn, which needs no file. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet. Walking has two buttons, `walk-forward` and `walk` on the spot. The button "Run" plays `jog`; `run` on the spot and `run-forward` are faster and there for the checks. The button "Jump" plays `jump-plain`; `jump` is an older one of three clips.
+`motions.json` names what the checks play, and the preview besides three held poses, which need no file: as drawn, and with the arms up, slanting and overhead. What has a `group` has a button there, under that name; the button plays its version with lifted shoulders, if there is one. The rest still opens by its `id` in the address: `motion=swing`. One entry may join several files. `seconds` plays only that much of a file, holding its last pose when it is shorter; `travel` moves the character forward at the pace of its feet. Walking has two buttons, `walk-forward` and `walk` on the spot. The button "Run" plays `jog`; `run` on the spot and `run-forward` are faster and there for the checks. The button "Jump" plays `jump-plain`; `jump` is an older one of three clips.
 
 ## Your own
 
@@ -27,7 +27,7 @@ Put `.vrma` files of your own in `local/motions/`, which git ignores, with a `mo
 [{"id": "wave", "name": "Wave", "group": "Mine", "files": [{"file": "wave"}], "credit": {"text": "Made by ...", "link": "https://..."}}]
 ```
 
-`file` is the name without `.vrma`. Give each an `id` that is not in `motions/motions.json`, nor `t-pose`: one that is taken is left out. The checks play them only when you name them. Mind the terms of a clip: many may be used but not handed on, so keep them out of the repo and of any page that you publish.
+`file` is the name without `.vrma`. Give each an `id` that is not in `motions/motions.json`, nor `t-pose`, `arms-slanting` or `arms-overhead`: one that is taken is left out. The checks play them only when you name them. Mind the terms of a clip: many may be used but not handed on, so keep them out of the repo and of any page that you publish.
 
 `poses.json` holds the poses that test the joints, made here and under the [MIT licence](../LICENSE) of this repo. `turns` gives each bone its turns in degrees, the first done first, about the axes of the T-pose: x to the character's left, y up, z forward. That is how three-vrm turns its normalized bones, so a player can use them as they are. Part of the way into a pose, each turn has that part of its own degrees, counted from the turn about the same axis in `stand`; one that only `stand` has comes first and fades out. `look` names the joints that a pose tests.
 
