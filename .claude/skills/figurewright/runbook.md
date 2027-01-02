@@ -62,7 +62,7 @@ Without a master, single sheets, the first as the reference for the next ones:
   - `rest` neutral, lips closed; `relaxed` soft smile, lips closed; `happy` laugh, mouth wide open, eyes closed; `sad`; `angry`; `surprised` eyes wide, small round mouth
   - `blink` eyes closed, calm; speaking `aa` mouth open tall; `ih` a little open, the edge of the upper teeth just seen, dark below them; `ou` small round, lips pushed forward; `ee` wide and flat, teeth together; `oh` open and round
   - more of the character's own (a grin, shy, sly) in a third picture. Players elsewhere use them only when somebody sets that up; the eleven above besides `rest` are needed.
-- **Open mouth from the side**: the same grid, "top row exactly from the front, bottom row the same three in exact side profile facing left, at the same height: `rest`, `happy`, `oh`. In profile the jaw has dropped and the open mouth is a clear notch between the lips." It tells how far the corners go back and the jaw drops, which no front view shows.
+- **Open mouth from the side**: the same grid, "top row exactly from the front, bottom row the same three in exact side profile facing left, at the same height: `rest`, `happy`, `oh`. In profile the jaw has dropped and the open mouth is a clear notch between the lips." It tells how far the corners go back and the jaw drops, which no front view shows. Teeth and tongue are not read from it, and no drawing of the inside is needed ("Behind the lips", below).
 
 ## Eyes that turn
 
@@ -89,7 +89,7 @@ What decides whether a mouth is the drawn one:
 - The line round an open mouth is thin and fades into the skin. Too wide, it reads as dark lips.
 - Left and right wink may be drawn differently, one a blink, one a smile: compare each with its own drawing.
 
-Worth looking for: how much the upper lip rises, whether the closed line is broken in the middle, how full the tongue is, how far the inner brow drops in anger.
+Worth looking for: how much the upper lip rises, whether the closed line is broken in the middle, how far the inner brow drops in anger.
 
 ## A head from its drawn lines
 
@@ -119,6 +119,12 @@ Known faults: closed mouth, eye and brow stay narrower from the side than drawn,
 **The mouth.** `Slit` in `tool/mouth.py` cuts a slit into the head's mesh and opens it to the outlines you took from the drawings, with a hollow, tongue and teeth behind, so an open mouth is right from every side. Each mouth is 120 points round the lips; the class text says in which order, and what else it takes. `check/mouth.py` is a whole example on an egg, and shows how the parts go on to `Model`. How far the corners go back (`deep`) and the chin goes down (`chin`) come from the side drawing.
 - Where shut lips are modelled in the skin, open mouths need the face without them, or the lips show as bumps in the opening's edge: `open_face`. Take a copy of the face's `Surface` and smooth its `map` round the mouth, wider than the lips' relief and no wider than the space between nose and chin (on one head a Gaussian of 2.5 pixels at a head height of 154, from under the nose to the top of the chin and 32 to each side). Leave `nan`, where there is no surface, out of the mean. Proven on one head.
 - Its materials are `mouth_in`, `mouth_tongue`, `mouth_teeth`, `mouth_line`, `mouth_line_mid`, `mouth_line_soft`. The starter's patterns in `parts.json` know everything with `mouth` in its name: no outline, no shade. A name of your own without it gets both.
+
+**Behind the lips.** For a head whose mesh has a ring of points round the lips by itself, without `Slit`: `Mouth` in `tool/mouth_inside.py` makes teeth, tongue and hollow from the head's own measures, never from a drawing; its text says which. `Slit` brings its own inside, and the two have not been tried together. From the one finished head made with it:
+- `turn`: `turn_to()` with a height .085 of the jaw's length below the lower lip's edge, with shut lips too, or half open mouths bare the lower teeth. Where the teeth are bitten together (`ee`), 0. `drop` .115 in `ee`, .045 in `ih`; `lift` -.1 in `oh`.
+- The mouth's corners slide along the face's own section at rest. Pulled straight back they let the teeth through.
+- `build()` gives grids with a material's name each; put `mouth_` before it.
+- Cut your head down the middle and from above, in full and half shapes. The piece does not know the chin: on made-up heads the hollow's floor came through under it where lips and chin lie less than about .4 of the jaw's length apart, or .42 with a pointed chin, and the lower lip sinks by .2. Open the mouth less there.
 
 **Parts on the face.** `Surface` in `tool/surface.py` tells where the skin is under a point of the drawing, and `on()` lifts a piece off it. The shapes in `tool/kit.py` (`between`, `disc`, `stroke`) take it as their surface. Beside the outline a `Surface` has no place and gives nan; `Model.add` refuses it. A piece that has to run over the edge needs the map's empty places next to it filled from their neighbours first.
 
@@ -179,6 +185,7 @@ Files without a folder are the character's own.
 | Head | a function above 0 inside the head, from the drawn outlines, made a closed mesh | `tool/field.py`, `head.py` |
 | Placing parts on a face | the depth of the skin under a point of the drawing | `tool/surface.py` |
 | Mouth | `Slit`: a slit in the head's mesh, opened to the drawn outlines | `tool/mouth.py` |
+| Behind the lips | teeth, tongue and hollow from the head's own section, lips and jaw hinge | `tool/mouth_inside.py` |
 | Line on the nose | `Groove`: on the floor of a groove that hides it as the head turns ("A nose with a drawn line", above) | `tool/groove.py` |
 | Fewer points | thinned with the mouth open, expressions carried over | `tool/thin.py` |
 | Pictures while you work | light, shade and outline of a mesh, nearly as a player shows them | `tool/draw.py` |
@@ -658,6 +665,7 @@ Pictures and reports go to `check/out/`. The first lines of each script say what
 | Has the skin holes, or faces wound the wrong way? | `python3 check/edges.py model.vrm`: a bald head has open loops at the neck, if it is open there, at the lips and at each ear laid on it, and no other. The skin's material is `skin`, or `skin_fold` where it has no outline. Pinched places in a mesh from `nets()` give a few wrongly wound edges that do not show |
 | Do locks end in one point and lie on the head, off the skin? | `python3 check/locks.py`: `OK` lines, or `FAULT` and exit 1. Needs no character: for changes to `tool/locks.py` and to `lock()` or `tress()` in `tool/kit.py` |
 | Does the mouth tool cut and sew cleanly? | `python3 check/mouth.py`: `OK` lines, or `FAULT` and exit 1. Needs no character |
+| Do teeth, tongue and hollow stay under the skin on other heads, full, half and quarter open? | `python3 check/mouth_inside.py`: `OK` lines, or `FAULT` and exit 1. Three made-up heads, no character: it tests the tool, look at yours yourself. For changes to `tool/mouth_inside.py` |
 | Does the inner side of a lowered arm keep its shape, and what stands out before the ribs? | `blender -b --factory-startup --python-exit-code 1 --python check/armpit.py`: `OK` lines, or `WRONG` and exit 1. A made-up shoulder, no character: it tests the tool, look at yours yourself |
 | Does the groove hide the nose's line as the head turns, and leave the true outline where it was? | `blender -b --factory-startup --python-exit-code 1 --python check/groove.py`: `OK` lines, or `FAULT` and exit 1. A made-up nose, no character. For changes to `tool/groove.py` or the outline in `tool/vrm.py` |
 | Does an arm turn gradually when hand or forearm rolls, with its sleeve, a ring on it and what hangs from it? | `blender -b --factory-startup --python-exit-code 1 --python check/rolls.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure put together by `tool/assemble.py`, no character. For changes to `tool/weights.py`, `tool/assemble.py`, `tool/chains.py` or `tool/vrm.py` |
@@ -676,7 +684,7 @@ Pictures and reports go to `check/out/`. The first lines of each script say what
 | Pieces that lie on each other cutting into each other: a shirt and its armour, cloth and its folds? | `bash check/pieces.sh <character>`: names both, the motion, the moment and the place at rest. Skin and hair are not in it. Three choices decide what counts, scaled to the figure: within 20 mm at rest (less loses loose layers), looked for 30 mm deep (deeper cuts are lost), under 1 mm let through. Totals compare builds of the same clothes only. A sleeve that a motion presses over the edge of a stiff piece is listed too: look before mending |
 | Does the head reach through the hair? | `blender -b --python check/poke.py -- head.glb hair.glb`. The head must be named `Head` and the hair's core `HairCap`; it looks from the middle of the head at 1.46 m up, fixed for a figure of 1.58 m, so another needs that number changed |
 
-`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `locks.py`, `mouth.py`, `made_up.py` and `repo.py` need numpy: any `python3` that has it, or the one Blender brings. This prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
+`look.py`, `pose.py`, `stances.py`, `through.py`, `overlay.py`, `edges.py`, `locks.py`, `mouth.py`, `mouth_inside.py`, `made_up.py` and `repo.py` need numpy: any `python3` that has it, or the one Blender brings. This prints its folder, and the program is in `bin` there: `blender -b --factory-startup --python-expr "import sys; print(sys.prefix)"`. It has no OpenCV and no scipy; `tool/draw.py` reads and writes PNG. Tried on macOS only.
 
 `checks.json` names what to measure; `name` is only a label:
 
