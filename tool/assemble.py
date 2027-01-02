@@ -8,7 +8,9 @@ S = json.load(open(spec_path)); here = os.path.dirname(os.path.abspath(spec_path
 file_ = os.path.join(here, "out/hands.json"); fingers = json.load(open(file_)) if os.path.exists(file_) else {}   # where the hands put the finger joints
 
 sources = [os.path.join(here, p) for p in ([S["source"]] if isinstance(S["source"], str) else S["source"])]   # one file for each part
-extras = {m["name"]: m.get("extras", {}) for p in sources for m in vrm.read_glb(p)[0]["materials"]}
+extras = {}
+for p in sources:
+    for m in vrm.read_glb(p)[0]["materials"]: extras.setdefault(m["name"], {}).update(m.get("extras", {}))   # a part that gives no light or shade leaves another's
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for p in sources: bpy.ops.import_scene.gltf(filepath=p)
 for m in [m for m in bpy.data.materials if m.name[-4:-3] == "." and m.name[:-4] in bpy.data.materials]: m.user_remap(bpy.data.materials[m.name[:-4]]); bpy.data.materials.remove(m)   # parts share their colours
@@ -18,6 +20,10 @@ meshes = list(bpy.data.objects)
 bpy.context.view_layer.update()
 for o in meshes:   # bake the places in: weights and chains are worked out in the character's own space
     m = o.matrix_world.copy(); o.parent = None; o.matrix_world.identity(); o.data.transform(m)
+for o in meshes:   # on a true plane the importer takes faces for flat shaded, and each would get points of its own: where nobody sees the normals, they become those of a ball as far behind the piece as it reaches
+    if o.data.materials and all(vrm.unseen(S, m.name, extras.get(m.name, {})) for m in o.data.materials) and not all(f.use_smooth for f in o.data.polygons):
+        P = [v.co for v in o.data.vertices]; mid = sum(P, Vector()) / len(P); back = mid - sum((f.normal * f.area for f in o.data.polygons), Vector()).normalized() * max((p - mid).length for p in P)
+        o.data.shade_smooth(); o.data.normals_split_custom_set_from_vertices([(p - back).normalized() for p in P])
 
 # --- where the bones go
 placed = {k: (p, (x, -z, y)) for k, (p, (x, y, z)) in S["bones"].items()} if "bones" in S else {**sheet.bones(sheet.measure(here)), **fingers}   # parts.json has y up and z forward, Blender z up and y back
