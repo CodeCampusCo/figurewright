@@ -310,10 +310,17 @@ def dressed():
         open(os.path.join(root, "broken"), "w").close(); failed = build("mira/long"); os.remove(os.path.join(root, "broken"))
         yield SEEN
         if not failed[0] or failed[2] != ["mira", "mirabel"] or [*drawn()] != [""]: yield f"an outfit whose build failed stays on the page: {failed[2]}, pictures of {[*drawn()]}"
+        shutil.copy(os.path.join(root, "a.png"), os.path.join(root, "figure")); refused = build("mira/long")
+        yield SEEN
+        if not refused[0] or refused[2] != ["mira", "mirabel"] or [*drawn()] != [""]: yield f"an outfit whose file check/file.py refuses gets onto the page: {refused[2]}, pictures of {[*drawn()]}"
         made_up.figure().save(os.path.join(root, "figure"))
+        open(index, "w").write("spoilt")
+        yield SEEN
+        if not run("bash", os.path.join(root, "tool/build.sh"), "mira", env={**os.environ, "BLENDER": os.path.join(root, "blender")}).returncode: yield "a list that cannot be read does not fail the build"
+        put("../index.json", ["mira", "mirabel"])
         for name in ("all", "long way", "..long"): shutil.copy(os.path.join(home, "outfits/long.json"), os.path.join(home, f"outfits/{name}.json"))
         shutil.copy(os.path.join(home, "outfits/long.json"), os.path.join(home, "aside.json")); shutil.rmtree(os.path.join(home, "out")); there = sorted(os.listdir(home))
-        for name in ("all", "long way", "..long", "../aside"):
+        for name in ("all", "First", "long way", "..long", "../aside"):
             yield SEEN
             r = run("bash", os.path.join(root, "tool/build.sh"), "mira/" + name, env={**os.environ, "BLENDER": os.path.join(root, "blender")})
             if not r.returncode or "cannot be called" not in r.stdout or sorted(os.listdir(home)) != there: yield f"an outfit called {name!r} is not refused plainly before anything is written: {r.stdout}{r.stderr}"

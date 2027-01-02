@@ -5,16 +5,16 @@ T=$(cd "$(dirname "$0")" && pwd); IFS=/ read -r N O <<< "$1"; shift; cd "$T/../c
 command -v "${BLENDER:-blender}" > /dev/null || { echo "Blender is not on PATH: install it, or set BLENDER"; exit 1; }
 spec(){ python3 -I -c "import json,sys;S={k: v for f in sys.argv[1:] for k, v in json.load(open(f)).items()};$1" parts.json ${O:+"outfits/$O.json"}; }
 MADE=; W=("$O"); [ "$O" != all ] || { W=(""); for f in outfits/*.json; do [ ! -f "$f" ] || W+=("$(basename "$f" .json)"); done; }
-for O in "${W[@]}"; do [ -z "$O" ] || { [ "$O" != all ] && printf %s "$O" | LC_ALL=C grep -qxE '[A-Za-z0-9_-]+'; } || { echo "An outfit cannot be called '$O': letters, digits, - and _ only, and not all"; exit 1; }
+for O in "${W[@]}"; do [ -z "$O" ] || { printf %s "$O" | LC_ALL=C grep -qxE '[A-Za-z0-9_-]+' && ! printf %s "$O" | grep -qixE 'all|first'; } || { echo "An outfit cannot be called '$O': letters, digits, - and _ only, and not all or first"; exit 1; }
 [ -z "$O" ] || [ -f "outfits/$O.json" ] || { echo "No outfit characters/$N/outfits/$O.json"; exit 1; }; done; mkdir -p out
 one(){ local s="$1.py"; [ -f "$s" ] || s="$T/$1.py"; rm -f "out/$1.glb"; $B --python-expr "import sys; sys.path[:0] = ['$PWD', '$T']" --python "$s" -- "$PWD/out/$1.glb" > "out/$1.log" 2>&1; grep -hE "^(INSIDE|DRAPE)" "out/$1.log"; [ -s "out/$1.glb" ] || { grep -A12 -E "Traceback|Error" "out/$1.log"; echo "FAILED $1"; }; }
 # The page finds the outfits that are built in characters/index.json, as "character/outfit" after their character, and their pictures in out/outfits.json.
 listed(){ [ ! -d outfits ] || $B --python "$T/outfits.py" -- "$PWD" 2>&1 | grep -E "^NO PICTURE|Error"
 python3 -I - "$N" <<'P'
-import fcntl, json, os, re, sys
+import fcntl, json, os, sys
 n, file, new = sys.argv[1], "../index.json", f"../index.json.{os.getpid()}"; lock = os.open("..", os.O_RDONLY); fcntl.flock(lock, fcntl.LOCK_EX)   # two builds at once: one after the other, held until this ends
 was = json.load(open(file)) if os.path.exists(file) else []; now = [x for x in was if not x.startswith(n + "/")]
-if n in now: at = now.index(n) + 1; now[at:at] = [f"{n}/{o}" for o in sorted(f[:-5] for f in (os.listdir("outfits") if os.path.isdir("outfits") else []) if re.fullmatch(r"(?!all\.)[A-Za-z0-9_-]+\.json", f)) if os.path.exists(f"out/{o}/{n}.vrm")]
+if n in now and os.path.isdir("outfits"): at = now.index(n) + 1; now[at:at] = [f"{n}/{o}" for o in json.load(open("out/outfits.json")) if o]
 if now != was:
     with open(new, "w") as f: f.write(json.dumps(now) + "\n")
     os.replace(new, file)
@@ -31,5 +31,5 @@ for p in $P; do [ -s "out/$p.glb" ] || exit 1; done
 mkdir -p "$D"; rm -f "$D/$N.vrm" "$D/$N-release.vrm"; for f in "$D/$N-"*.json; do rm -f "$f" "${f%.json}.glb"; done; E=0; $B --python "$T/assemble.py" -- "$PWD/parts.json" "$PWD/$D/$N.vrm" ${O:+"$PWD/outfits/$O.json"} > "$D/assemble.log" 2>&1 || E=1; grep -A12 -E "Traceback|Error" "$D/assemble.log"; grep -E "^(REPORT|LACKING|FIT |MOVES|WEIGHTS|TERMS|TRIM)" "$D/assemble.log"; [ $E = 0 ] && [ -s "$D/$N.vrm" ] || { echo "FAILED assemble: the reason is above, or in characters/$N/$D/assemble.log"; exit 1; }
 [ ! -f "$C" ] || for f in "$D/$N.vrm" "$D/$N-release.vrm"; do [ ! -s "$f" ] || python3 -I "$T/cover.py" "$f" "$C" || exit 1; done
 for f in "$D/$N.vrm" "$D/$N-release.vrm" "$D/$N-"*.glb; do [ ! -s "$f" ] || python3 -I "$T/../check/file.py" "$f" || exit 1; done
-listed
+listed || { trap - EXIT; exit 1; }
 done; trap - EXIT; for p in "$@"; do case " $MADE " in *" $p "*) ;; *) echo "FAILED $p: no outfit lists it"; exit 1;; esac; done

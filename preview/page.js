@@ -74,29 +74,39 @@ function showFaces(names) {
   const press = () => { [...$("faces").children].forEach((b, i) => b.setAttribute("aria-pressed", stage.face === names[i])); }, pictures = stage.portraits(names, 108);
   $("faces").replaceChildren(...names.map((n, i) => { const label = n ? SAID[n] ?? n[0].toUpperCase() + n.slice(1) : "Auto"; return make("button", {title: n ? label : "As in the motion", onclick: () => { stage.face = n; if (stage.paused) stage.arrive(stage.time); press(); keep(); }}, pictures[i], make("span", {textContent: label})); })); press();
 }
-/// A button for each outfit that is built, with the picture that the build drew of it. They are made anew only when something in them changed, so that the keyboard stays where it is.
+/// A button for each outfit that is built, with the picture that the build drew of it; the one shown has it only if it is of the very file. They are made anew only when something in them changed, so that the keyboard stays where it is.
 const outfitsOf = own => who.filter(n => n.startsWith(own + "/"));
 function showOutfits() {
-  const own = home(current), names = [...new Set([own, ...outfitsOf(own), current])], short = n => n.slice(own.length + 1), box = $("outfit"), key = JSON.stringify([names, pictures]); $("outfits").hidden = names.length < 2;
-  if (showOutfits.key !== key) { const at = [...box.children].findIndex(b => b === document.activeElement); showOutfits.key = key; box.replaceChildren(...names.map(n => make("button", {value: n, onclick: () => { if (n === current) return; showDrawing(false); again(n, stage.clip ? stage.time : null, !stage.paused); }}, ...(pictures[short(n)] ? [make("img", {src: pictures[short(n)].picture, alt: ""})] : []), make("span", {textContent: n === own ? "First" : title(short(n).replace(/[-_]/g, " "))})))); box.children[at]?.focus(); }
+  const own = home(current), names = [...new Set([own, ...outfitsOf(own), current])], short = n => n.slice(own.length + 1), picture = n => { const e = pictures[short(n)]; return typeof e?.picture === "string" && (n !== stage.name || e.build === stage.build) ? [make("img", {src: e.picture, alt: ""})] : []; }, box = $("outfit"), key = JSON.stringify([names, pictures.text, names.map(n => picture(n).length)]); $("outfits").hidden = names.length < 2;
+  if (showOutfits.key !== key) { const at = box.contains(document.activeElement) && document.activeElement.value; showOutfits.key = key; box.replaceChildren(...names.map(n => make("button", {value: n, onclick: () => { if (n === current) return; showDrawing(false); again(n); }}, ...picture(n), make("span", {textContent: n === own ? "First" : title(short(n).replace(/[-_]/g, " "))})))); [...box.children].find(b => b.value === at)?.focus(); }
   for (const b of box.children) b.setAttribute("aria-pressed", b.value === current);
 }
-async function readPictures(how) { const own = home(current), r = await fetch(`../characters/${own}/out/outfits.json`, {cache: "no-store", ...how}).catch(() => null), stamp = r?.ok && r.headers.get("last-modified"); if (!stamp || how) return stamp; const all = await r.json(); if (own === home(current)) { pictures = all; readPictures.stamp = stamp; showOutfits(); } }
+/// Reads which outfits are built, and their pictures, one question at a time; an answer that makes no sense changes nothing.
+let asking = null;
+async function readPictures() {
+  const own = home(current); if (asking?.own === own) return; const mine = asking = {own}; try {
+    const r = await fetch(`../characters/${own}/out/outfits.json`, {cache: "no-cache"}), text = r.ok ? await r.text() : ""; if (!text || mine !== asking || own !== home(current) || text === pictures.text) return;
+    const all = Object.entries(JSON.parse(text)).filter(([, e]) => e?.build); pictures = {text, ...Object.fromEntries(all)}; who = [...who.filter(n => !n.startsWith(own + "/")), ...all.filter(([o]) => o).map(([o]) => `${own}/${o}`)]; showOutfits();
+  } catch { /* the names are enough */ } finally { if (mine === asking) asking = null; }
+}
 /// late() once another was chosen: each step that had to wait asks, and then leaves all as it is.
-async function show(name, {motion = DRAWN.id, at = null, on = false, spots = [], said = []}, late) {
+async function show(name, {motion = DRAWN.id, at = null, keep = false, spots = [], said = []}, late) {
+  if (!all.some(m => m.id === motion)) motion = DRAWN.id;
   const own = home(name), outfits = outfitsOf(own); current = name;
-  if (own !== drawing.name) pictures = {}; showOutfits();
-  if (own !== drawing.name) { const sheet = await found(`../characters/${own}/sheet.json`), a = await readAsk(); if (outfits.length) await readPictures(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
-  say("Loading…"); try { if (name !== own && !outfits.includes(name)) throw Error(`The outfit "${name.slice(own.length + 1)}" is not built yet. Run tool/build.sh ${name}, then reload.`); await stage.load(name, late); } catch (e) { if (late()) return; if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length && name === own ? "Nothing is built yet." : e.message); await showDrawing(name === own); return; } if (late()) return; say("");
+  if (own !== drawing.name) pictures = {}; showOutfits(); if (!pictures.text && outfits.length) readPictures();
+  if (own !== drawing.name) { const sheet = await found(`../characters/${own}/sheet.json`), a = await readAsk(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
+  say("Loading…"); let put, on = at == null && !stage.paused; try { if (name !== own && !outfits.includes(name)) throw Error(`The outfit "${name.slice(own.length + 1)}" is not built yet. Run tool/build.sh ${name}, then reload.`); put = await stage.ready(name, motion); } catch (e) { if (late()) return; if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length && name === own ? "Nothing is built yet." : e.message); await showDrawing(name === own); return; } if (late()) return; say("");
+  // The one before is drawn until here. From here to draw() nothing waits for anything but what is there, so the next frame has the new one as it is to be.
+  if (keep && stage.clip) { on = !stage.paused; if (stage.motion.id === motion) at = stage.time; } put(); showOutfits();
   $("eyes").hidden = !stage.vrm.lookAt; const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
   $("groups").replaceChildren(...Object.entries(stage.spec.layers).filter(([g]) => stage.meshes.some(o => stage.layer(o.userData.name) === g)).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
-  await play(all.some(m => m.id === motion) ? motion : DRAWN.id, {fresh: true}); if (late()) return; if (at != null) { arrive(at); if (on) playing(true); } else playing(!stage.paused);
+  await play(motion, {fresh: true}); if (late()) return; arrive(at ?? 0); if (on) playing(true); draw();
   for (const [i, s] of spots.entries()) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (late()) return; if (m) { stage.marks.push(m); notes.set(m, said[i]); } } list();
 }
 /// The one way to show another figure: the last one asked for counts.
 let opening = null; const open = async (name, how = {}) => { const mine = opening = {how}; try { await show(name, how, () => opening !== mine); } finally { if (opening === mine) opening = null; } };
 /// Opens it at the moment shown, with the spots that it has too and their notes; while one is still on its way, as that one was to be.
-const again = (name, at, on) => { const old = stage.marks ?? []; return open(name, opening?.how ?? {motion: stage.motion?.id, at, on, spots: old.map(spotText), said: old.map(m => notes.get(m))}); };
+const again = name => { const old = stage.marks ?? []; return open(name, opening?.how ?? {motion: stage.motion?.id, keep: true, spots: old.map(spotText), said: old.map(m => notes.get(m))}); };
 who = await found("../characters/index.json") ?? []; const characters = who.filter(n => !n.includes("/")); $("character").append(...characters.map(n => make("option", {value: n, textContent: title(n)})));   // and "character/outfit" for each outfit that is built
 const first = characters.includes(home(q.get("character"))) ? q.get("character") : characters[0]; $("character").value = home(first); $("character").onchange = e => open(e.target.value, {motion: stage.motion?.id});
 $("skeleton").checked = stage.skeleton; $("skeleton").onchange = e => { stage.skeleton = e.target.checked; stage.show(); keep(); };
@@ -126,7 +136,7 @@ if (!bare) {   // the checks move time on themselves
   new ResizeObserver(wake).observe($("view")); document.addEventListener("visibilitychange", wake); canvas.addEventListener("webglcontextrestored", wake);
   // A character that was built again is shown again, at the same moment and with the same spots.
   setInterval(async () => { const a = await readAsk(); if ((a?.ask ?? 0) !== (ask?.ask ?? 0)) { ask = a; if (a) { location.assign(`?${asked()}`); return; } showAsk(); keep(); }
-    if (Object.keys(pictures).length && await readPictures({method: "HEAD"}) !== readPictures.stamp) { who = await found("../characters/index.json") ?? who; await readPictures(); }   // an outfit was built
-    if (opening || current !== home(current) && !who.includes(current)) return; const r = await fetch(fileOf(current), {method: "HEAD", cache: "no-store"}).catch(() => null), now = r?.ok && r.headers.get("last-modified"); if (opening || !now || now === stage.stamp || now !== open.seen) { open.seen = now; return; } await again(current, stage.paused ? stage.time : null); }, 2000);
+    if (pictures.text) readPictures();   // an outfit may have been built
+    if (opening || current !== home(current) && !who.includes(current)) return; const r = await fetch(fileOf(current), {method: "HEAD", cache: "no-store"}).catch(() => null), now = r?.ok && r.headers.get("last-modified"); if (opening || !now || now === stage.stamp || now !== open.seen) { open.seen = now; return; } await again(current); }, 2000);
 }
 window.ready = true;
