@@ -10,7 +10,7 @@ file_ = os.path.join(here, "out/hands.json"); fingers = json.load(open(file_)) i
 sources = [os.path.join(here, p) for p in ([S["source"]] if isinstance(S["source"], str) else S["source"])]   # one file for each part
 extras = {}
 for p in sources:
-    for m in vrm.read_glb(p)[0]["materials"]: extras.setdefault(m["name"], {}).update(m.get("extras", {}))   # a part that gives no light or shade leaves another's
+    extras.update({m["name"]: m["extras"] for m in vrm.read_glb(p)[0]["materials"] if m.get("extras")})   # the last part that says something of a material counts
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for p in sources: bpy.ops.import_scene.gltf(filepath=p)
 for m in [m for m in bpy.data.materials if m.name[-4:-3] == "." and m.name[:-4] in bpy.data.materials]: m.user_remap(bpy.data.materials[m.name[:-4]]); bpy.data.materials.remove(m)   # parts share their colours
