@@ -14,7 +14,7 @@ stage.renderer.setPixelRatio(bare ? 1 : devicePixelRatio);
 Object.assign(view, {frame: NAMES[q.get("view")] ? q.get("view") : "body", yaw: num("yaw", 0), pitch: num("pitch", 4), zoom: num("zoom", 1), pan: [num("x", 0), num("y", 0)]});
 stage.clay = q.get("surface") === "clay"; stage.skeleton = q.has("bones"); stage.face = q.get("face"); stage.gaze = q.get("gaze") === "viewer" ? "viewer" : q.get("gaze")?.split(",").map(Number) ?? null; stage.hidden = new Set((q.get("hide") ?? "").split(",").filter(Boolean));
 
-const drawing = window.drawing = new Drawing($("drawing"), focus => { list(); if (focus) $("marks").lastChild.querySelector("textarea").focus(); }); let current = null, who = [], drawn = false, ask = null;
+const drawing = window.drawing = new Drawing($("drawing"), focus => { list(); if (focus) $("marks").lastChild.querySelector("textarea").focus(); }); let current = null, who = [], pictures = {}, drawn = false, ask = null;
 const found = async url => { const r = await fetch(url, {cache: "no-store"}).catch(() => null); return r?.ok ? r.json() : null; };
 const home = name => name?.split("/")[0], title = n => n[0].toUpperCase() + n.slice(1);
 const round = (x, n = 3) => +x.toFixed(n), spotText = m => [...m.rest.toArray().map(x => round(x, 4)), m.material].join("_");
@@ -74,11 +74,19 @@ function showFaces(names) {
   const press = () => { [...$("faces").children].forEach((b, i) => b.setAttribute("aria-pressed", stage.face === names[i])); }, pictures = stage.portraits(names, 108);
   $("faces").replaceChildren(...names.map((n, i) => { const label = n ? SAID[n] ?? n[0].toUpperCase() + n.slice(1) : "Auto"; return make("button", {title: n ? label : "As in the motion", onclick: () => { stage.face = n; if (stage.paused) stage.arrive(stage.time); press(); keep(); }}, pictures[i], make("span", {textContent: label})); })); press();
 }
+/// A button for each outfit that is built, with the picture that the build drew of it. They are made anew only when something in them changed, so that the keyboard stays where it is.
+const outfitsOf = own => who.filter(n => n.startsWith(own + "/"));
+function showOutfits() {
+  const own = home(current), names = [...new Set([own, ...outfitsOf(own), current])], short = n => n.slice(own.length + 1), box = $("outfit"), key = JSON.stringify([names, pictures]); $("outfits").hidden = names.length < 2;
+  if (showOutfits.key !== key) { const at = [...box.children].findIndex(b => b === document.activeElement); showOutfits.key = key; box.replaceChildren(...names.map(n => make("button", {value: n, onclick: () => { if (n === current) return; showDrawing(false); again(n, stage.clip ? stage.time : null, !stage.paused); }}, ...(pictures[short(n)] ? [make("img", {src: pictures[short(n)].picture, alt: ""})] : []), make("span", {textContent: n === own ? "First" : title(short(n).replace(/[-_]/g, " "))})))); box.children[at]?.focus(); }
+  for (const b of box.children) b.setAttribute("aria-pressed", b.value === current);
+}
+async function readPictures(how) { const own = home(current), r = await fetch(`../characters/${own}/out/outfits.json`, {cache: "no-store", ...how}).catch(() => null), stamp = r?.ok && r.headers.get("last-modified"); if (!stamp || how) return stamp; const all = await r.json(); if (own === home(current)) { pictures = all; readPictures.stamp = stamp; showOutfits(); } }
 /// late() once another was chosen: each step that had to wait asks, and then leaves all as it is.
 async function show(name, {motion = DRAWN.id, at = null, on = false, spots = [], said = []}, late) {
-  const own = home(name), outfits = who.filter(n => n.startsWith(own + "/")); current = name;
-  $("outfits").hidden = !outfits.length && name === own; $("outfit").replaceChildren(...[...new Set([own, ...outfits, name])].map(n => make("option", {value: n, textContent: n === own ? "First" : title(n.slice(own.length + 1).replace(/[-_]/g, " "))}))); $("outfit").value = name;
-  if (own !== drawing.name) { const sheet = await found(`../characters/${own}/sheet.json`), a = await readAsk(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
+  const own = home(name), outfits = outfitsOf(own); current = name;
+  if (own !== drawing.name) pictures = {}; showOutfits();
+  if (own !== drawing.name) { const sheet = await found(`../characters/${own}/sheet.json`), a = await readAsk(); if (outfits.length) await readPictures(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
   say("Loading…"); try { if (name !== own && !outfits.includes(name)) throw Error(`The outfit "${name.slice(own.length + 1)}" is not built yet. Run tool/build.sh ${name}, then reload.`); await stage.load(name, late); } catch (e) { if (late()) return; if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length && name === own ? "Nothing is built yet." : e.message); await showDrawing(name === own); return; } if (late()) return; say("");
   $("eyes").hidden = !stage.vrm.lookAt; const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
   $("groups").replaceChildren(...Object.entries(stage.spec.layers).filter(([g]) => stage.meshes.some(o => stage.layer(o.userData.name) === g)).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
@@ -90,7 +98,7 @@ let opening = null; const open = async (name, how = {}) => { const mine = openin
 /// Opens it at the moment shown, with the spots that it has too and their notes; while one is still on its way, as that one was to be.
 const again = (name, at, on) => { const old = stage.marks ?? []; return open(name, opening?.how ?? {motion: stage.motion?.id, at, on, spots: old.map(spotText), said: old.map(m => notes.get(m))}); };
 who = await found("../characters/index.json") ?? []; const characters = who.filter(n => !n.includes("/")); $("character").append(...characters.map(n => make("option", {value: n, textContent: title(n)})));   // and "character/outfit" for each outfit that is built
-const first = characters.includes(home(q.get("character"))) ? q.get("character") : characters[0]; $("character").value = home(first); $("outfit").onchange = e => { showDrawing(false); again(e.target.value, stage.clip ? stage.time : null, !stage.paused); }; $("character").onchange = e => open(e.target.value, {motion: stage.motion?.id});
+const first = characters.includes(home(q.get("character"))) ? q.get("character") : characters[0]; $("character").value = home(first); $("character").onchange = e => open(e.target.value, {motion: stage.motion?.id});
 $("skeleton").checked = stage.skeleton; $("skeleton").onchange = e => { stage.skeleton = e.target.checked; stage.show(); keep(); };
 $("toggle").onclick = () => playing(stage.paused); $("back").onclick = backward; $("next").onclick = forward; $("time").oninput = e => seek(+e.target.value); $("time").onchange = e => arrive(+e.target.value); document.querySelector("details").ontoggle = keep;
 $("copy").onclick = async () => { const text = reference(); let ok = true; try { await navigator.clipboard.writeText(text); } catch { ok = false; document.querySelector("details").open = true; $("text").textContent = text; getSelection().selectAllChildren($("text")); } $("copy").textContent = ok ? "Copied" : "Press ⌘C or Ctrl+C to copy"; setTimeout(() => { $("copy").textContent = copyLabel(); }, 1800); };
@@ -118,6 +126,7 @@ if (!bare) {   // the checks move time on themselves
   new ResizeObserver(wake).observe($("view")); document.addEventListener("visibilitychange", wake); canvas.addEventListener("webglcontextrestored", wake);
   // A character that was built again is shown again, at the same moment and with the same spots.
   setInterval(async () => { const a = await readAsk(); if ((a?.ask ?? 0) !== (ask?.ask ?? 0)) { ask = a; if (a) { location.assign(`?${asked()}`); return; } showAsk(); keep(); }
+    if (Object.keys(pictures).length && await readPictures({method: "HEAD"}) !== readPictures.stamp) { who = await found("../characters/index.json") ?? who; await readPictures(); }   // an outfit was built
     if (opening || current !== home(current) && !who.includes(current)) return; const r = await fetch(fileOf(current), {method: "HEAD", cache: "no-store"}).catch(() => null), now = r?.ok && r.headers.get("last-modified"); if (opening || !now || now === stage.stamp || now !== open.seen) { open.seen = now; return; } await again(current, stage.paused ? stage.time : null); }, 2000);
 }
 window.ready = true;
