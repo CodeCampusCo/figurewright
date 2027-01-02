@@ -3,7 +3,7 @@
     python3 check/repo.py
 
 An OK or FAULT line for each question; ends with 1 when one is a FAULT. A question that found nothing to look at is one too. GitHub runs the same for every pull request (.github/workflows/check.yml)."""
-import base64, json, os, re, resource, shutil, socket, struct, subprocess, sys, tempfile, urllib.error, urllib.request
+import json, os, re, resource, shutil, socket, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zlib
 import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -242,22 +242,21 @@ def covered():
         file, before = os.path.join(home, "made-up.vrm"), os.path.join(home, "before.vrm"); made_up.figure().save(before)
         def picture(name, high, wide): draw.save(np.full((high, wide, 3), 200.), os.path.join(home, name)); return open(os.path.join(home, name), "rb").read()
         good, wide = picture("good.png", 8, 8), picture("wide.png", 8, 9)
-        jpeg = base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP" + "/" * 86 + "wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z")      # 8 x 8, one tone
         def parts(f): b = open(f, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; return json.loads(b[20:20 + n]), b[28 + n:]
         def put(b):
             shutil.copy(before, file); open(os.path.join(home, "given"), "wb").write(b); return run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "given"))
         was, old = parts(before)
-        for kind, b in (("image/png", good), ("image/jpeg", jpeg)):
-            yield SEEN
-            r = put(b); now, data = parts(file); said = run(sys.executable, "-I", "check/file.py", file)
-            if r.returncode or said.returncode or "cover 8 x 8" not in said.stdout: yield f"{kind}: {r.stderr}{said.stdout}{said.stderr}"; continue
-            i = now["images"].pop(); v = now["bufferViews"].pop(); at = v["byteOffset"]
-            if i["mimeType"] != kind or data[at:at + v["byteLength"]] != b or data[:len(old)] != old: yield f"{kind}: not in the file as given, or the rest of the data moved"
-            del now["images"], now["extensions"]["VRMC_vrm"]["meta"]["thumbnailImage"]; now["buffers"] = was["buffers"]
-            if now != was: yield f"{kind}: something else in the file changed"
-            if not run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "good.png")).returncode: yield f"{kind}: a second cover is taken"
+        yield SEEN
+        r = put(good); now, data = parts(file); said = run(sys.executable, "-I", "check/file.py", file)
+        if r.returncode or said.returncode or "cover 8 x 8" not in said.stdout: yield f"{r.stderr}{said.stdout}{said.stderr}"; return
+        i = now["images"].pop(); v = now["bufferViews"].pop(); at = v["byteOffset"]
+        if i["mimeType"] != "image/png" or data[at:at + v["byteLength"]] != good or data[:len(old)] != old: yield "not in the file as given, or the rest of the data moved"
+        del now["images"], now["extensions"]["VRMC_vrm"]["meta"]["thumbnailImage"]; now["buffers"] = was["buffers"]
+        if now != was: yield "something else in the file changed"
+        if os.stat(file).st_mode != os.stat(before).st_mode: yield "others may no longer read the file, or more may"
+        if not run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "good.png")).returncode: yield "a second cover is taken"
         whole = open(before, "rb").read()
-        for what, b in (("one that is not square", wide), ("half a picture", good[:len(good) // 2]), ("one with a wrong byte", good[:40] + bytes([good[40] ^ 1]) + good[41:]), ("a PNG without its picture", good[:33] + good[-12:]), ("half a JPEG", jpeg[:80]), ("a JPEG without its picture", jpeg[:jpeg.index(b"\xff\xda")] + jpeg[-2:]), ("no picture", b"GIF89a")):
+        for what, b in (("one that is not square", wide), ("half a picture", good[:len(good) // 2]), ("one with a wrong byte", good[:40] + bytes([good[40] ^ 1]) + good[41:]), ("one without its picture", good[:33] + good[-12:]), ("one with an empty picture", good[:33] + b"\0\0\0\0IDAT" + struct.pack(">I", zlib.crc32(b"IDAT")) + good[-12:]), ("no picture", b"GIF89a"), ("a JPEG", b"\xff\xd8\xff\xe0")):
             yield SEEN
             r = put(b)
             if not r.returncode or not r.stderr.startswith("COVER") or open(file, "rb").read() != whole: yield f"{what} is not refused, or not plainly: {r.stderr}"

@@ -81,10 +81,9 @@ if M.get("thumbnailImage", 0) is None: fault("meta.thumbnailImage is null, not t
 if not faults and "thumbnailImage" in M:
     i = g["images"][M["thumbnailImage"]]; v = g["bufferViews"][i["bufferView"]] if i.get("bufferView") is not None else {}; at = v.get("byteOffset", 0)
     if "uri" in i or not v: fault("the cover is not in the file")
+    elif i.get("mimeType") == "image/jpeg": shown = "a JPEG as cover, not looked at"
     else:
-        try:
-            kind, wide = cover.square(data[at:at + v["byteLength"]]); shown = f"cover {wide} x {wide}"
-            if i.get("mimeType") != kind: fault("the cover is", kind, "but the file says", i.get("mimeType"))
+        try: wide = cover.square(data[at:at + v["byteLength"]]); shown = f"cover {wide} x {wide}"; i.get("mimeType") == "image/png" or fault("the cover is a PNG, but the file says", i.get("mimeType"))
         except ValueError as e: fault("the cover", e)
 if any(not isinstance(a, str) or not a.strip() for a in M.get("authors") or []): fault("meta.authors holds an empty name")
 CHOICE = {"avatarPermission": ("onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"), "commercialUsage": ("personalNonProfit", "personalProfit", "corporation"), "creditNotation": ("required", "unnecessary"), "modification": ("prohibited", "allowModification", "allowModificationRedistribution")}
