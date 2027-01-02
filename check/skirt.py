@@ -24,7 +24,7 @@ LAIN = .004      # metres, chosen: how far what hangs from the cloth may shift a
 LEFT = .001      # metres, chosen: how far a first joint may leave its place
 LIFT = .06
 SASH = {"name": "Sash", "from": "hips", "joints": 8, "pull": .4, "gravity": .5, "drag": .6, "hit": [.005, .05]}
-MOVES = ("walk", .2), ("dance", .5), ("run", .1)      # moments, seconds, in which the skirt goes through the sash where nothing pushes that
+MOVES = ("walk", .2), ("dance", .5), ("run", .15)      # moments, seconds, in which the skirt goes through the sash where nothing pushes that. Around each footfall of the run, .6 to .1, it does so with the colliders too
 OFF, UNDER = .02, .05      # metres, chosen: how far the colliders may move the sash at rest, and how far under the floor it has to get in sitting without them; here .012 and .19
 BONES = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, 1.15, 0]], "neck": ["chest", [0, 1.35, 0]], "head": ["neck", [0, 1.42, 0]],
          "leftUpperLeg": ["hips", [.08, .9, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]],
