@@ -3,7 +3,7 @@
     python3 check/repo.py
 
 An OK or FAULT line for each question; ends with 1 when one is a FAULT. A question that found nothing to look at is one too. GitHub runs the same for every pull request (.github/workflows/check.yml)."""
-import json, os, re, shutil, socket, subprocess, sys, tempfile, urllib.error, urllib.request
+import json, os, re, resource, shutil, socket, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zlib
 import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -235,6 +235,47 @@ def refused():
             if what and what not in r.stdout + r.stderr: yield f"does not say '{what}': " + (r.stdout + r.stderr).strip()[:300]
 
 
+def covered():
+    """A cover goes into a finished file and leaves all else as it was; a picture that cannot be one is refused, and check/file.py names one that is spoilt."""
+    import cover, draw
+    with tempfile.TemporaryDirectory() as home:
+        file, before = os.path.join(home, "made-up.vrm"), os.path.join(home, "before.vrm"); made_up.figure().save(before)
+        def picture(name, high, wide): draw.save(np.full((high, wide, 3), 200.), os.path.join(home, name)); return open(os.path.join(home, name), "rb").read()
+        good, wide = picture("good.png", 8, 8), picture("wide.png", 8, 9)
+        def parts(f): b = open(f, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; return json.loads(b[20:20 + n]), b[28 + n:]
+        def put(b):
+            shutil.copy(before, file); open(os.path.join(home, "given"), "wb").write(b); return run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "given"))
+        was, old = parts(before)
+        yield SEEN
+        r = put(good); now, data = parts(file); said = run(sys.executable, "-I", "check/file.py", file)
+        if r.returncode or said.returncode or "cover 8 x 8" not in said.stdout: yield f"{r.stderr}{said.stdout}{said.stderr}"; return
+        i = now["images"].pop(); v = now["bufferViews"].pop(); at = v["byteOffset"]
+        if i["mimeType"] != "image/png" or data[at:at + v["byteLength"]] != good or data[:len(old)] != old: yield "not in the file as given, or the rest of the data moved"
+        del now["images"], now["extensions"]["VRMC_vrm"]["meta"]["thumbnailImage"]; now["buffers"] = was["buffers"]
+        if now != was: yield "something else in the file changed"
+        if os.stat(file).st_mode != os.stat(before).st_mode: yield "others may no longer read the file, or more may"
+        if not run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "good.png")).returncode: yield "a second cover is taken"
+        whole = open(before, "rb").read()
+        for what, b in (("one that is not square", wide), ("half a picture", good[:len(good) // 2]), ("one with a wrong byte", good[:40] + bytes([good[40] ^ 1]) + good[41:]), ("one without its picture", good[:33] + good[-12:]), ("one with an empty picture", good[:33] + b"\0\0\0\0IDAT" + struct.pack(">I", zlib.crc32(b"IDAT")) + good[-12:]), ("no picture", b"GIF89a"), ("a JPEG", b"\xff\xd8\xff\xe0")):
+            yield SEEN
+            r = put(b)
+            if not r.returncode or not r.stderr.startswith("COVER") or open(file, "rb").read() != whole: yield f"{what} is not refused, or not plainly: {r.stderr}"
+        long = open(before, "ab"); long.write(struct.pack("<II", 4, 0x58585858) + b"more"); long.close()
+        yield SEEN
+        if not (r := put(good)).returncode or not r.stderr.startswith("COVER"): yield f"a file with a further block of data is not refused, or not plainly: {r.stderr}"
+        open(before, "wb").write(whole); shutil.copy(before, file); there = sorted(os.listdir(home)); most = len(whole) // 2      # as on a full disk
+        yield SEEN
+        if not run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "good.png"), preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (most, most))).returncode or open(file, "rb").read() != whole or sorted(os.listdir(home)) != there: yield "a write that fails harms the file, or leaves something behind"
+        put(good); b = open(file, "rb").read(); at = b.rindex(good) + 40; open(file, "wb").write(b[:at] + bytes([b[at] ^ 1]) + b[at + 1:])
+        yield SEEN
+        if "FAULT the cover" not in run(sys.executable, "-I", "check/file.py", file).stdout: yield "check/file.py does not see a spoilt cover"
+        for bad in (None, "0", 0.5, 7):
+            yield SEEN
+            g, data = parts(before); g["extensions"]["VRMC_vrm"]["meta"]["thumbnailImage"] = bad; j = json.dumps(g).encode(); j += b" " * (-len(j) % 4)
+            open(file, "wb").write(b"glTF" + struct.pack("<III", 2, 28 + len(j) + len(data), len(j)) + b"JSON" + j + struct.pack("<I", len(data)) + b"BIN\0" + data); r = run(sys.executable, "-I", "check/file.py", file)
+            if "FAULT meta.thumbnailImage" not in r.stdout or r.stderr: yield f"check/file.py does not name a thumbnailImage of {bad!r}: {r.stdout}{r.stderr[-200:]}"
+
+
 def comes_through():
     """check/through.py on made-up skirts, at one moment of a walk: tight ones that move with the legs or stay with the hips, long ones that begin too low or not. The one that stays with the hips also wound inside out. The bounds lie far from what each gives (0, 5328, 5328, 0, 10013). Then a wider one over the first, both sunk into the legs, the wider one deeper (2534)."""
     long = {"chains": 24, "joints": 14, "wider": .03}
@@ -363,7 +404,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("a cover goes in and changes nothing else", covered), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():
