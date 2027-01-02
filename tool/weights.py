@@ -109,7 +109,8 @@ def field(S, bones, U, ring=None):
         long = neck_high - neck_low; h = (p.z - edge(p)) / long; near = 1 - smooth(math.hypot(p.x - collar.x, p.y - collar.y) / (1.18 * reach) - 1)
         if ring is None: near += (1 - near) * smooth(h / .35 + 1) * (1 - smooth((abs(p.x / bones["leftUpperArm"][1].x) - .6) / .24))   # how broad the neck is nobody has said: from the edge up all is the head's, out to where the shoulder begins
         low = smooth((h + 1.04) / .714) * near; high = min(low, smooth((h + .65) / .65) * near)
-        return {b: s for b, s in {**{b: s * (1 - low) for b, s in w.items()}, "neck": low - high, "head": high}.items() if s > 0}
+        w = {**{b: s * (1 - low) for b, s in w.items()}, "neck": low - high, "head": high}; least = sorted([0] * 5 + [*w.values()])[-5] * min(1, 20 * low); whole = sum(max(0, s - least) for s in w.values())   # a file keeps four shares: the fifth runs out into nothing together with the fourth, or the skin would step where they change places
+        return {b: (s - least) / whole for b, s in w.items() if s > least}
     def leg_weight(p):
         side = "left" if p.x >= 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
         toes = 0
