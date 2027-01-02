@@ -48,7 +48,7 @@ export class Stage {
     if (!r.ok) throw Error(`"${name}" is not built yet. Run tool/build.sh ${name}.`);
     const bytes = await r.arrayBuffer(), spec = {...await json(`../characters/${who}/parts.json`), ...outfit && await json(`../characters/${who}/outfits/${outfit}.json`)}, loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
     const build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
-    const vrm = (await loader.parseAsync(bytes, url)).userData.vrm, clips = {__proto__: null}, m = this.#all.find(m => m.id === motion);
+    const vrm = (await loader.parseAsync(bytes, url)).userData.vrm, clips = {__proto__: null}, m = this.#all.find(m => m.id === motion); if (!vrm) throw Error(`${url} is no VRM.`);
     if (m) await (clips[motion] = this.#clip(m, vrm)).catch(() => {});   // play() tells what is wrong with it
     return () => this.#put({name, build, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips});
   }
@@ -132,7 +132,7 @@ export class Stage {
   arrive(t) {
     const d = this.clip.duration, end = Math.max(0, Math.min(t, d - 1e-4)), run = this.motion.loop ? end + d * Math.ceil(RUN_UP / d) : end, from = Math.max(0, run - RUN_UP), n = Math.round((run - from) * 60);
     const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from; this.ended = 0; this.player.step(0); this.#face(); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
-    for (let i = 0; i < n; i++) this.step((run - from) / n); this.player.time = end;   // not a hair before the end of the round
+    for (let i = 0; i < n; i++) this.step((run - from) / n);
   }
 
   aim() {

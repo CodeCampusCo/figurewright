@@ -87,26 +87,30 @@ async function readPictures() {
   const own = home(current); if (asking?.own === own) return; const mine = asking = {own}; try {
     const r = await fetch(`../characters/${own}/out/outfits.json`, {cache: "no-cache"}), text = r.ok ? await r.text() : ""; if (!text || mine !== asking || own !== home(current) || text === pictures.text) return;
     const all = Object.entries(JSON.parse(text)).filter(([, e]) => e?.build); pictures = {text, ...Object.fromEntries(all)}; who = [...who.filter(n => !n.startsWith(own + "/")), ...all.filter(([o]) => o).map(([o]) => `${own}/${o}`)]; showOutfits();
+    if (current !== own && stage.name === current && !who.includes(current)) say("The last build of this outfit failed. This is the one before.");
   } catch { /* the names are enough */ } finally { if (mine === asking) asking = null; }
 }
-/// late() once another was chosen: each step that had to wait asks, and then leaves all as it is.
-async function show(name, {motion = DRAWN.id, at = null, keep = false, spots = [], said = []}, late) {
+/// Spots still to be put on the figure shown, each with its note.
+let left = [];
+/// late() once another was chosen: each step that had to wait asks, and then leaves all as it is. keep: go on at the moment shown, with the spots that are there when the figures change.
+async function show(name, {motion = DRAWN.id, at = null, keep: same = false, spots = []}, late) {
   if (!all.some(m => m.id === motion)) motion = DRAWN.id;
   const own = home(name), outfits = outfitsOf(own); current = name;
   if (own !== drawing.name) pictures = {}; showOutfits(); if (!pictures.text && outfits.length) readPictures();
   if (own !== drawing.name) { const sheet = await found(`../characters/${own}/sheet.json`), a = await readAsk(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
-  say("Loading…"); let put, on = at == null && !stage.paused; try { if (name !== own && !outfits.includes(name)) throw Error(`The outfit "${name.slice(own.length + 1)}" is not built yet. Run tool/build.sh ${name}, then reload.`); put = await stage.ready(name, motion); } catch (e) { if (late()) return; if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); list(); say(drawing.views.length && name === own ? "Nothing is built yet." : e.message); await showDrawing(name === own); return; } if (late()) return; say("");
-  // The one before is drawn until here. From here to draw() nothing waits for anything but what is there, so the next frame has the new one as it is to be.
-  if (keep && stage.clip) { on = !stage.paused; if (stage.motion.id === motion) at = stage.time; } put(); showOutfits();
+  say("Loading…"); let on = at == null && !stage.paused; try { if (name !== own && !outfits.includes(name)) throw Error(`The outfit "${name.slice(own.length + 1)}" is not built yet. Run tool/build.sh ${name}, then reload.`); const put = await stage.ready(name, motion); if (late()) return;
+    // The one before is drawn until here. From here to draw() nothing waits for anything but what is there, so the next frame has the new one as it is to be.
+    if (same && stage.clip) { on = !stage.paused; if (stage.motion.id === motion) at = stage.time; } left = same ? [...stage.marks.map(m => [spotText(m), notes.get(m)]), ...left] : spots.map(s => [s]); opening.changed = true; put(); } catch (e) { if (late()) return; if (stage.vrm) stage.scene.remove(stage.vrm.scene); Object.assign(stage, {vrm: null, clip: null, name: null, motion: null, marks: []}); left = []; list(); say(drawing.views.length && name === own ? "Nothing is built yet." : e.message); await showDrawing(name === own); return; }
+  say(""); showOutfits();
   $("eyes").hidden = !stage.vrm.lookAt; const names = stage.faces; $("expression").hidden = !names.length; if (!names.includes(stage.face)) stage.face = null; if (names.length && !bare) showFaces([null, ...names]);
   $("groups").replaceChildren(...Object.entries(stage.spec.layers).filter(([g]) => stage.meshes.some(o => stage.layer(o.userData.name) === g)).map(([g, [label]]) => { const b = make("button", {textContent: label, onclick: () => { stage.hidden.has(g) ? stage.hidden.delete(g) : stage.hidden.add(g); stage.show(); b.setAttribute("aria-pressed", !stage.hidden.has(g)); keep(); }}); b.setAttribute("aria-pressed", !stage.hidden.has(g)); return b; }));
-  await play(motion, {fresh: true}); if (late()) return; arrive(at ?? 0); if (on) playing(true); draw();
-  for (const [i, s] of spots.entries()) { const [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (late()) return; if (m) { stage.marks.push(m); notes.set(m, said[i]); } } list();
+  await play(motion, {fresh: true}); if (late()) return; at == null ? seek(0) : arrive(at); if (on) playing(true); draw();
+  while (left.length) { const [s, note] = left[0], [x, y, z, ...material] = s.split("_"), m = await stage.spotAt(stage.vrm.scene.position.clone().set(+x, +y, +z), material.join("_")); if (late()) return; left.shift(); if (m) { stage.marks.push(m); notes.set(m, note); } } list();
 }
 /// The one way to show another figure: the last one asked for counts.
 let opening = null; const open = async (name, how = {}) => { const mine = opening = {how}; try { await show(name, how, () => opening !== mine); } finally { if (opening === mine) opening = null; } };
 /// Opens it at the moment shown, with the spots that it has too and their notes; while one is still on its way, as that one was to be.
-const again = name => { const old = stage.marks ?? []; return open(name, opening?.how ?? {motion: stage.motion?.id, keep: true, spots: old.map(spotText), said: old.map(m => notes.get(m))}); };
+const again = name => open(name, opening && !opening.changed ? opening.how : {motion: stage.motion?.id, keep: true});
 who = await found("../characters/index.json") ?? []; const characters = who.filter(n => !n.includes("/")); $("character").append(...characters.map(n => make("option", {value: n, textContent: title(n)})));   // and "character/outfit" for each outfit that is built
 const first = characters.includes(home(q.get("character"))) ? q.get("character") : characters[0]; $("character").value = home(first); $("character").onchange = e => open(e.target.value, {motion: stage.motion?.id});
 $("skeleton").checked = stage.skeleton; $("skeleton").onchange = e => { stage.skeleton = e.target.checked; stage.show(); keep(); };
@@ -118,7 +122,7 @@ let drag = null; const canvas = $("canvas"), spun = () => { pressed.yaw(); keep(
 canvas.onpointerdown = e => { $("hint").hidden = true; drag = {x: e.clientX, y: e.clientY, far: 0, pan: e.button === 2 || e.shiftKey}; canvas.setPointerCapture(e.pointerId); };
 canvas.onpointermove = e => { if (stage.gaze && stage.gaze !== "viewer") { const r = canvas.getBoundingClientRect(); stage.gaze = {x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height}; if (stage.paused && stage.vrm?.lookAt && !drag) stage.seek(stage.time); keep(); } if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.hypot(dx, dy); Object.assign(drag, {x: e.clientX, y: e.clientY}); if (drag.far < 4) return; canvas.classList.add("turning"); if (drag.pan) { view.pan[0] -= dx * stage.perPixel; view.pan[1] += dy * stage.perPixel; } else { view.yaw = (view.yaw - dx * 0.4) % 360; view.pitch = Math.max(-80, Math.min(85, view.pitch + dy * 0.3)); } spun(); };
 canvas.onpointercancel = () => { drag = null; canvas.classList.remove("turning"); };
-canvas.onpointerup = async e => { const d = drag; drag = null; canvas.classList.remove("turning"); if (!d || d.far >= 4 || d.pan || !stage.vrm) return; playing(false); const r = canvas.getBoundingClientRect(), m = await stage.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); if (m) { stage.marks.push(m); list(); $("marks").lastChild.querySelector("textarea").focus(); } };
+canvas.onpointerup = async e => { const d = drag; drag = null; canvas.classList.remove("turning"); if (!d || d.far >= 4 || d.pan || !stage.vrm) return; playing(false); const r = canvas.getBoundingClientRect(), own = home(stage.name); let {vrm} = stage, m = await stage.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); while (m && stage.vrm !== vrm) { vrm = stage.vrm; m = vrm && home(stage.name) === own ? await stage.spotAt(m.rest, m.material) : null; } if (m) { stage.marks.push(m); list(); $("marks").lastChild.querySelector("textarea").focus(); } };
 canvas.addEventListener("wheel", e => { e.preventDefault(); $("hint").hidden = true; view.zoom = Math.max(0.4, Math.min(12, view.zoom * Math.exp(-e.deltaY * 0.0015))); keep(); }, {passive: false});
 
 function draw() {
