@@ -1,6 +1,7 @@
 """The VRM part of the file: bones, expressions, toon materials and springs, written into the .glb that Blender made."""
 import bpy, json, re, struct, sys
 from mathutils import Matrix, Vector
+import lean
 
 PRESET = "happy angry sad relaxed surprised aa ih ou ee oh blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight neutral".split()   # the names VRM knows; any other is the character's own
 NO = (False, True); TERMS = {"avatarPermission": ("onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"), "commercialUsage": ("personalNonProfit", "personalProfit", "corporation"), "creditNotation": ("required", "unnecessary"), "modification": ("prohibited", "allowModification", "allowModificationRedistribution"),
@@ -21,9 +22,13 @@ def save(g, rest, out):
     j = json.dumps(g, ensure_ascii=False).encode(); j += b" " * (-len(j) % 4)
     size = 12 + 8 + len(j) + 8 + len(rest)
     open(out, "wb").write(struct.pack("<III", 0x46546C67, 2, size) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(rest), 0x004E4942) + rest); return size
+first = lambda table, name: next(row[1:] for row in table if re.search(row[0], name))
+def outline(S, name, x):
+    """A material's line: its width, and its own colour, if one is given. x: what extras has for it."""
+    return first(S["outline"], "skin" if "deep" in x else name)
+def unseen(S, name, x): return bool(re.search(S["unlit"], name)) and not outline(S, name, x)[0]   # only light and outline show a material's normals. Left out of account: light from a sky or a probe, which even an unlit one takes by them
 def toon(g, S, extras):
     """The materials that Blender wrote become toon materials. extras: material name -> its light and shade colours."""
-    first = lambda table, name: next(row[1:] for row in table if re.search(row[0], name))
     for row in S["edge"]:
         if len(row) > 2 and not (len(row) == 3 and type(row[2]) in (int, float) and 0 < row[2] <= 1): sys.exit(f"EDGE {row}: an entry is [pattern, edge, soft], soft above 0 and at most 1")
     lin = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
@@ -31,7 +36,7 @@ def toon(g, S, extras):
         x = extras.get(m["name"], {}); pbr = m["pbrMetallicRoughness"]; tex = pbr.get("baseColorTexture"); base = pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]
         light, shade = x.get("light", [1, 1, 1]), x.get("shade", [1, 1, 1]); unlit = re.search(S["unlit"], m["name"])
         ratio = [1, 1, 1] if unlit else [lin(l * s) / max(lin(l), 1e-4) for l, s in zip(light, shade)]
-        wide, *line = first(S["outline"], "skin" if "deep" in x else m["name"])   # line: the drawn line's own colour, if one is given
+        wide, *line = outline(S, m["name"], x)   # line: the drawn line's own colour, if one is given
         if wide: wide += x.get("deep", 0)   # skin sunk under the nose's line draws the skin's outline from down there (tool/groove.py)
         edge, *soft = first(S["edge"], m["name"])   # soft: how far to either side of the edge light passes into shade, if given
         toon = {"specVersion": "1.0", "transparentWithZWrite": False, "renderQueueOffsetNumber": 0, "shadeColorFactor": [min(1, b * r) for b, r in zip(base, ratio)],
@@ -56,7 +61,7 @@ def write(made, out, S, bones, humanoid, extras, shapes, springs, pushers, held=
     gl = lambda v: [v[0], v[2], -v[1]]
     face_node = node.get("Face"); targets = g["meshes"][g["nodes"][face_node]["mesh"]].get("extras", {}).get("targetNames", []) if face_node is not None else []
     expressions = {e: {"morphTargetBinds": [{"node": face_node, "index": targets.index(k), "weight": 1.0}], "isBinary": False, "overrideBlink": "none", "overrideLookAt": "none", "overrideMouth": "none"} for e, k in shapes.items() if k in targets}
-    toon(g, S, extras)
+    toon(g, S, extras); rest = lean.shapes(g, rest, [unseen(S, m["name"], extras.get(m["name"], {})) for m in g["materials"]])
     node[None] = next(i for i, x in enumerate(g["nodes"]) if node["hips"] in x.get("children", []))   # what hangs on no bone is on the node above the hips, which stands at 0
     at = lambda b: bones[b][1] if b else Vector()
     PLANE = "VRMC_springBone_extended_collider"; level = lambda a, r: {"extensions": {PLANE: {"specVersion": "1.0", "shape": {"plane": {"offset": [round(c, 6) + 0.0 for c in gl(a + Vector((0, 0, r)))], "normal": [0, 1, 0]}}}}}   # a player that scales the figure need not scale the ball's radius

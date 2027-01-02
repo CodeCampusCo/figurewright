@@ -18,6 +18,7 @@ class Figure:
     def __init__(self):
         self.nodes, self.world, self.colliders, self.groups, self.springs, self.parts, self.data, self.views, self.accessors = [], [], [], {}, [], [], b"", [], []
         self.bone = {}
+        self.shapes = {}      # part of the list -> for each shape how far its points move and their normals change
         for name, (above, *at) in BONES.items(): self.bone[name] = self.node(name, self.bone.get(above), at)
 
     def node(self, name, above, at, turn=np.eye(3)):
@@ -69,11 +70,11 @@ class Figure:
         """mesh names are "<node>/<material>"."""
         meshes, materials = {}, []
         joints = list(range(len(self.nodes)))
-        for mesh, points, normals, weights, faces in self.parts:
+        for i, (mesh, points, normals, weights, faces) in enumerate(self.parts):
             node, material = mesh.split("/")
             if material not in materials: materials.append(material)
             four = [(list(w.items()) + [(0, 0)] * 4)[:4] for w in weights]
-            meshes.setdefault(node, []).append({"material": materials.index(material), "indices": self.table(faces, "<u4", "SCALAR"), "attributes": {"POSITION": self.table(points, "<f4", "VEC3"), "NORMAL": self.table(normals, "<f4", "VEC3"), "JOINTS_0": self.table([[n for n, _ in f] for f in four], "<u2", "VEC4"), "WEIGHTS_0": self.table([[s for _, s in f] for f in four], "<f4", "VEC4")}})
+            meshes.setdefault(node, []).append({"material": materials.index(material), "indices": self.table(faces, "<u4", "SCALAR"), "attributes": {"POSITION": self.table(points, "<f4", "VEC3"), "NORMAL": self.table(normals, "<f4", "VEC3"), "JOINTS_0": self.table([[n for n, _ in f] for f in four], "<u2", "VEC4"), "WEIGHTS_0": self.table([[s for _, s in f] for f in four], "<f4", "VEC4")}, **({"targets": [{"POSITION": self.table(p, "<f4", "VEC3"), "NORMAL": self.table(n, "<f4", "VEC3")} for p, n in self.shapes[i]]} if i in self.shapes else {})})
         inverse = self.table([np.linalg.inv(m).T.ravel() for m in self.world], "<f4", "MAT4")
         nodes = self.nodes + [{"name": n, "mesh": i, "skin": 0} for i, n in enumerate(meshes)]
         colour = {"skin": [.9, .7, .6, 1], "skirt": [.1, .2, .5, 1], "hair": [.2, .1, .1, 1], "coat": [.4, .3, .1, 1]}
