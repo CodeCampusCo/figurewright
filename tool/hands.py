@@ -1,7 +1,8 @@
 """Both hands, palm down, pointing out along x; the right one mirrors the left. blender -b --factory-startup --python hands.py -- <character>/out/hands.glb
 The character's base.py may size them: HAND = {"wrist": place, "palm", "width", "thick", "finger", "round", "thumb"}, the last six as shares of a slim grown-up's hand; where the finger joints then are goes to out/hands.json.
+For a forearm that ends on the palm point for point: out/hands-ring.json, the left palm's first two rings, as in "Ring files" of the runbook.
 Inside, a place is (u, f, h): along the hand from the wrist joint, forward (the thumb's side), up; metres."""
-import json, os, sys; OUT = os.path.abspath(sys.argv[sys.argv.index("--") + 1]); sys.path.insert(0, os.path.dirname(os.path.dirname(OUT)))
+import bpy, json, os, sys; OUT = os.path.abspath(sys.argv[sys.argv.index("--") + 1]); sys.path.insert(0, os.path.dirname(os.path.dirname(OUT)))
 from base import *
 size_ = {"wrist": (.57, -.01, 1.215), "palm": 1, "width": 1, "thick": 1, "finger": 1, "round": 1, "thumb": 1, **globals().get("HAND", {})}; X0, F0, Z0 = size_["wrist"]; PALM, WIDE, THICK, LONG, ROUND, THUMB = (size_[k] for k in ("palm", "width", "thick", "finger", "round", "thumb"))
 
@@ -73,3 +74,6 @@ M.save(OUT)
 if "HAND" in globals():
     names = lambda n: ("Metacarpal", "Proximal", "Distal") if n == "Thumb" else ("Proximal", "Intermediate", "Distal")
     json.dump({f"left{n}{part}": [f"left{n}{names(n)[i - 1]}" if i else "leftHand", [X0 + q[0], -F0 - q[1], Z0 + q[2]]] for n, d in DIGITS.items() for i, (part, q) in enumerate(zip(names(n), d[2]))}, open(OUT[:-4] + ".json", "w"))
+at = M.world(hand.p[:56]).reshape(2, 28, 3)[:, np.r_[21:28, :21]]; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=OUT); skin = bpy.data.objects["Hand_L"].data.vertices; co = np.array([v.co for v in skin])      # read back: the file rounds the normals, and the neighbour has to have the same
+rings = [[skin[int(np.abs(co - p).sum(1).argmin())] for p in ring] for ring in at]
+json.dump({"order": "from below over the thumb's side and the back of the hand", "rings": [{"points": [v.co[:] for v in ring], "normals": [v.normal[:] for v in ring]} for ring in rings]}, open(OUT[:-4] + "-ring.json", "w"))
