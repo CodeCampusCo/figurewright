@@ -77,8 +77,9 @@ if sys.argv[1].endswith(".glb"):
     print("OK", len(N), "nodes,", len(g.get("materials", [])), "materials"); sys.exit()
 if not V: fault("no VRMC_vrm part")
 need("VRMC_vrm", V, "specVersion", "meta", "humanoid"); M = V.get("meta", {}); need("meta", M, "name", "authors", "licenseUrl"); index("meta.thumbnailImage", M.get("thumbnailImage"), g.get("images", []), "images"); shown = "no cover"
+if M.get("thumbnailImage", 0) is None: fault("meta.thumbnailImage is null, not the number of an image")
 if not faults and "thumbnailImage" in M:
-    i = g["images"][M["thumbnailImage"]]; v = g["bufferViews"][i["bufferView"]] if "bufferView" in i else {}; at = v.get("byteOffset", 0)
+    i = g["images"][M["thumbnailImage"]]; v = g["bufferViews"][i["bufferView"]] if i.get("bufferView") is not None else {}; at = v.get("byteOffset", 0)
     if "uri" in i or not v: fault("the cover is not in the file")
     else:
         try:

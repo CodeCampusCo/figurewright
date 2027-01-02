@@ -3,7 +3,7 @@
     python3 check/repo.py
 
 An OK or FAULT line for each question; ends with 1 when one is a FAULT. A question that found nothing to look at is one too. GitHub runs the same for every pull request (.github/workflows/check.yml)."""
-import json, os, re, shutil, socket, struct, subprocess, sys, tempfile, urllib.error, urllib.request
+import base64, json, os, re, resource, shutil, socket, struct, subprocess, sys, tempfile, urllib.error, urllib.request
 import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -241,12 +241,13 @@ def covered():
     with tempfile.TemporaryDirectory() as home:
         file, before = os.path.join(home, "made-up.vrm"), os.path.join(home, "before.vrm"); made_up.figure().save(before)
         def picture(name, high, wide): draw.save(np.full((high, wide, 3), 200.), os.path.join(home, name)); return open(os.path.join(home, name), "rb").read()
-        good, wide = picture("good.png", 8, 8), picture("wide.png", 8, 9); frame = b"\xff\xd8\xff\xe0\0\4ab\xff\xc0\0\x0b\x08" + struct.pack(">HH", 8, 8) + b"\1\1\x11\0\xff\xd9"      # a JPEG's frame, without a picture in it
+        good, wide = picture("good.png", 8, 8), picture("wide.png", 8, 9)
+        jpeg = base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP" + "/" * 86 + "wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z")      # 8 x 8, one tone
         def parts(f): b = open(f, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; return json.loads(b[20:20 + n]), b[28 + n:]
         def put(b):
             shutil.copy(before, file); open(os.path.join(home, "given"), "wb").write(b); return run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "given"))
         was, old = parts(before)
-        for kind, b in (("image/png", good), ("image/jpeg", frame)):
+        for kind, b in (("image/png", good), ("image/jpeg", jpeg)):
             yield SEEN
             r = put(b); now, data = parts(file); said = run(sys.executable, "-I", "check/file.py", file)
             if r.returncode or said.returncode or "cover 8 x 8" not in said.stdout: yield f"{kind}: {r.stderr}{said.stdout}{said.stderr}"; continue
@@ -256,13 +257,24 @@ def covered():
             if now != was: yield f"{kind}: something else in the file changed"
             if not run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "good.png")).returncode: yield f"{kind}: a second cover is taken"
         whole = open(before, "rb").read()
-        for what, b in (("one that is not square", wide), ("half a picture", good[:len(good) // 2]), ("one with a wrong byte", good[:40] + bytes([good[40] ^ 1]) + good[41:]), ("half a JPEG", frame[:12]), ("no picture", b"GIF89a")):
+        for what, b in (("one that is not square", wide), ("half a picture", good[:len(good) // 2]), ("one with a wrong byte", good[:40] + bytes([good[40] ^ 1]) + good[41:]), ("a PNG without its picture", good[:33] + good[-12:]), ("half a JPEG", jpeg[:80]), ("a JPEG without its picture", jpeg[:jpeg.index(b"\xff\xda")] + jpeg[-2:]), ("no picture", b"GIF89a")):
             yield SEEN
             r = put(b)
             if not r.returncode or not r.stderr.startswith("COVER") or open(file, "rb").read() != whole: yield f"{what} is not refused, or not plainly: {r.stderr}"
+        long = open(before, "ab"); long.write(struct.pack("<II", 4, 0x58585858) + b"more"); long.close()
+        yield SEEN
+        if not (r := put(good)).returncode or not r.stderr.startswith("COVER"): yield f"a file with a further block of data is not refused, or not plainly: {r.stderr}"
+        open(before, "wb").write(whole); shutil.copy(before, file); there = sorted(os.listdir(home)); most = len(whole) // 2      # as on a full disk
+        yield SEEN
+        if not run(sys.executable, "-I", "tool/cover.py", file, os.path.join(home, "good.png"), preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (most, most))).returncode or open(file, "rb").read() != whole or sorted(os.listdir(home)) != there: yield "a write that fails harms the file, or leaves something behind"
         put(good); b = open(file, "rb").read(); at = b.rindex(good) + 40; open(file, "wb").write(b[:at] + bytes([b[at] ^ 1]) + b[at + 1:])
         yield SEEN
         if "FAULT the cover" not in run(sys.executable, "-I", "check/file.py", file).stdout: yield "check/file.py does not see a spoilt cover"
+        for bad in (None, "0", 0.5, 7):
+            yield SEEN
+            g, data = parts(before); g["extensions"]["VRMC_vrm"]["meta"]["thumbnailImage"] = bad; j = json.dumps(g).encode(); j += b" " * (-len(j) % 4)
+            open(file, "wb").write(b"glTF" + struct.pack("<III", 2, 28 + len(j) + len(data), len(j)) + b"JSON" + j + struct.pack("<I", len(data)) + b"BIN\0" + data); r = run(sys.executable, "-I", "check/file.py", file)
+            if "FAULT meta.thumbnailImage" not in r.stdout or r.stderr: yield f"check/file.py does not name a thumbnailImage of {bad!r}: {r.stdout}{r.stderr[-200:]}"
 
 
 def comes_through():
