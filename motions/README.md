@@ -51,7 +51,7 @@ A garment that hangs on the arms by `joints` of its own needs `aim` as well. Wor
 
 Work out a spring that begins below a joint of another spring after that one: a tail of cloth over a skirt hangs so. `VRMC_springBone` allows it and leaves the order between two such springs open. Only three-vrm was tried.
 
-Skin on the shoulder bone (`bare_shoulder` in `parts.json`) moves only if something turns that bone. If your motions never lift it, do the same in the player, after the motion and before the constraints and springs:
+Skin on the shoulder bone (`bare_shoulder`, `"shoulder": "fan"` and `bust` in `parts.json`) moves only if something turns that bone. If your motions never lift it, do the same in the player, after the motion and before the constraints and springs:
 
 1. `S` and `U` are the turns of shoulder and upper arm away from the T-pose, about its axes (x to the character's left, y up, z forward), as three-vrm's normalized bones have them; all angles are in degrees in the space of the bone above the shoulder. The arm points along `d = S * U * x`, the shoulder bone along `v = S * x`, with -x on the right side. For each, `up` is its angle above level, and `ahead` its angle forward of straight out to its side, negative towards the back, up to 180 on the other side of the body.
 2. Wanted are `40 * (max(up of d + 60, 0) / 150) ^ 1.6` degrees up and `0.2 * a * (length of d's level part)` forward, where `a` is the least of `ahead` of `d`, 120 and `4 * (180 - ahead)`, and never below 0. Take off what the shoulder has already, `up` and `ahead` of `v`, but take off nothing where these are negative: a lowered or drawn back shoulder is raised by the whole amount from where it is. What is left, never below 0, is `rise` and `come`.

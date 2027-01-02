@@ -105,7 +105,7 @@ async function show(name, {motion = DRAWN.id, at = null, keep: same = false, spo
   if (!stage.named(motion)) motion = DRAWN.id;
   const own = home(name), outfits = outfitsOf(own); current = name;
   if (own !== drawing.name) pictures = {}; showOutfits(); if (!pictures.text && outfits.length) readPictures();
-  if (own !== drawing.name) { const sheet = await found(`../characters/${own}/sheet.json`), a = await readAsk(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
+  if (own !== drawing.name || !drawing.views.length) { const sheet = await found(`../characters/${own}/sheet.json`), a = own === drawing.name ? ask : await readAsk(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }
   say("Loading…"); let on = at == null && !stage.paused; try { if (name !== own && !outfits.includes(name)) throw Error(`The outfit "${name.slice(own.length + 1)}" is not built yet. Run tool/build.sh ${name}, then reload.`); const put = await stage.ready(name, motion); if (late()) return;
     // The one before is drawn until here. From here to draw() nothing waits for anything but what is there, so the next frame has the new one as it is to be.
     if (same && stage.clip) { on = !stage.paused; if (stage.motion.id === motion) at = stage.time; } left = same ? [...stage.marks.map(m => [spotText(m), notes.get(m)]), ...left] : spots.map(s => [s]); opening.changed = true; release(); put(); } catch (e) { if (late()) return; release(); stage.drop(); left = []; list(); say(drawing.views.length && name === own ? "Nothing is built yet." : e.message); await showDrawing(name === own); return; }
@@ -161,7 +161,8 @@ if (!bare) {   // the checks move time on themselves
   }; wake();
   new ResizeObserver(wake).observe($("view")); document.addEventListener("visibilitychange", wake); canvas.addEventListener("webglcontextrestored", wake);
   // A character that was built again is shown again, at the same moment and with the same spots.
-  setInterval(async () => { const a = await readAsk(); if ((a?.ask ?? 0) !== (ask?.ask ?? 0)) { ask = a; if (a) { location.assign(`?${asked()}`); return; } showAsk(); keep(); }
+  setInterval(async () => { const own = home(current), a = await readAsk(); if (own !== home(current) || own !== drawing.name) return;   // another was chosen meanwhile
+    if ((a?.ask ?? 0) !== (ask?.ask ?? 0)) { ask = a; if (a) { location.assign(`?${asked()}`); return; } showAsk(); keep(); }
     if (pictures.text) readPictures();   // an outfit may have been built
     if (opening || current !== home(current) && !who.includes(current)) return; const r = await fetch(fileOf(current), {method: "HEAD", cache: "no-store"}).catch(() => null), now = r?.ok && r.headers.get("last-modified"); if (opening || !now || now === stage.stamp || now !== open.seen) { open.seen = now; return; } await again(current); }, 2000);
 }

@@ -60,7 +60,7 @@ export class Stage {
     this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
     this.metres = new THREE.GridHelper(40, 40, 0xb0aba0, 0xb0aba0); this.metres.visible = false; this.grid.add(this.metres);   // shown to one who travels: at a run the fine lines pass too fast for the eye
     this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
-    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [...HELD, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
+    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [...HELD, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id) && !m.id.startsWith(HAND)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
   /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise.
@@ -268,6 +268,8 @@ export class Stage {
 
   /// The motion of that name, or undefined.
   named(id) { return id?.startsWith(HAND) ? byHand(id) : this.#all.find(m => m.id === id); }
+  /// The parts of a pose by hand that this figure does not take. The page leaves them out; the checks stop.
+  odd(id) { const h = this.vrm.humanoid, known = n => n === "at" || h.getNormalizedBoneNode(n), three = v => v.length === 3 && v.every(x => x && Math.abs(x) < 1e4); return id.startsWith(HAND) ? id.slice(HAND.length).split("*").filter(p => { const [n, ...v] = p.split("_"); return p && !HELD.some(m => m.id === p) && !(known(n) && three(v)); }) : []; }
   get #all() { return [...HELD, ...this.motions, ...this.own]; }
   #clip(motion, vrm) { return clipOf(motion, vrm, this.own.includes(motion) ? "local/motions" : "motions"); }
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
