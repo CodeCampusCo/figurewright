@@ -2,7 +2,7 @@
 
     blender -b --factory-startup --python-exit-code 1 --python check/fan.py
 
-How far each joint goes with the arm is measured by moving the arm, not taken from its name. OK or FAULT for each question; with a fault it ends with 1. Two faults are planted in a finished file, a fan that hangs from the shoulder bone and one whose shares are in the wrong order: a question that does not find its own is a fault too."""
+How far each joint goes with the arm is measured by moving the arm, not taken from its name. OK or FAULT for each question; with a fault it ends with 1. Faults are planted in finished files: a question that does not find its own is a fault too."""
 import json, os, subprocess, sys, tempfile
 import bpy
 import numpy as np
@@ -20,6 +20,8 @@ STILL = 5e-5      # metres that rounding makes in a file and in the constraints
 EVEN = .004      # of a share: what the writer's rounding and the smallest shares, which it leaves out, may take
 WOUND = -1      # the tube is wound inwards
 LONGER, THIN, SUNK, FAR = 1.8, .6, .005, .012      # chosen: how many times as long an edge of the upper side may get, what is left at least of the arm's thickness, which share of a sleeve's places may lie under the skin, and metres that one may stand off it. An arm that rolls by nearly half a turn loses most, .68, a third of the way down: there the joint that does not roll and those that do carry the skin together
+STEP = .12      # of a share, chosen: how much one joint may gain or lose from one millimetre to the next along an arm of two thirds the usual length
+OUTWARDS = 25      # degrees that the feet point outwards
 turned = lambda *t: pose.matrix(stances.turned(t))
 
 
@@ -50,9 +52,34 @@ def solid(name, points, faces):
     bpy.context.collection.objects.link(bpy.data.objects.new(name, mesh))
 
 
+def rim(size):
+    """The head's edge at the neck: higher before and behind than at the sides, and sloping."""
+    a = np.linspace(0, 2 * np.pi, 24, False)
+    return np.array([.038 * np.sin(a), -.042 * np.cos(a), 1.42 - .008 * np.cos(a) + .008 * np.cos(2 * a)]).T * size
+
+
+def grid(rows, across, closed): return np.array([[i * across + j, i * across + (j + 1) % across, (i + 1) * across + (j + 1) % across, (i + 1) * across + j] for i in range(rows - 1) for j in range(across if closed else across - 1)])
+
+
+def neck(size):
+    """From the rim down, a row every 12 mm."""
+    points, faces = np.vstack([rim(size) - (0, 0, .012 * size * k) for k in range(10)]), grid(10, 24, True)
+    solid("Neck", points, faces)
+    return points, faces
+
+
+WAY = np.array([np.sin(np.radians(OUTWARDS)), -np.cos(np.radians(OUTWARDS)), 0])      # where the left foot points
+def feet(size):
+    """Two strips, five rows across each: two before the toes' joint, one at it, two behind it."""
+    left = np.array([WAY * (.11 + s) + np.array([-WAY[1], WAY[0], 0]) * c + (.08, 0, .02) for s in (-.06, -.03, 0, .03, .06) for c in (-.04, -.02, 0, .02, .04)]) * size
+    points, faces = np.vstack([left, left * [-1, 1, 1]]), np.vstack([grid(5, 5, False), grid(5, 5, False)[:, ::-1] + 25])
+    solid("Feet", points, faces)
+    return points, faces
+
+
 def bones(size=1, out=OUT, long=LONG):
     b = {"hips": [None, [0, .9, 0]], "spine": ["hips", [0, 1, 0]], "chest": ["spine", [0, 1.1, 0]], "neck": ["chest", [0, 1.385, 0]], "head": ["neck", [0, 1.46, 0]],
-         "leftUpperLeg": ["hips", [.08, .86, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]], "leftToes": ["leftFoot", [.08, .02, .11]],
+         "leftUpperLeg": ["hips", [.08, .86, 0]], "leftLowerLeg": ["leftUpperLeg", [.08, .47, 0]], "leftFoot": ["leftLowerLeg", [.08, .08, 0]], "leftToes": ["leftFoot", [.08 + .11 * WAY[0], .02, -.11 * WAY[1]]],
          "leftShoulder": ["chest", [.02, HIGH + .02, 0]], "leftUpperArm": ["leftShoulder", [out, HIGH, 0]], "leftLowerArm": ["leftUpperArm", [out + long, HIGH, 0]], "leftHand": ["leftLowerArm", [out + 2 * long, HIGH, 0]]}
     return {k: [above, [size * v for v in at]] for k, (above, at) in b.items()}
 
@@ -62,13 +89,16 @@ def placed(of): return {**(left := {k: (above, Vector((x, -z, y))) for k, (above
 
 class Figure(look.Vrm):
     """A finished file; its points in the order in which they were made."""
-    def __init__(self, home, size=1, out=OUT, long=LONG):
+    def __init__(self, home, size=1, out=OUT, long=LONG, ring=True):
+        """ring: whether the head hands over its edge."""
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.size, self.joint, self.long = size, out * size, long * size
-        self.made = {"Body": body("Body", size, out, long), "Sleeve": body("Sleeve", size, out, long, LOOSE, ROWS // 6, ROWS - 4)}
+        self.made = {"Body": body("Body", size, out, long), "Sleeve": body("Sleeve", size, out, long, LOOSE, ROWS // 6, ROWS - 4), "Neck": neck(size), "Feet": feet(size)}
+        os.mkdir(os.path.join(home, "out"))
+        if ring: json.dump({"rings": [{"points": rim(size).tolist()}]}, open(os.path.join(home, "out/neck-ring.json"), "w"))
         solid("Head", np.array([(x, y, z) for z in (1.5, 1.6) for x, y in ((-.08, -.08), (.08, -.08), (.08, .08), (-.08, .08))]) * size, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
         bpy.ops.export_scene.gltf(filepath=os.path.join(home, "all.glb"), export_format="GLB")
-        json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "shoulder": "fan", "bones": bones(size, out, long), "moves": [{"parts": "^Sleeve$", "with": "skin"}]}, open(os.path.join(home, "parts.json"), "w"))
+        json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "shoulder": "fan", "bones": bones(size, out, long), "moves": [{"parts": "^Sleeve$", "with": "skin"}, {"parts": "^Feet$", "with": "place"}]}, open(os.path.join(home, "parts.json"), "w"))
         file = os.path.join(home, "made-up.vrm")
         r = subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(HERE, "../tool/assemble.py"), "--", os.path.join(home, "parts.json"), file], capture_output=True, text=True)
         if r.returncode: sys.exit("FAULT the figure does not go together: " + (r.stdout + r.stderr)[-1500:])
@@ -157,15 +187,15 @@ def whole(f):
 def along(f):
     """A sleeve has the skin's joints, and keeps over it all round, at the armpit too. In the fold where an arm has rolled by nearly half a turn a few places sink in."""
     F = f.made["Body"][1].tolist()
-    for way in ("side", "front"):
-        skin, room = BVHTree.FromPolygons(f.moved("Body", up(way)).tolist(), F), []
-        for q in f.moved("Sleeve", up(way)):
+    for side, s, way in (("left", 1, "side"), ("left", 1, "front"), ("right", -1, "side"), ("right", -1, "front")):
+        skin, room = BVHTree.FromPolygons(f.moved("Body", up(way, side)).tolist(), F), []
+        for q in f.moved("Sleeve", up(way, side)):
             at, out, _, far = skin.find_nearest(q)
             room.append(far if (Vector(q) - at).dot(out) * WOUND > 0 else -far)
-        room = np.array(room)[f.made["Sleeve"][0][:, 0] > 0]
+        room = np.array(room)[f.made["Sleeve"][0][:, 0] * s > 0]
         sunk = (room < 0).mean()
-        f.said.append(f"by the {way} {100 * sunk:.1f} of 100 places sunk in, at most {1000 * room.max():.1f} mm off")
-        if sunk > SUNK or room.max() > FAR: yield f"by way of the {way} {100 * sunk:.1f} of 100 places lie under the skin, others up to {1000 * room.max():.1f} mm off it, {1000 * LOOSE:.0f} at rest"
+        f.said.append(f"{side} by the {way} {100 * sunk:.1f} of 100 places sunk in, at most {1000 * room.max():.1f} mm off")
+        if sunk > SUNK or room.max() > FAR: yield f"{side}, by way of the {way} {100 * sunk:.1f} of 100 places lie under the skin, others up to {1000 * room.max():.1f} mm off it, {1000 * LOOSE:.0f} at rest"
     if not any(b.startswith("leftShoulder") and b[-1] in "ABC" for row in f.shares("Sleeve") for b in row): yield "no joint of the fan carries it"
 
 
@@ -204,26 +234,56 @@ def in_proportion(f, large, other):
         if (off := np.linalg.norm(large.moved("Body", up(way)) / large.size - f.moved("Body", up(way)), axis=1).max()) > 4 * STILL: yield f"by way of the {way} the large figure stands {1000 * off:.2f} mm otherwise"
 
 
-def head_and_feet():
-    """At the head's edge the neck is wholly with the head, a hand's breadth under it not at all; the toes go with their joint. A piece called Neck moves as the skin does."""
-    at, U = placed(bones()), 1.46 / 1.335
-    edge = np.array([(.04 * np.sin(a), -.04 * np.cos(a) + .003, 1.42 - .2 * .04 * np.cos(a)) for a in np.linspace(0, 2 * np.pi, 24, False)])
-    for ring in (edge, None):
-        own = weights.field({"shoulder": "fan"}, at, U, ring)[0]
-        f = own("Body")
-        if ring is not None and min(f(Vector(p)).get("head", 0) for p in ring) < .999: yield "the neck's upper edge is not wholly with the head"
-        if f(Vector((0, -.04, 1.46))).get("head", 0) < .999 or {"head", "neck"} & f(Vector((0, -.04, 1.32))).keys(): yield "the neck begins or ends elsewhere"
-        if any(own("Neck")(Vector(p)) != f(Vector(p)) for p in edge - (0, 0, .03)): yield "a neck of its own moves otherwise than the skin"
-    toes = [f(Vector((.08, y, .03))).get("leftToes", 0) for y in (0, -.11, -.15)]
-    if np.abs(np.subtract(toes, (0, .5, 1))).max() > .001: yield f"the toes have {toes} of the foot, the joint and the tip"
+def neck_and_toes(f):
+    """In the file the neck is wholly with the head at the head's edge, whatever its shape, and a hand's breadth under it not at all; the toes go with their joint, in one line square to the foot."""
+    rows = f.shares("Neck")
+    if (least := min(r.get("head", 0) for r in rows[:24])) < .999: yield f"at the head's edge the neck has only {least:.3f} of the head"
+    if any({"head", "neck"} & r.keys() for r in rows[7 * 24:]): yield "the neck reaches further down"
+    for side, rows in zip(("left", "right"), np.split(np.array(f.shares("Feet"), object), 2)):
+        toes = np.array([r.get(side + "Toes", 0) for r in rows]).reshape(5, 5)
+        if np.abs(toes - np.array([0, 0, .5, 1, 1])[:, None]).max() > .01: yield f"the {side} toes have {np.round(toes, 2).tolist()} of the rows from behind"
+
+
+def same_skin():
+    """A piece called Neck moves as the skin does, with the head's edge and without."""
+    for ring in (rim(1), None):
+        own = weights.field({"shoulder": "fan"}, placed(bones()), 1.46 / 1.335, ring)[0]
+        if any(own("Neck")(Vector(p)) != own("Body")(Vector(p)) for p in rim(1) - (0, 0, .03)): yield "a neck of its own moves otherwise than the skin"
+        if own("Body")(Vector((0, -.04, 1.46))).get("head", 0) < .999: yield "over the edge it is not wholly with the head"
+
+
+def nothing_left():
+    """Of a thick arm, a low one and a short one nothing stays with the trunk from where the fan ends, and no joint's share jumps on the way there, nor further down where a hem may hang. What "before_ribs" gives to the chest stays there."""
+    for name, long, low, thick in (("a thick, low arm", .32, np.tan(np.radians(4.8)), .07), ("a short, thick arm", .16, 0, .12)):
+        at = bones(1, OUT, long)
+        for b, k in (("leftLowerArm", 1), ("leftHand", 2)): at[b][1][1] -= k * low * long
+        own = weights.field({"shoulder": "fan"}, placed(at), 1)[0]
+        for piece in ("Body", "Hand_L"):
+            trunk = max((sum(w for b, w in own(piece)(Vector((x, 0, HIGH - low * (x - OUT) - thick))).items() if not b.startswith(("leftArm", "leftUpper", "leftLower", "leftHand"))), x) for x in np.arange(OUT + .79 * long, OUT + 2.1 * long, .004))
+            if trunk[0] > EVEN: yield f"{name}, {piece}: {trunk[0]:.2f} stays with the trunk {trunk[1]:.2f} from the middle"
+        for z in np.arange(HIGH - .28, HIGH + .05, .01):
+            line = [own("Body")(Vector((x, 0, z))) for x in np.arange(OUT, OUT + 1.2 * long, .001)]
+            if (most := max(abs(a.get(b, 0) - c.get(b, 0)) for a, c in zip(line, line[1:]) for b in {*a, *c})) > STEP: yield f"{name}: {most:.2f} of a share jumps within a millimetre, {HIGH - z:.2f} under the joint"; break
+    f, g = (weights.field({"shoulder": "fan", **more}, placed(bones()), 1)[0]("Body") for more in ({}, {"before_ribs": [.02, .05, .01]}))
+    for p in (Vector((x, -.08, HIGH - .02)) for x in (.1, OUT)):
+        if (kept := g(p).get("chest", 0)) < .999 or f(p).get("chest", 0) > .5: yield f"before the ribs the chest keeps {kept:.2f}, and {f(p).get('chest', 0):.2f} without the setting"
 
 
 def elbow(f):
-    """Bent by 120 degrees, the skin behind the elbow keeps its distance from the joint."""
+    """Bent by 120 degrees, the skin behind the elbow stands as far from the joint as at rest, half-way between both bones."""
     P = f.made["Body"][0]
     joint = np.array([f.joint + f.long, HIGH, 0])
     i = np.linalg.norm(P[:, [0, 2, 1]] * [1, 1, -1] - (joint - (0, 0, THICK)), axis=1).argmin()
-    if (keeps := np.linalg.norm(f.moved("Body", {"leftLowerArm": turned(("y", -120))})[i] - joint) / THICK) < .9: yield f"it keeps {keeps:.2f} of it"
+    off = np.linalg.norm(f.moved("Body", {"leftLowerArm": turned(("y", -120))})[i] - joint - turned(("y", -60)) @ (P[i, [0, 2, 1]] * [1, 1, -1] - joint)) / THICK
+    if off > .1: yield f"its point lies {off:.2f} of the arm's thickness beside its place"
+
+
+def both_sides(f):
+    """With the constraints the right arm stands as the left one does, in the mirror."""
+    there = np.arange(len(f.made["Body"][0])).reshape(-1, ACROSS)[::-1].ravel()
+    for how, stance in (("up by the side", lambda side: up("side", side)), ("up by the front", lambda side: up("front", side)), ("with the elbow bent", lambda side: {side + "LowerArm": turned(("y", -120 if side == "left" else 120))}), ("with the hand rolled", lambda side: {side + "Hand": turned(("x", 80))})):
+        left, right = (f.moved("Body", stance(side)) for side in ("left", "right"))
+        if (off := np.linalg.norm(right[there] * [-1, 1, 1] - left, axis=1).max()) > 4 * STILL: yield f"{how} it stands {1000 * off:.1f} mm otherwise"
 
 
 def refused():
@@ -231,7 +291,8 @@ def refused():
     at = bones()
     hanging = {**at, "leftLowerArm": ["leftUpperArm", [OUT + .2, HIGH - .1, 0]]}
     straight = {**at, "leftUpperArm": ["chest", at["leftUpperArm"][1]]}
-    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight)):
+    level = {**at, "head": ["neck", [0, 1.385, .07]]}
+    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight), ("a head no higher than its neck", {"shoulder": "fan"}, level)):
         try: weights.fan(S, placed(of), 1)
         except SystemExit as e:
             if not str(e).startswith("WEIGHTS"): yield f"{what}: {e}"
@@ -256,12 +317,12 @@ def wrong_order(f):
         a["weight"], c["weight"] = c["weight"], a["weight"]
 
 
-def stiff_sleeve(f):
-    """Planted: a sleeve that goes with the arm's bone alone from the joint on, as with weights of its own."""
-    i, p = f.row["Sleeve"]
+def given(f, name, bone, on, instead=None):
+    """Planted: points of a piece go wholly with one bone, or only what another had of them."""
+    i, p = f.row[name]
     joints = f.g["skins"][f.g["nodes"][i]["skin"]]["joints"]
-    on = f.table(p["attributes"]["POSITION"])[:, 0] > f.joint
-    f.table(p["attributes"]["JOINTS_0"])[on] = joints.index(f.node["leftUpperArm"])
+    J = f.table(p["attributes"]["JOINTS_0"])
+    J[on(f.table(p["attributes"]["POSITION"]))[:, None] & (J == joints.index(f.node[instead]) if instead else np.ones_like(J, bool))] = joints.index(f.node[bone])
 
 
 bad = 0
@@ -273,19 +334,28 @@ def answer(question, faults, said=()):
 
 
 with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as c:
-    f, large, other = Figure(a), Figure(b, 1.3), Figure(c, 1, .165, .29)
-    for question, check in (("the skin lies in the order trunk, quarter, half, three quarters, arm", order), ("with the arm up no place is wrung or torn", whole), ("a sleeve goes with the skin", along), ("without the constraints the arm's skin goes with the arm", with_arm), ("the fan is brought back to the shoulder's bearing", turns_back), ("a bent elbow keeps its point", elbow)):
+    f, large, other = Figure(a), Figure(b, 1.3), Figure(c, 1, .165, .29, ring=False)
+    for question, check in (("the skin lies in the order trunk, quarter, half, three quarters, arm", order), ("with the arm up no place is wrung or torn", whole), ("a sleeve goes with the skin", along), ("without the constraints the arm's skin goes with the arm", with_arm), ("the fan is brought back to the shoulder's bearing", turns_back), ("a bent elbow keeps its point", elbow), ("the right arm stands as the left one", both_sides), ("neck and toes go with their joints", neck_and_toes)):
         f.said = []
         answer(question, check(f), f.said)
     answer("a larger figure and one with other arms give the same picture", in_proportion(f, large, other))
-    answer("neck and toes go with their joints", head_and_feet())
+    answer("a neck of its own goes with the skin", same_skin())
+    answer("thick, low and short arms leave nothing with the trunk, and the bust stays with the chest", nothing_left())
     answer("what contradicts the fan is refused", refused())
-    stiff_sleeve(f)
-    answer("planted, a sleeve without the fan: found", [] if [*along(f)] else ["it was not found"])
+    found = lambda what, faults: answer(f"planted, {what}: found", [] if [*faults] else ["it was not found"])
+    found("a head that hands over no edge", (w for w in neck_and_toes(other) if "edge" in w))
+    given(f, "Feet", "leftFoot", lambda P: P[:, 0] > 0, "leftToes")
+    found("toes that stay with the foot", (w for w in neck_and_toes(f) if "left toes" in w))
     hung_from_shoulder(large)
     answer("planted, a fan hung from the shoulder bone: found without the constraints", [] if [*with_arm(large)] else ["it was not found"])
-    answer("and only there, since with them it stands the same", in_proportion(f, large, other))
+    answer("and only there, since with them it stands the same", [*in_proportion(f, large, other), *both_sides(large)])
     answer("the one with other arms lies in that order too", order(other))
     wrong_order(other)
     answer("planted, shares in the wrong order: found", [] if [*order(other)] else ["it was not found"])
+    large.g["nodes"][large.node["rightArmRollB"]]["extensions"]["VRMC_node_constraint"]["constraint"]["roll"]["weight"] = 0
+    found("a joint of the right arm that does not roll", both_sides(large))
+    given(f, "Sleeve", "leftUpperArm", lambda P: P[:, 0] > f.joint)      # as with weights of its own
+    found("a sleeve without the fan", along(f))
+    given(f, "Body", "leftUpperArm", lambda P: np.abs(P[:, 0] - f.joint - f.long) < .01)
+    found("an elbow's point that stays with the upper arm", elbow(f))
 sys.exit(bad > 0)
