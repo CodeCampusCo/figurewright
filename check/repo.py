@@ -3,7 +3,7 @@
     python3 check/repo.py
 
 An OK or FAULT line for each question; ends with 1 when one is a FAULT. A question that found nothing to look at is one too. GitHub runs the same for every pull request (.github/workflows/check.yml)."""
-import json, os, re, resource, shutil, socket, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zlib
+import base64, hashlib, json, os, re, resource, shutil, socket, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zlib
 import numpy as np
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -335,7 +335,7 @@ def unseen():
 
 
 def dressed():
-    """tool/build.sh with a stand-in for Blender: all outfits of a character, each part made once, each outfit from its own list into its own folder and with its own cover, and all that are built in the page's list."""
+    """tool/build.sh with a stand-in for Blender: all outfits of a character, each part made once, each outfit from its own list into its own folder and with its own cover, and all that are built in the page's list, each with a picture of the file that is there."""
     import draw
     with tempfile.TemporaryDirectory() as root:
         for folder in ("tool", "check"): shutil.copytree(folder, os.path.join(root, folder), ignore=shutil.ignore_patterns("out", "__pycache__"))
@@ -343,7 +343,7 @@ def dressed():
         def put(name, what): open(os.path.join(home, name), "w").write(json.dumps(what))
         put("parts.json", {"source": ["out/body.glb", "out/skirt.glb"], "after": [["skirt"]]}); put("outfits/long.json", {"source": ["out/body.glb", "out/gown.glb"], "after": [["gown"]]}); put("../index.json", ["mira", "mirabel"])
         made_up.figure().save(os.path.join(root, "figure")); draw.save(np.full((8, 8, 3), 200.), os.path.join(home, "outfits/long.png"))
-        open(os.path.join(root, "blender"), "w").write(f'#!/bin/bash\nwhile [ "$1" != -- ]; do shift; done; [ $# = 2 ] || shift\necho "${{@:2}}" >> "{log}"; cp "{root}/figure" "$2"\n'); os.chmod(os.path.join(root, "blender"), 0o755)
+        open(os.path.join(root, "blender"), "w").write(f'#!/bin/bash\n[[ "$*" != *tool/outfits.py* ]] || {{ while [ "$1" != --python ]; do shift; done; exec "{sys.executable}" "${{@:2}}"; }}\nwhile [ "$1" != -- ]; do shift; done; [ $# = 2 ] || shift\n[[ ! -f "{root}/broken" || $2 != *.vrm ]] || exit 1\necho "${{@:2}}" >> "{log}"; cp "{root}/figure" "$2"\n'); os.chmod(os.path.join(root, "blender"), 0o755)
         def build(*a):
             open(log, "w").close(); r = run("bash", os.path.join(root, "tool/build.sh"), *a, env={**os.environ, "BLENDER": os.path.join(root, "blender")})
             return r.returncode, text(log).replace(os.path.realpath(home) + "/", "").replace(home + "/", "").splitlines(), json.load(open(index))
@@ -358,9 +358,27 @@ def dressed():
         yield SEEN
         covers = [b"thumbnailImage" in open(os.path.join(home, f), "rb").read() for f in (first, other.split()[0])]
         if covers != [False, True]: yield f"covers in the first outfit and the other: {covers}, not only in the other, which has one"
+        drawn = lambda: json.load(open(os.path.join(home, "out/outfits.json"))); build("mira/all"); was = drawn(); png = base64.b64decode(was["long"]["picture"].split(",")[1]); open(os.path.join(root, "a.png"), "wb").write(png)
+        yield SEEN
+        if [*was] != ["", "long"] or any(e["build"] != hashlib.sha256(open(os.path.join(home, "out", o, "mira.vrm"), "rb").read()).hexdigest()[:8] for o, e in was.items()): yield f"the pictures are not of the files that are there: {[(o, e['build']) for o, e in was.items()]}"
+        if (share := (draw.load(os.path.join(root, "a.png")) < 250).any(2).mean()) < .1: yield f"the picture of an outfit is all but empty: {share:.3f} of it"
+        made_up.figure(tight="legs").save(os.path.join(root, "figure")); build("mira/long"); now = drawn()
+        yield SEEN
+        if now[""] != was[""] or now["long"]["build"] == was["long"]["build"] or now["long"]["picture"] == was["long"]["picture"]: yield "an outfit that was built anew keeps its old picture, or the other one loses its own"
+        open(os.path.join(root, "broken"), "w").close(); failed = build("mira/long"); os.remove(os.path.join(root, "broken"))
+        yield SEEN
+        if not failed[0] or failed[2] != ["mira", "mirabel"] or [*drawn()] != [""]: yield f"an outfit whose build failed stays on the page: {failed[2]}, pictures of {[*drawn()]}"
+        shutil.copy(os.path.join(root, "a.png"), os.path.join(root, "figure")); refused = build("mira/long")
+        yield SEEN
+        if not refused[0] or refused[2] != ["mira", "mirabel"] or [*drawn()] != [""]: yield f"an outfit whose file check/file.py refuses gets onto the page: {refused[2]}, pictures of {[*drawn()]}"
+        made_up.figure().save(os.path.join(root, "figure"))
+        open(index, "w").write("spoilt")
+        yield SEEN
+        if not run("bash", os.path.join(root, "tool/build.sh"), "mira", env={**os.environ, "BLENDER": os.path.join(root, "blender")}).returncode: yield "a list that cannot be read does not fail the build"
+        put("../index.json", ["mira", "mirabel"])
         for name in ("all", "long way", "..long"): shutil.copy(os.path.join(home, "outfits/long.json"), os.path.join(home, f"outfits/{name}.json"))
         shutil.copy(os.path.join(home, "outfits/long.json"), os.path.join(home, "aside.json")); shutil.rmtree(os.path.join(home, "out")); there = sorted(os.listdir(home))
-        for name in ("all", "long way", "..long", "../aside"):
+        for name in ("all", "First", "long way", "..long", "../aside"):
             yield SEEN
             r = run("bash", os.path.join(root, "tool/build.sh"), "mira/" + name, env={**os.environ, "BLENDER": os.path.join(root, "blender")})
             if not r.returncode or "cannot be called" not in r.stdout or sorted(os.listdir(home)) != there: yield f"an outfit called {name!r} is not refused plainly before anything is written: {r.stdout}{r.stderr}"

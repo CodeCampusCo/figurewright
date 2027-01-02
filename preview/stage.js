@@ -40,14 +40,21 @@ export class Stage {
     try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
-  /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise. late: whether another was asked for meanwhile; then nothing changes here.
-  async load(name, late = () => false) {
+  /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise.
+  async load(name) { (await this.ready(name))(); }
+  /// Loads it with the clip of a motion and changes nothing here. What it gives puts the figure in the place of the one before, at once; play() that motion and come to a moment in the same go, and no frame shows it half ready.
+  async ready(name, motion) {
     const [who, outfit] = name.split("/"), url = fileOf(name), r = await fetch(url, {cache: "no-store"});
     if (!r.ok) throw Error(`"${name}" is not built yet. Run tool/build.sh ${name}.`);
     const bytes = await r.arrayBuffer(), spec = {...await json(`../characters/${who}/parts.json`), ...outfit && await json(`../characters/${who}/outfits/${outfit}.json`)}, loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
     const build = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join("");
-    const vrm = (await loader.parseAsync(bytes, url)).userData.vrm; if (late()) return; if (this.vrm) this.scene.remove(this.vrm.scene);
-    Object.assign(this, {name, build, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips: {__proto__: null}, marks: [], pieces: null, helpers: null, travelled: 0});
+    const vrm = (await loader.parseAsync(bytes, url)).userData.vrm, clips = {__proto__: null}, m = this.#all.find(m => m.id === motion); if (!vrm) throw Error(`${url} is no VRM.`);
+    if (m) await (clips[motion] = this.#clip(m, vrm)).catch(() => {});   // play() tells what is wrong with it
+    return () => this.#put({name, build, vrm, spec, stamp: r.headers.get("last-modified"), player: new Player(vrm), clips});
+  }
+  #put(what) {
+    const {vrm, spec} = what; if (this.vrm) this.scene.remove(this.vrm.scene);
+    Object.assign(this, {...what, marks: [], pieces: null, helpers: null, travelled: 0});
     this.flatNames = new RegExp(spec.unlit); this.meshes = [];
     vrm.scene.traverse(o => { o.frustumCulled = false; if (o.isMesh) { o.userData.own = o.material; o.userData.name = [o.material].flat()[0].name; this.meshes.push(o); } });
     this.scene.add(vrm.scene); vrm.update(0); this.headRest = vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()); this.head = this.headRest.y; this.lift = vrm.humanoid.getRawBoneNode("hips").userData.lift ?? 0; this.tall = new THREE.Box3().setFromObject(vrm.scene, true).max.y;
@@ -70,10 +77,12 @@ export class Stage {
     }
   }
 
+  get #all() { return [DRAWN, ...this.motions, ...this.own]; }
+  #clip(motion, vrm) { return clipOf(motion, vrm, this.own.includes(motion) ? "local/motions" : "motions"); }
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
   async play(id, {fresh = false} = {}) {
-    const all = [DRAWN, ...this.motions, ...this.own], motion = all.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"; there are ${all.map(m => m.id).join(", ")}`);
-    this.wanted = id; const {vrm} = this, clip = await (this.clips[id] ??= clipOf(motion, this.vrm, this.own.includes(motion) ? "local/motions" : "motions")); if (this.wanted !== id || this.vrm !== vrm) return;
+    const all = this.#all, motion = all.find(m => m.id === id); if (!motion) throw Error(`No motion "${id}"; there are ${all.map(m => m.id).join(", ")}`);
+    this.wanted = id; const {vrm} = this, clip = await (this.clips[id] ??= this.#clip(motion, vrm)); if (this.wanted !== id || this.vrm !== vrm) return;
     if (motion.travel) clip.pace ??= this.#pace(clip); if (fresh) { this.player.clear(); this.travelled = 0; this.going = 0; this.#place(); }
     this.motion = motion; this.clip = clip; this.ended = 0; this.player.play({clip, loop: Boolean(motion.loop), carry: null});
   }
