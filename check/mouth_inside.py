@@ -72,17 +72,17 @@ def room(P, V, T):
 
 
 def through(a, b):
-    """How often an edge of one grid runs through a face of the other."""
+    """How often an edge of one grid, or the line that splits one of its faces in two, runs through a face of the other. One that only touches may count too: the rows stand .002 of the jaw's length apart where they are closest."""
     def tris(g): A, B, C, D = (k.reshape(-1, 3) for k in (g[:-1, :-1], g[:-1, 1:], g[1:, 1:], g[1:, :-1])); return np.vstack([np.stack([A, B, C], 1), np.stack([A, C, D], 1)])
     n = 0
     for g, h in ((a, b), (b, a)):
-        p, q = (np.vstack([k.reshape(-1, 3) for k in v])[:, None] for v in ((g[:-1], g[:, :-1]), (g[1:], g[:, 1:]))); A, B, C = (tris(h)[:, k][None] for k in range(3)); side = lambda p, a, b, c: np.einsum("...i,...i", np.cross(b - a, c - a), p - a)
+        p, q = (np.vstack([k.reshape(-1, 3) for k in v])[:, None] for v in ((g[:-1], g[:, :-1], g[:-1, :-1]), (g[1:], g[:, 1:], g[1:, 1:]))); A, B, C = (tris(h)[:, k][None] for k in range(3)); side = lambda p, a, b, c: np.einsum("...i,...i", np.cross(b - a, c - a), p - a)
         uvw = np.stack([side(C, p, q, A), side(A, p, q, B), side(B, p, q, C)]); all_ = uvw.sum(0); n += int((((side(p, A, B, C) > 0) != (side(q, A, B, C) > 0)) & ((uvw * np.sign(all_)).min(0) >= -1e-9 * np.abs(all_))).sum())      # an edge of a face counts as the face
     return n
 
 
 def faults(rest, full, L):
-    """For both poses and what lies between them: parts too near to the skin and teeth through teeth, as (share of the shape, what, distance in shares of the jaw's length, place). The heads are alike on both sides, so her left one is looked at. The hollow begins on the lips' edge and runs half a cheek straight back, so there it is near by its making: of that piece only what comes out is told."""
+    """For both poses and what lies between them: parts too near to the skin and teeth through teeth, as (share of the shape, what, distance in shares of the jaw's length, place). The heads are alike on both sides, so her left one is looked at. The hollow begins on the lips' edge and runs half a cheek straight back, so there it is near by its making: of that piece only what comes out is told, and an edge that leaves the lips'."""
     T = rest[1]; out = []
     for share in (1, .5, .25):
         mix = lambda a, b: a + (b - a) * share
@@ -91,6 +91,7 @@ def faults(rest, full, L):
             P = np.vstack([finer(g[2:] if name == "hollow" else g).reshape(-1, 3) for g in grids]); d, _ = room(P := P[P[:, 0] > -1e-9 * L], V, t); k = d.argmin(); out.append((share, name, d[k] / L, P[k] / L))
         g = finer(parts["hollow"][0][1:3]).reshape(-1, 3); d, _ = room(g, V, T); k = d.argmin()
         if d[k] < 0: out.append((share, "hollow beside the lips", d[k] / L, g[k] / L))
+        if (off := np.linalg.norm(parts["hollow"][0][0, :-1] - mix(rest[3], full[3]), axis=1).max() / L) > .004: out.append((share, f"hollow begins {off:.3f} off the lips' edge", -off, None))
         if n := through(*parts["teeth"][:2]): out.append((share, f"the rows of teeth run through each other, {n} edges", -1, None))
     return out
 
@@ -134,6 +135,8 @@ def measures():
     if wrong or more or abs(m.half - n.half) > 1e-9: yield wrong or more or f"a point close to the middle turns the arches from {m.half:.3f} to {n.half:.3f}"
     m, wrong = made("a head widest before its back teeth", lambda: Mouth(lip, hinge, [(0, 1), (.2, .97), (.4, .85), (.5, .7), (.49, .6), (.46, .45), (.3, -.2), (0, -.5)]))
     if wrong or m.half < .2: yield wrong or f"a head widest before its back teeth gets arches of {m.half:.3f}"
+    if wrong := made("a cheek with a hollow", lambda: Mouth(lip, hinge, [(0, 1), (.2, .97), (.45, .86), (.6, .76), (.58, .69), (.59, .62), (.55, .5), (.35, .2)]))[1]: yield wrong
+    if not made("", lambda: Mouth(lip, hinge, np.vstack([S, [(0, -.5), (-.2, -.45)]])))[1]: yield "a section that runs on to her right side is taken"
     m = Mouth(lip, hinge, S); smile = np.array([(-.2, -.08, .9), (-.04, -.012, 1), (0, -.01, 1), (.04, -.012, 1), (.2, -.08, .9), (.18, -.064, .9), (0, .035, 1), (-.18, -.064, .9)])
     if wrong := made("a smile whose lower points stand close to its corners", lambda: m.build(smile))[1]: yield wrong
     for bad in (np.nan, np.inf):
@@ -160,8 +163,12 @@ def planted():
     yield "a corner pulled straight back", "teeth" in near(opened(head, MOUTHS["smile"], back), 1)
     def out(full): full[2]["hollow"][0][1] += [0, 0, .04 * head.jaw]
     yield "the hollow's second ring before the lips", "hollow beside the lips" in near(opened(head, MOUTHS["tall"], out), 1)
+    def off(full): full[2]["hollow"][0][0] += [0, 0, .2 * head.jaw]
+    yield "a hollow that begins before the lips", any("off the lips" in k for k in near(opened(head, MOUTHS["tall"], off), 1))
     flat = np.array([[(0, 0, 0), (1, 0, 0)], [(0, 1, 0), (1, 1, 0)]], float); across = np.array([[(.3, .3, -.5), (.3, .3, .5)], [(.7, .7, -.5), (.7, .7, .5)]])
     yield "a face that runs through another just where that is split in two", through(flat, across) > 0
+    valley = np.array([[(0, -1, 0), (1, 0, 1)], [(-1, 0, 1), (0, 1, 0)]], float); ridge = np.array([[(-1, 0, .25), (0, -1, -.75)], [(0, 1, -.75), (1, 0, .25)]])
+    yield "two bent faces that meet within both their borders", through(valley, ridge) > 0
     head = Head(**HEADS["long narrow"]); found = opened(head, {**MOUTHS["wide"], "half": .95})
     yield "a corner that cuts through the teeth on its way round the head, and lies well at its end", "teeth" in near(found, .25) and not near(found, 1)
     m = head.mouth; a, r = m.edge - .012 * m.long - m.hinge[0], m.low
