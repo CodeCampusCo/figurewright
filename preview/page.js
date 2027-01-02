@@ -1,5 +1,5 @@
 // The preview for a person: play a motion, look round, mark what should change, copy it for an agent. The address holds the whole state.
-import { DRAWN, fileOf, Stage } from "./stage.js";
+import { DRAWN, HELD, fileOf, Stage } from "./stage.js";
 import { Drawing } from "./drawing.js";
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), bare = q.has("bare"), num = (k, d) => q.has(k) && isFinite(+q.get(k)) ? +q.get(k) : d, STEP = 0.05;
@@ -30,7 +30,7 @@ const side = yaw => { const a = ((Math.round(yaw) % 360) + 540) % 360 - 180, n =
 /// What the agent gets. Places are in the T-pose, in metres: x to the character's left, y up, z forward.
 function reference() {
   const lines = [`Figurewright: ${current}${stage.name ? `, build ${stage.build}` : ""}`]; if (ask) lines.push(`Step ${ask.step}, ${ask.steps[ask.step - 1]} (ask ${ask.ask}): ${untouched() ? "looks right" : "changes"}`);
-  if (stage.motion && (!drawn || stage.marks.length)) lines.push(stage.motion === DRAWN ? `Pose: ${DRAWN.id}, as drawn` : `Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.gazed ? [`Eyes: ${Math.abs(stage.gazed[0])}° to its ${stage.gazed[0] < 0 ? "right" : "left"}, ${Math.abs(stage.gazed[1])}° ${stage.gazed[1] < 0 ? "up" : "down"}`] : []), ...(stage.face ? [`Expression: ${stage.face}`] : []));
+  if (stage.motion && (!drawn || stage.marks.length)) lines.push(stage.motion.turns ? `Pose: ${stage.motion.id}, ${stage.motion === DRAWN ? "as drawn" : "held"}` : `Motion: ${stage.motion.id} at ${stage.time.toFixed(2)} of ${stage.clip.duration.toFixed(2)} s${stage.paused ? "" : " (playing)"}`, `Seen from: ${side(view.yaw)}, ${NAMES[view.frame].toLowerCase()}`, ...(stage.gazed ? [`Eyes: ${Math.abs(stage.gazed[0])}° to its ${stage.gazed[0] < 0 ? "right" : "left"}, ${Math.abs(stage.gazed[1])}° ${stage.gazed[1] < 0 ? "up" : "down"}`] : []), ...(stage.face ? [`Expression: ${stage.face}`] : []));
   stage.marks.forEach((m, i) => lines.push(`${i + 1}. ${m.layer} (part ${m.part ?? "?"}, piece ${m.piece ?? "?"}, material ${m.material}) at x ${m.rest.x.toFixed(3)}, y ${m.rest.y.toFixed(3)}, z ${m.rest.z.toFixed(3)}; near the ${m.near}, bones ${m.bones.map(([b, w]) => `${b} ${Math.round(w * 100)}%`).join(", ")}`, ...(notes.get(m)?.trim() ? [`   Change: ${notes.get(m).trim()}`] : [])));
   return [...lines, ...drawing.lines(notes), `Open: ${address()}`].join("\n");
 }
@@ -57,12 +57,12 @@ const playing = on => { stage.paused = !on; $("toggle").classList.toggle("paused
 const seek = t => { playing(false); stage.seek(t); keep(); }, arrive = t => { playing(false); stage.arrive(t); keep(); }, forward = () => { playing(false); for (let i = 0; i < 3; i++) stage.step(STEP / 3); keep(); }, backward = () => arrive(stage.time - STEP);
 /// Whose motion it is, as a link to where it comes from.
 const credit = c => { const {text = "", link = ""} = c ?? {}, a = $("credit"); a.textContent = text; /^https?:\/\//i.test(link) ? a.href = link : a.removeAttribute("href"); };
-async function play(id, how) { try { await stage.play(id, how); say(""); } catch (e) { if (stage.wanted !== id) return; if (how) await play(DRAWN.id, how); say(`"${id}" cannot be played: ${e.message}`); return; } if (stage.motion?.id !== id) return; /* another was chosen meanwhile */ motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); document.body.classList.toggle("held", id === DRAWN.id); credit(stage.motion.credit); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
+async function play(id, how) { try { await stage.play(id, how); say(""); } catch (e) { if (stage.wanted !== id) return; if (how) await play(DRAWN.id, how); say(`"${id}" cannot be played: ${e.message}`); return; } if (stage.motion?.id !== id) return; /* another was chosen meanwhile */ motionButtons.forEach(([b, m]) => b.setAttribute("aria-pressed", m === id)); document.body.classList.toggle("held", Boolean(stage.motion.turns)); credit(stage.motion.credit); $("time").max = stage.clip.duration; if (!how) playing(true); keep(); }
 
 /// motions.json shows what has a group; its button plays the one with lifted shoulders, where there is one.
 const choice = (m, id = m.id) => { const b = make("button", {textContent: m.name, onclick: () => { if (stage.vrm) { showDrawing(false); play(id); } }}); motionButtons.push([b, id]); $("motions").append(b); };
 const all = [...stage.motions, ...stage.own], shown = all.filter(m => m.group);
-choice(DRAWN); for (const group of new Set(shown.map(m => m.group))) { $("motions").append(make("h2", {textContent: group})); shown.filter(m => m.group === group).forEach(m => choice(m, all.find(l => l.of === m.id)?.id)); }
+HELD.forEach(m => choice(m)); for (const group of new Set(shown.map(m => m.group))) { $("motions").append(make("h2", {textContent: group})); shown.filter(m => m.group === group).forEach(m => choice(m, all.find(l => l.of === m.id)?.id)); }
 if (stage.fault) $("motions").append(make("p", {textContent: stage.fault}));
 pressed.frame = segments("views", Object.entries(NAMES).map(([k, n]) => [n, k]), () => view.frame, k => Object.assign(view, {frame: k, zoom: 1, pan: [0, 0]})); $("views").append(document.createElement("i"));
 pressed.yaw = segments("views", Object.entries(TURNS), () => ((Math.round(view.yaw) % 360) + 360) % 360, y => Object.assign(view, {yaw: y, pitch: 4}));
@@ -94,7 +94,7 @@ async function readPictures() {
 let left = [];
 /// late() once another was chosen: each step that had to wait asks, and then leaves all as it is. keep: go on at the moment shown, with the spots that are there when the figures change.
 async function show(name, {motion = DRAWN.id, at = null, keep: same = false, spots = []}, late) {
-  if (!all.some(m => m.id === motion)) motion = DRAWN.id;
+  if (![...HELD, ...all].some(m => m.id === motion)) motion = DRAWN.id;
   const own = home(name), outfits = outfitsOf(own); current = name;
   if (own !== drawing.name) pictures = {}; showOutfits(); if (!pictures.text && outfits.length) readPictures();
   if (own !== drawing.name) { const sheet = await found(`../characters/${own}/sheet.json`), a = await readAsk(); if (late()) return; drawing.load(own, sheet); ask = a; showAsk(); $("sides").replaceChildren(...drawing.views.map(v => make("button", {textContent: v, onclick: () => showDrawing(true, v)}))); await showDrawing(false); }

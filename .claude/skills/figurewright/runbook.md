@@ -42,7 +42,7 @@ Notes made before the folder exists (description, prompts, gaps) stay in a tempo
 5. Write the real parts one at a time, each as `<part>.py` beside `parts.json`, and add it to `source`; `body` and `head` take the dummy's place together. `base.py` holds a character's curves and colours (what the shared hands take from it: "Parts"), `tool/kit.py` the shared geometry, `frame.md` the places where parts meet. A grid in millimetres laid over an enlarged drawing makes reading its curves exact. An unfinished character is a whole model, so motions, picking and checks work from the dummy on.
 6. For each part add what it needs to `parts.json` (below), its materials to `layers`, and its measures to `checks.json`. Without `bones` in `parts.json` the joints come from `sheet.json`.
 
-`tool/ask.py --view` takes the page's own address, such as `--view "motion=walk&yaw=30&surface=clay"`. Without `motion` the page shows the figure as drawn, in the T-pose (`motion=t-pose`), to compare with the drawing by eye; no check counts that as a motion. `--done` takes the steps away.
+`tool/ask.py --view` takes the page's own address, such as `--view "motion=walk&yaw=30&surface=clay"`. Without `motion` the page shows the figure as drawn, in the T-pose (`motion=t-pose`), to compare with the drawing by eye. `motion=arms-slanting` and `motion=arms-overhead` hold both arms up by the side, turned out as a person does it, to look at the shoulders; overhead is higher than any motion goes. No check counts these three as motions; `check/sheets.json` may name them. `--done` takes the steps away.
 
 ## Prompts for the drawings
 

@@ -6,17 +6,23 @@ import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { Player, loadMotion } from "./player.js";
 
 const V = (...a) => new THREE.Vector3(...a), FOV = 22, SETTLE = 60, RUN_UP = 1.5, REST = 0.6, STILL = 1e-4, GAIN = 12;   // updates before a still moment is shown; seconds played before a moment that is come to; seconds between two rounds of a motion that is no loop; metres that hair and cloth at rest stay within for a second (chosen); metres a second gained or lost in each second by one who sets off or stops, so that the hair is not torn along (chosen)
+const AXES = {x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1)};
 const json = async url => { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw Error(`${url}: ${r.status}`); return r.json(); };
 /// Where each view looks and how much it takes in, as shares of the character's height; the face goes by the head.
 export const VIEWS = {body: [0.54, 1.26], half: [0.75, 0.62], face: null, legs: [0.27, 0.62]};
 /// Where the finished file of "character" or "character/outfit" lies.
 export const fileOf = name => { const [who, outfit] = name.split("/"); return `../characters/${who}/out/${outfit ? outfit + "/" : ""}${who}.vrm`; };
 /// The file's own T-pose, held: what the page opens with. It is not in motions.json, so no check counts it as a motion.
-export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true};
+export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true, turns: {}};
+/// Arms raised by the side, to look at the shoulders by. Degrees, chosen: above level; forward of straight out; the shoulder bone's share, by the rule of check/lift.py; and the turn outwards, which the upper arm and the elbow share, and the forearm's, told at the hand as in the clips. Together they bring the palm, down in the T-pose, forward at 90 and inward at 180. Each within what a person can do.
+const raised = (id, name, above, ahead, rise, upper, elbow, hand) => ({id, name, loop: true, turns: {Shoulder: [["z", rise]], UpperArm: [["x", -upper], ["z", above], ["y", -ahead], ["z", -rise]], LowerArm: [["y", -8], ["x", -elbow]], Hand: [["x", -hand]],
+  ...Object.fromEntries(["Index", "Middle", "Ring", "Little"].flatMap((f, i) => [["Proximal", 8 + 3 * i], ["Intermediate", 14 + 3 * i], ["Distal", 8]].map(([part, bend]) => [f + part, [["z", -bend]]])))}});
+/// What is held: no clip file, and no motion that the checks play. turns: a left bone without its side and its turns about the T-pose's axes, the first done first; the right one mirrors it.
+export const HELD = [DRAWN, raised("arms-slanting", "Arms up, slanting", 45, 15, 23, 20, 25, 45), raised("arms-overhead", "Arms up, overhead", 74, 30, 33, 40, 40, 65)];
 
 /// Several files as one motion.
 async function clipOf(motion, vrm, folder) {
-  if (motion === DRAWN) return {duration: 1, pose: () => ({rotations: {}, hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
+  if (motion.turns) return {duration: 1, pose: () => ({rotations: Object.fromEntries(Object.entries(motion.turns).flatMap(([bone, turns]) => [["left", 1], ["right", -1]].filter(([side]) => vrm.humanoid.getNormalizedBoneNode(side + bone)).map(([side, s]) => [side + bone, turns.reduce((q, [axis, by]) => q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], by * (axis === "x" ? 1 : s) * Math.PI / 180)), new THREE.Quaternion())]))), hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
   if (!motion.files?.length) throw Error("it names no files");
   const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../${folder}/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
@@ -37,7 +43,7 @@ export class Stage {
     this.grid = new THREE.GridHelper(12, 48, 0xc3bfb5, 0xd9d6ce); this.grid.position.y = -0.001;
     this.metres = new THREE.GridHelper(40, 40, 0xb0aba0, 0xb0aba0); this.metres.visible = false; this.grid.add(this.metres);   // shown to one who travels: at a run the fine lines pass too fast for the eye
     this.scene.add(this.flat, this.form, this.grid); this.motions = await json("../motions/motions.json");
-    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [DRAWN, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
+    try { const r = await fetch("../local/motions/motions.json", {cache: "no-store"}), taken = [...HELD, ...this.motions].map(m => m.id); if (r.ok) this.own = (await r.json()).filter(m => !taken.includes(m.id)); } catch (e) { this.fault = `local/motions/motions.json cannot be read: ${e.message}`; }
   }
 
   /// name: a character, or "character/outfit" for one that outfits/<outfit>.json dresses otherwise.
@@ -77,7 +83,7 @@ export class Stage {
     }
   }
 
-  get #all() { return [DRAWN, ...this.motions, ...this.own]; }
+  get #all() { return [...HELD, ...this.motions, ...this.own]; }
   #clip(motion, vrm) { return clipOf(motion, vrm, this.own.includes(motion) ? "local/motions" : "motions"); }
   /// `fresh` starts with a cut; otherwise the body goes over from the pose it has.
   async play(id, {fresh = false} = {}) {
@@ -103,9 +109,9 @@ export class Stage {
     if (this.player.step(dt) && (this.ended += dt) > REST) { this.ended = 0; this.player.play({clip: this.clip, loop: false, carry: null}); }
     this.#face(); this.vrm.update(dt);
   }
-  /// Whether the T-pose stands with hair and cloth come to rest, so that going on would change nothing. Ask after each step that was drawn.
+  /// Whether a held pose stands with hair and cloth come to rest, so that going on would change nothing. Ask after each step that was drawn.
   rests(dt) {
-    if (this.motion !== DRAWN || this.going || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
+    if (!this.motion?.turns || this.going || this.player.offset || this.player.oldFace) { this.rest = null; return false; }
     const now = [...this.vrm.springBoneManager?.joints ?? []].map(j => V().setFromMatrixPosition((j.child ?? j.bone).matrixWorld));
     if (this.rest?.from.length !== now.length || now.some((p, k) => p.distanceTo(this.rest.from[k]) > STILL)) this.rest = {from: now, age: 0};
     return (this.rest.age += dt) > 1;
