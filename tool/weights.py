@@ -20,14 +20,22 @@ def fans(S, bones):
     if S.get("shoulder") not in (None, "fan"): sys.exit('WEIGHTS "shoulder" in parts.json is "fan" or left out')
     if not S.get("shoulder"): return False
     if twice := [k for k in ("bare_shoulder", "armpit", "armpit_under", "elbow") if k in S]: sys.exit(f'WEIGHTS "shoulder": "fan" in parts.json settles shoulder, armpit and elbow by itself: take out {", ".join(twice)}')
+    a, b = bones["neck"][1], bones["head"][1]
+    if 2 * (b.z - a.z) <= (b - a).length: sys.exit('WEIGHTS "shoulder": "fan" in parts.json measures the neck upwards: the head joint has to lie above the neck joint, with the line between them no more than 60 degrees off upright')
     for side in ("left", "right"):
         if not {side + "LowerArm", side + "Hand"} <= bones.keys() or bones[side + "UpperArm"][0] != side + "Shoulder": sys.exit(f'WEIGHTS "shoulder": "fan" in parts.json needs {side}LowerArm, {side}Hand and a {side}Shoulder that carries the arm')
         if abs((bones[side + "LowerArm"][1] - bones[side + "UpperArm"][1]).normalized().x) < .996: sys.exit(f'WEIGHTS "shoulder": "fan" in parts.json needs arms along x in the rest pose, and {side}UpperArm lies more than 5 degrees off it')
     return True
 def rim(ring, bones, U):
-    """Where the neck's skin meets the stiff head: a place in its middle, how much it rises for each metre to the back, how far it reaches from there. ring: its points, from out/neck-ring.json; without them, half-way between both joints and square to the line through them."""
-    if ring is None: a, b = bones["neck"][1], bones["head"][1]; return a.lerp(b, .53), (a.y - b.y) / (b.z - a.z), .035 * U
-    P = np.array(ring, float); mid = P.mean(0); d = P - mid; return Vector(mid), float((d[:, 1] * d[:, 2]).sum() / (d[:, 1] ** 2).sum()), float(np.hypot(*d.T[:2]).max())
+    """Where the neck's skin meets the stiff head: a place in its middle, its height there as a function of the place, how far it reaches from the middle. ring: its points in order, from out/neck-ring.json; without them, half-way between both joints and square to the line through them."""
+    if ring is None: a, b = bones["neck"][1], bones["head"][1]; mid = a.lerp(b, .53); return mid, lambda p: mid.z - ((p.x - mid.x) * (b.x - a.x) + (p.y - mid.y) * (b.y - a.y)) / (b.z - a.z), .035 * U
+    P = np.array(ring, float); mid = P.mean(0); d = P - mid; turn = np.unwrap(np.arctan2(d[:, 1], d[:, 0])); steps = np.diff([*turn, turn[0] + 2 * np.pi * np.sign(turn[-1] - turn[0])])
+    if not (all(steps > 0) or all(steps < 0)): sys.exit("WEIGHTS out/neck-ring.json: its points have to go round the neck once, without a step back, for \"shoulder\": \"fan\"")
+    tilt = np.linalg.lstsq(d[:, :2], d[:, 2], rcond=None)[0]; off = d[:, 2] - d[:, :2] @ tilt   # a plane, and in each direction what the ring lies above or below it: so each of its points is on the edge, whatever its shape
+    def edge(p):
+        x, y = p.x - mid[0], p.y - mid[1]; at = lambda v: np.interp(math.atan2(y, x), turn, v, period=2 * np.pi)
+        return mid[2] + x * tilt[0] + y * tilt[1] + at(off) * min(1, math.hypot(x, y) / at(np.hypot(*d.T[:2])))   # less towards the middle, where all directions meet
+    return Vector(mid), edge, float(np.hypot(*d.T[:2]).max())
 
 def field(S, bones, U, ring=None):
     """S: parts.json. bones: name -> (parent, place). U: the figure's size beside the one that the lengths below were found on. ring: the points of the head's edge at the neck, for "shoulder": "fan".
@@ -36,7 +44,7 @@ def field(S, bones, U, ring=None):
     if lines is None and groin not in (None, "soft"): sys.exit('WEIGHTS "groin" in parts.json is "soft", {"edge": ..., "over": ...} or left out')
     if "bare_shoulder" in S and not {"leftShoulder", "rightShoulder"} <= bones.keys(): sys.exit('WEIGHTS "bare_shoulder" in parts.json gives skin to the shoulder bones, and there are none')
     if "before_ribs" in S and not (len(S["before_ribs"]) == 3 and S["before_ribs"][0] < S["before_ribs"][1] and S["before_ribs"][2] > 0): sys.exit('WEIGHTS "before_ribs" in parts.json is [from how far before the arm\'s joint, from where on wholly (more than the first), over what height under it (more than 0)]')
-    if fanned := fans(S, bones): S = {**S, **FAN}; collar, rise_, reach = rim(ring, bones, U)
+    if fanned := fans(S, bones): S = {**S, **FAN}; collar, edge, reach = rim(ring, bones, U)
     neck_low, neck_high = bones["neck"][1].z, bones["head"][1].z
     def neck_weight(p):
         t = (p.z - neck_low) / (neck_high - neck_low)
@@ -58,6 +66,8 @@ def field(S, bones, U, ring=None):
         if "bare_shoulder" in S:   # in place of both. line: half width at the joint, half width from .03 under it on, how far the line leans outwards for each metre down, how far outside the joint it begins. slope: the skin that goes with the shoulder bone, from x (none) to x (all that the arm leaves), and how far under the joint it has faded. The passage ends .16 under the joint, below the bust and above a wide waist or a flared hem
             (wide, under, lean, out), (near, far, fade) = S["bare_shoulder"]["line"], S["bare_shoulder"]["slope"]; J = at("UpperArm"); deep = max(0, J.z - z)
             arm_ = step(x, abs(J.x) + out * U + lean * deep, (wide + (under - wide) * smooth(deep / (.03 * U))) * U) * smooth((.16 * U - deep) / (.05 * U)); lifted = smooth((x - near * U) / ((far - near) * U)) * smooth((z - J.z + fade * U) / (fade * U))
+        if fanned:   # that passage knows the shoulder only. From .3 to .7 of the way to the elbow all becomes the arm's, down to .2 under the line through its joints, so that neither a thick arm nor a low or short one leaves skin with the trunk
+            J, E, H = at("UpperArm"), at("LowerArm"), at("Hand"); under = np.interp(x, [abs(j.x) for j in (J, E, H)], [j.z for j in (J, E, H)]) - z; arm_ += (1 - arm_) * smooth(((x - abs(J.x)) / abs(E.x - J.x) - .3) / .4) * smooth((.25 * U - under) / (.05 * U))
         low, hand = step(x, abs(at("LowerArm").x), .197 * abs(at("LowerArm").x - at("UpperArm").x) if fanned else .035 * U), step(x, abs(at("Hand").x), .012 * U)
         give(side + "UpperArm", arm_ * (1 - low)); give(side + "LowerArm", arm_ * low * (1 - hand)); give(side + "Hand", arm_ * low * hand)
         if "elbow" in S:   # the skin over the elbow's point goes with the joint that turns half as far. Over what half length along the arm, and how far behind the joint it goes wholly with it
@@ -66,30 +76,37 @@ def field(S, bones, U, ring=None):
             give(side + "LowerArmBend", arm_ * (1 - hand) * tip)
         if fanned: half = min(low, 1 - low); w = {side + "UpperArm": arm_ * (1 - low - half), side + "LowerArm": arm_ * (low - half) * (1 - hand), side + "LowerArmBend": arm_ * 2 * half * (1 - hand), side + "Hand": arm_ * (low + half) * hand}   # over .4 of the upper arm's length, and in the middle with the joint that turns half as far: no point is averaged over the whole angle
         give(side + "Shoulder", (1 - arm_) * lifted); rest = (1 - arm_) * (1 - lifted)
+        stay = 1
         if "before_ribs" in S:   # what stands out there stays with the chest. From how far before the arm's joint the shares of arm and shoulder run out, from where on nothing is left of them, and over what height under the joint this sets in. From .02 outwards of the joint on they come back, and from .07 on the arm is as without it
             (near, far, fade), J = S["before_ribs"], at("UpperArm"); stay = 1 - smooth((J.y - p.y - near * U) / ((far - near) * U)) * smooth((J.z - z) / (fade * U)) * (1 - smooth((x - abs(J.x) - .02 * U) / (.05 * U))); w = {b: s * stay for b, s in w.items()}; rest += (1 - rest) * (1 - stay)
         for b, s in trunk_weight(p).items(): give(b, rest * s)
-        return on_neck(p, on_fan(p, w, side, at("UpperArm"), at("LowerArm"))) if fanned else w
-    def on_fan(p, w, side, J, E):   # how far a place goes with the arm, 0 to 1, lies between the two of trunk, quarter, half, three quarters and arm that stand next to it: none is averaged over more than a quarter of the swing
+        return on_neck(p, on_fan(p, w, side, at("UpperArm"), at("LowerArm"), stay)) if fanned else w
+    def on_fan(p, w, side, J, E, stay):   # stay: what "before_ribs" leaves to arm and shoulder. how far a place goes with the arm, 0 to 1, lies between the two of trunk, quarter, half, three quarters and arm that stand next to it: none is averaged over more than a quarter of the swing
         out, along = abs(p.x) / abs(J.x), (abs(p.x) - abs(J.x)) / abs(E.x - J.x)   # shares of the way to the joint, and from there to the elbow
         if along > .79: return w
-        cap = smooth((p.z - J.z + .0447 * U) / (.0776 * U)) * smooth((out - .362) / .471); arm = w.pop(side + "UpperArm", 0); arm += (smooth(max(0, .419 * (out - .362) / .638 if out < 1 else .419 + .581 * along / .535) ** 1.3) - arm) * cap
+        cap = smooth((p.z - J.z + .0447 * U) / (.0776 * U)) * smooth((out - .362) / .471) * stay; arm = w.pop(side + "UpperArm", 0); arm += (stay * smooth(max(0, .419 * (out - .362) / .638 if out < 1 else .419 + .581 * along / .535) ** 1.3) - arm) * cap
         k = min(3, int(arm * 4)); part, whole, low = arm * 4 - k, sum(w.values()), min(1, arm / .75); new = {}
         if not whole: w, whole = {side + "Shoulder": 1}, 1   # where the passage leaves nothing to the trunk and the fan does
         def more(b, s): new[b] = new.get(b, 0) + s
+        def roll(s):
+            at = min(4, max(0, (along - ROLLED[0]) / (ROLLED[1] - ROLLED[0])))
+            for i, b in enumerate(("ArmRoot", "ArmRollA", "ArmRollB", "ArmRollC", "UpperArm")): more(side + b, s * max(0, 1 - abs(at - i)))
         if k < 3:   # A and B sink with the slope, so below the cap, over the breast and at the armpit, only C has a share
             more(side + ("Slope", "ShoulderA", "ShoulderB")[k], cap * (1 - part)); more(side + "Shoulder" + "ABC"[k], cap * part); more(side + "ShoulderC", (1 - cap) * low)
             for b, s in w.items(): more(b, s / whole * (1 - cap) * (1 - low))
         else:   # the arm's own roll begins below the cap, a quarter from joint to joint: over the whole of it the arm would be wrung
-            more(side + "ShoulderC", 1 - part); at = min(4, max(0, (along - ROLLED[0]) / (ROLLED[1] - ROLLED[0])))
-            for i, b in enumerate(("ArmRoot", "ArmRollA", "ArmRollB", "ArmRollC", "UpperArm")): more(side + b, part * max(0, 1 - abs(at - i)))
+            more(side + "ShoulderC", 1 - part); roll(part)
+        if past := smooth((along - .535) / .255):   # where the fan ends the arm's own part is with the arm alone, and what hangs far below it with the trunk as beyond
+            new = {b: s * (1 - past) for b, s in new.items()}; roll(arm * past)
+            for b, s in w.items(): more(b, s / whole * (1 - arm) * past)
         return {b: s for b, s in new.items() if s > 0}
     def on_neck(p, w):   # the head is stiff, so at its edge the neck is wholly with it
-        long = neck_high - neck_low; h = (p.z - collar.z - rise_ * (p.y - collar.y)) / long; near = 1 - smooth(math.hypot(p.x - collar.x, p.y - collar.y) / (1.18 * reach) - 1); low = smooth((h + 1.04) / .714) * near; high = min(low, smooth((h + .65) / .65) * near)
+        long = neck_high - neck_low; h = (p.z - edge(p)) / long; near = 1 - smooth(math.hypot(p.x - collar.x, p.y - collar.y) / (1.18 * reach) - 1); low = smooth((h + 1.04) / .714) * near; high = min(low, smooth((h + .65) / .65) * near)
         return {b: s for b, s in {**{b: s * (1 - low) for b, s in w.items()}, "neck": low - high, "head": high}.items() if s > 0}
     def leg_weight(p):
         side = "left" if p.x >= 0 else "right"; at = lambda n: bones[side + n][1].z; low, foot = 1 - smooth((p.z - at("LowerLeg") + .04 * U) / (.08 * U)), 1 - smooth((p.z - at("Foot") + .02 * U) / (.05 * U))
-        toes = smooth((bones[side + "Toes"][1].y - p.y) / (.0292 * U) + .5) if fanned and side + "Toes" in bones else 0
+        toes = 0
+        if fanned and side + "Toes" in bones: toe = bones[side + "Toes"][1]; toes = smooth((p - toe).xy.dot((toe - bones[side + "Foot"][1]).xy.normalized()) / (.0292 * U) + .5)   # square to the foot, however far it points outwards
         return {side + "UpperLeg": 1 - low, side + "LowerLeg": low * (1 - foot), side + "Foot": low * foot * (1 - toes), **({side + "Toes": low * foot * toes} if toes else {})}
     def whole_weight(p):   # trunk, arms and legs in one skin: the hips pass into the thighs round the hip joint
         hip, crotch = bones["leftUpperLeg"][1], S.get("crotch", .03)
