@@ -5,7 +5,7 @@
 
 The first prints the moments of each motion that check/pose.sh asks the preview for; the second compares every bone with the places it got, and ends with 1 when one is off; with two more files, also everything on springs, held at each moment and caught in the swing. Needs numpy. The points of the skin are not compared.
 Read is what tool/ writes. A file with a part that would come out wrong is refused: see Unread.
-Here springs and the way that a walk covers are left out. What swings is worked out by check/swing.mjs, which needs node: see swung."""
+Here springs, and with them what follows a joint on one, and the way that a walk covers are left out. What swings is worked out by check/swing.mjs, which needs node: see swung."""
 import json, os, shutil, struct, subprocess, sys
 import numpy as np
 
@@ -195,16 +195,38 @@ def rolled(r, axis):
 
 
 def follow(vrm, changed):
-    """changed, and with it every node that takes a share of another's roll or of its whole turn, or points at another (VRMC_node_constraint)."""
-    out, aims = dict(changed), {}
+    """changed, and with it every node that takes a share of another's roll or of its whole turn, or points at another (VRMC_node_constraint). One may follow another that itself follows: each comes after what it waits for."""
+    out, told = dict(changed), {}
     for i, node in enumerate(vrm.g["nodes"]):
         c = node.get("extensions", {}).get("VRMC_node_constraint", {}).get("constraint")
         if c is None: continue
-        kind = next(iter(c), None)
-        if kind == "aim" and len(c) == 1: aims[i] = c[kind]; continue
-        if len(c) != 1 or kind not in ("roll", "rotation") or "VRMC_node_constraint" in vrm.g["nodes"][c[kind]["source"]].get("extensions", {}): raise Unread("a constraint that is no roll and no rotation, or waits for another")
-        c = c[kind]
-        own, source = vrm.own(i), vrm.own(c["source"])
+        if len(c) != 1 or next(iter(c)) not in ("roll", "rotation", "aim"): raise Unread("a constraint that is no roll, no rotation and no aim")
+        told[i] = next(iter(c.items()))
+    def first(i):      # which of them have to stand before it: those that carry it, what it follows, and those that carry that
+        for j in (vrm.above.get(i), told[i][1]["source"]):
+            while j is not None:
+                if j in told: yield j
+                j = vrm.above.get(j)
+    waits, order = {i: {*first(i)} for i in told}, []
+    while ready := [i for i, w in waits.items() if not w & waits.keys()]:
+        order += ready
+        for i in ready: del waits[i]
+    if waits: raise Unread("joints that follow each other round")
+    for i in order:
+        kind, c = told[i]
+        own = vrm.own(i)
+        if kind == "aim":
+            now = vrm.worlds(out)
+            mine = turn(now[vrm.above[i]]) @ turn(own) if i in vrm.above else turn(own)
+            a, b = mine[:, "XYZ".index(c["aimAxis"][-1])] * (1 if c["aimAxis"].startswith("Positive") else -1), now[c["source"]][:3, 3] - now[i][:3, 3]
+            b = b / np.linalg.norm(b)
+            about, far = np.cross(a, b), np.linalg.norm(np.cross(a, b))
+            if far < 1e-9 and a @ b < 0: raise Unread("a joint that would have to turn right round")
+            half = np.arctan2(far, a @ b) * c.get("weight", 1) / 2
+            if far > 1e-9: own[:3, :3] = own[:3, :3] @ matrix(np.array([*(mine.T @ about / far * np.sin(half)), np.cos(half)]))
+            out[i] = own
+            continue
+        source = vrm.own(c["source"])
         if kind == "rotation":      # told in the space of the node itself, so that only its share of the source's turn from rest counts
             q = quaternion(turn(source).T @ turn(out.get(c["source"], source)))
             far = np.linalg.norm(q[:3])
@@ -220,20 +242,20 @@ def follow(vrm, changed):
         half = angle * c.get("weight", 1) / 2
         own[:3, :3] = own[:3, :3] @ matrix(np.array([*(axis * np.sin(half)), np.cos(half)]))
         out[i] = own
-    def depth(i, way=()):
-        if i in way: raise Unread("joints that point at each other round")
-        return 1 + max((depth(j, (*way, i)) for j in (vrm.above.get(i), aims.get(i, {}).get("source")) if j is not None), default=0)
-    for i in sorted(aims, key=depth):      # what carries the joint and what it points at have to stand first
-        c, own, now = aims[i], vrm.own(i), vrm.worlds(out)
-        mine = turn(now[vrm.above[i]]) @ turn(own) if i in vrm.above else turn(own)
-        a, b = mine[:, "XYZ".index(c["aimAxis"][-1])] * (1 if c["aimAxis"].startswith("Positive") else -1), now[c["source"]][:3, 3] - now[i][:3, 3]
-        b = b / np.linalg.norm(b)
-        about, far = np.cross(a, b), np.linalg.norm(np.cross(a, b))
-        if far < 1e-9 and a @ b < 0: raise Unread("a joint that would have to turn right round")
-        half = np.arctan2(far, a @ b) * c.get("weight", 1) / 2
-        if far > 1e-9: own[:3, :3] = own[:3, :3] @ matrix(np.array([*(mine.T @ about / far * np.sin(half)), np.cos(half)]))
-        out[i] = own
     return out
+
+
+def apart(here, there):
+    """How far a joint stands from where the preview has it, there: 16 numbers, column by column. In metres, at its own place or REACH beside it, where a turn shows."""
+    return float(np.linalg.norm((here - np.reshape(there, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T, axis=0).max())
+
+
+def on_springs(vrm):
+    """The nodes that stand otherwise once springs swing: their joints, what hangs from those, and what follows or is carried by any of them."""
+    on, nodes = {j["node"] for s in vrm.g["extensions"].get("VRMC_springBone", {}).get("springs", []) for j in s["joints"]}, vrm.g["nodes"]
+    follows = {i: next(iter(c.values()))["source"] for i, n in enumerate(nodes) for c in [n.get("extensions", {}).get("VRMC_node_constraint", {}).get("constraint")] if c}
+    while more := {i for i in range(len(nodes)) if i not in on and {vrm.above.get(i), follows.get(i)} & on}: on |= more
+    return on
 
 
 def swung(file, asked, always=False):
@@ -256,13 +278,15 @@ if __name__ == "__main__":
     vrm, bad = Glb(sys.argv[1]), 0
     bones = vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]
     names = {n.get("name"): i for i, n in enumerate(vrm.g["nodes"])}
+    swings = on_springs(vrm)
     for id, moments in json.load(open(sys.argv[2])).items():
         far = []
         for t, places in moments:
             now = stand(vrm, *moment(id, t))
-            for b, m in places.items():      # a turn shows only beside the bone
-                d = (now[bones[b]["node"] if b in bones else names[b]] - np.reshape(m, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T
-                far.append((float(np.linalg.norm(d, axis=0).max()), b, t))
+            for b, m in places.items():
+                i = bones[b]["node"] if b in bones else names[b]
+                if i in swings: continue      # those are compared below, with the springs
+                far.append((apart(now[i], m), b, t))
         d, b, t = max(far)
         bad += d > OFF
         print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones and joints that follow them, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
@@ -272,8 +296,8 @@ if __name__ == "__main__":
         if here is None: break
         here = iter(here)
         for id, all_ in there.items():
-            far = [(float(np.linalg.norm(now[names[n]][:3, 3] - at)), n, t) for (t, places), now in zip(all_, here) for n, at in places.items()]
+            far = [(apart(now[names[n]], at), n, t) for (t, places), now in zip(all_, here) for n, at in places.items()]
             d, n, t = max(far)
             bad += d > OFF
-            print("OFF" if d > OFF else "OK", f"{id}, {how}: {len(all_)} moments, {len(far)} places on springs, at most {1000 * d:.3f} mm, {n} at {t:.2f} s")
+            print("OFF" if d > OFF else "OK", f"{id}, {how}: {len(all_)} moments, {len(far)} joints on springs or following others, at most {1000 * d:.3f} mm, {n} at {t:.2f} s")
     sys.exit(bad > 0)

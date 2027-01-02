@@ -1,6 +1,6 @@
 // Where every node of a character is with its skirt and hair hanging or swinging, without a browser: the preview's own stage and player, run in node.
 //   node check/swing.mjs model.vrm < asked.json > places.json
-// asked: [{"motion": "walk", "t": 0.4, "caught": true}, {"turns": {"leftUpperLeg": [9 numbers of a matrix, row by row]}}, ...]. A motion is held at t for a second, as the preview shows a moment, or caught in the swing; a pose is held until things hang still. "scale" makes the whole figure larger or smaller, places too.
+// asked: [{"motion": "walk", "t": 0.4, "caught": true}, {"turns": {"leftUpperLeg": [9 numbers of a matrix, row by row]}}, ...]. A motion is held at t for a second, as the preview shows a moment, or caught in the swing; a pose is held until things hang still. "scale" makes the whole figure larger or smaller, places too. "after", turns as well, is a pose held before the one in "turns".
 // places: for each of them the matrix of each node in the world, by the file's numbers, column by column. Ends with 3 when this node is too old.
 import module from "node:module";
 import fs from "node:fs";
@@ -42,15 +42,18 @@ function rest() {
   return still === 60;
 }
 
-for (const {motion, t = 0, caught, turns, scale = 1} of asked) {
+for (const {motion, t = 0, caught, turns, after, scale = 1} of asked) {
   // each from the rest pose, whatever was asked before
   vrm.scene.scale.setScalar(scale); stage.travelled = vrm.scene.position.z = 0; vrm.humanoid.resetNormalizedPose(); vrm.humanoid.update(); vrm.scene.updateMatrixWorld(true); vrm.springBoneManager?.reset();
-  if (turns) {
-    const rotations = Object.fromEntries(Object.entries(turns).filter(([bone]) => vrm.humanoid.getNormalizedBoneNode(bone)).map(([bone, m]) => [bone, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().set(...m)))]));
+  if (turns) for (const held of after ? [after, turns] : [turns]) {
+    const rotations = Object.fromEntries(Object.entries(held).filter(([bone]) => vrm.humanoid.getNormalizedBoneNode(bone)).map(([bone, m]) => [bone, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().set(...m)))]));
     stage.motion = {}; stage.clip = {duration: 1, pose: () => ({rotations: {...rotations}, hips: new THREE.Vector3(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
-    stage.player.clear(); stage.player.play({clip: stage.clip, loop: false, carry: null}); stage.seek(0);
+    const move = {clip: stage.clip, loop: false, carry: null};
+    if (held === (after ?? turns)) { stage.player.clear(); stage.player.play(move); } else stage.player.motion = move;      // played anew, the springs would begin from rest
+    stage.seek(0);
     if (!rest()) console.error(`pose ${places.length + 1} of those asked still moves after ${MOST} s`);
-  } else {
+  }
+  else {
     await stage.play(motion, {fresh: true}); const d = stage.clip.duration, at = stage.motion.loop ? (t % d + d) % d : t;
     caught ? stage.arrive(at) : stage.seek(at);
   }
