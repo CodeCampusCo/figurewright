@@ -31,8 +31,10 @@ bones = {k: (p, Vector(v)) for k, (p, v) in placed.items()}
 for k, (p, v) in list(bones.items()):
     if k.startswith("left"): bones["right" + k[4:]] = (p.replace("left", "right"), Vector((-v.x, v.y, v.z)))
 humanoid = list(bones); U = round(bones["head"][1].z / 1.335, 4)   # the lengths below were found on a figure whose head joint is that high
-turning = weights.rolls(bones, "elbow" in S); moves.joints(bones, {k: v[:2] for k, v in turning.items()})   # after humanoid: a program that asks for the bones of a person must not get these
-helpers = moves.own_joints(S, bones, humanoid); moves.joints(bones, {k: (p, Vector(v)) for k, (p, v, _) in helpers.items()})
+fan = weights.fan(S, bones, U); turning = weights.rolls(bones, "elbow" in S or bool(fan)); moves.joints(bones, {k: v[:2] for k, v in turning.items()})   # after humanoid: a program that asks for the bones of a person must not get these
+set_up = lambda made: moves.joints(bones, {k: (p, Vector(v)) for k, (p, v, _) in made.items()}) or made
+helpers = {**set_up(fan), **set_up(moves.own_joints(S, bones, humanoid))}
+ring = os.path.join(here, "out/neck-ring.json"); ring = json.load(open(ring))["rings"][0]["points"] if fan and os.path.exists(ring) else None   # where a head planned ring by ring ends
 body = bpy.data.objects.get("Body"); face = lambda o: re.search(S["face"], o.name)
 moves.fail([f'{o.name} has shapes, but "face" does not name it: they would be lost' for o in meshes if o.data.shape_keys and not face(o)])
 hung = chains.Chains(S, here, meshes, bones); chains.old_hair(S, meshes, hung); own_ = [o.name for o in meshes if o.name in hung.weights or face(o) or re.search(moves.OWN, o.name)]
@@ -50,7 +52,7 @@ for k, (p, v) in bones.items():
 for k, (p, v) in bones.items():
     if p: arm.data.edit_bones[k].parent = arm.data.edit_bones[p]
 bpy.ops.object.mode_set(mode="OBJECT")
-own, trunk, skin = weights.field(S, bones, U); have = {}
+own, trunk, skin = weights.field(S, bones, U, ring); have = {}
 stiff = weights.stiff({n: (e["with"], [v.co for v in bpy.data.objects[n].data.vertices]) for n, e, _ in order if e.get("with") in bones}, bones, U)
 for name, entry, near in [*((n, {}, []) for n in own_), *order]:
     o = bpy.data.objects[name]; how = entry.get("with"); P = [v.co for v in o.data.vertices]
