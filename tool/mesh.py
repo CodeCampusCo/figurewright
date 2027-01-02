@@ -39,6 +39,9 @@ def inside(q):
     n = np.cross(q[2] - q[0], q[3] - q[1]); ok = lambda a, b, c: np.cross(q[b] - q[a], q[c] - q[a]) @ n > 0; return ok(0, 1, 2) and ok(0, 2, 3), ok(1, 2, 3) and ok(1, 3, 0)
 def parted(f, first): return [(f[0], f[1], f[2]), (f[0], f[2], f[3])] if first else [(f[1], f[2], f[3]), (f[1], f[3], f[0])]
 
+def own_half(points, why):
+    if (least := min(q[0] for q in points)) < -1e-4: raise ValueError(f"a point lies {-least:.4f} m beyond the middle, on the other half: {why}")
+
 
 class Mesh:
     """The left half: p the points, f the faces (corners by number), pinned the points that relax() leaves alone."""
@@ -46,34 +49,35 @@ class Mesh:
     def add(self, points, pin=False):
         """Gives the numbers of the new points."""
         points = [np.array(q, float) for q in points]; n = len(self.p)
-        if (least := min(q[0] for q in points)) < -1e-4: raise ValueError(f"a point lies {-least:.4f} m beyond the middle, on the other half: did a ray run into the limb over there?")
-        self.p += points; ids = list(range(n, len(self.p)))
+        own_half(points, "did a ray run into the limb over there?"); self.p += points; ids = list(range(n, len(self.p)))
         if pin: self.pinned.update(ids)
         return ids
     def strip(self, a, b, closed=False):
         """Quads between two rows of as many points; where the rows share a point a triangle, where they share an edge nothing."""
         k = len(a) if closed else len(a) - 1; m = len(a); self.f += [f for i in range(k) if len(f := tuple(dict.fromkeys((a[i], a[(i + 1) % m], b[(i + 1) % m], b[i])))) > 2]
     def join(self, a, b, closed=True):
-        """Triangles between two rows of different numbers of points, by their share of the way."""
+        """Triangles between two rows of different numbers of points, by their share of the way: space both alike along it, or faces fold."""
         m, n = len(a), len(b); ea, eb = (m, n) if closed else (m - 1, n - 1); i = j = 0
         while i < ea or j < eb:
             if j >= eb or i < ea and (i + .5) / ea < (j + .5) / eb: t = (a[i % m], a[(i + 1) % m], b[j % n]); i += 1
             else: t = (a[i % m], b[(j + 1) % n], b[j % n]); j += 1
             if len(set(t)) == 3: self.f.append(t)
     def middle(self):
-        """The points that both halves share: the ends of the half's open edges that run in the middle. A limb that only touches the other one there keeps points of its own."""
+        """The points that both halves share: the ends of the half's open edges that run in the middle. A limb that only touches the other one there keeps points of its own; but an open end with a whole edge in the middle is taken for the seam."""
         edges, n = np.unique(np.sort([(a, b) for f in self.f for a, b in zip(f, (*f[1:], f[0]))]), axis=0, return_counts=True); mid = np.abs([p[0] for p in self.p]) < 1e-7; on = np.zeros(len(mid), bool); on[edges[(n == 1) & mid[edges].all(1)]] = True; return on
     def centres(self): return np.array([np.mean([self.p[i] for i in f], 0) for f in self.f])
     def relax(self, ids, times, hold=.5):
         """Evens out the spacing of the points that are free; they stay on the form, and those of the middle line in the middle."""
-        P = np.array(self.p); E = {tuple(sorted((f[i], f[(i + 1) % len(f)]))) for f in self.f for i in range(len(f))}; near = {i: [] for i in ids}; middle = self.middle()
+        P = np.array(self.p); E = {tuple(sorted((f[i], f[(i + 1) % len(f)]))) for f in self.f for i in range(len(f))}; near = {i: [] for i in ids}
         for a, b in E:
             if a in near: near[a].append(b)
             if b in near: near[b].append(a)
-        free = [i for i in ids if i not in self.pinned and len(near[i]) > 1]; mid = middle[free]
+        free = [i for i in ids if i not in self.pinned and len(near[i]) > 1]
         if not free: return
+        middle = self.middle(); mid = middle[free]
         for _ in range(times):
             q = np.array([P[near[i]].mean(0) if not m else np.mean([P[j] for j in near[i] if middle[j]], 0) for i, m in zip(free, mid)]); q = P[free] + hold * (q - P[free]); q = onto(self.form, q, 2); q[mid, 0] = 0; P[free] = q
+        own_half(P[free], "evened out, it slid over there along the form; pin it, or lay it further out")
         for i in free: self.p[i] = P[i]
     def refine(self, chosen):
         """Splits the chosen faces of four corners in four; a neighbour with a split edge is cut into triangles. Choose no concave face: its middle may lie outside it."""
@@ -104,7 +108,7 @@ class Mesh:
 
 
 def cut(P, F, g):
-    """Cuts the edge of a colour into triangles: along g = 0, g a number for each point, above 0 inside. A corner nearer to the line than .28 of its edge is first moved onto it, or slivers come out, unless that would flatten a face beside it. Gives points, triangles, which are inside."""
+    """Cuts the edge of a colour into triangles: along g = 0, g a number for each point, above 0 inside. A corner nearer to the line than .28 of its edge is first moved onto it, or slivers come out, unless that would flatten a face beside it; where an earlier colour's edge runs that close, a corner of it can move too. Gives points, triangles, which are inside."""
     P, F, g = np.array(P, float), np.array(F), np.array(g, float); E = np.unique(np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); c = E[(g[E[:, 0]] > 0) != (g[E[:, 1]] > 0)]; best = {}
     place = lambda p: (*np.round([abs(p[0]), p[1], p[2]], 9),)      # the same for a point and its mirror image: where two ways are equally good it decides, so that both halves take the same
     for a, b in np.vstack([c, c[:, ::-1]]).tolist():

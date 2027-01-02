@@ -122,7 +122,7 @@ def unlike(P, F, colour):
 
 
 def pieces():
-    """Yields each small case, and what is wrong with it. All but the last lie flat at height 0."""
+    """Yields each small case, and what is wrong with it. Most lie flat at height 0."""
     flat = lambda p: p[:, 2]; area = lambda P, F: np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])[:, 2] / 2
     def laid(points, *faces, off=10): M = Mesh(flat); M.add(np.c_[np.array(points, float) + [off, 0], np.zeros(len(points))]); M.f = list(faces); return M
     def snapped():
@@ -152,6 +152,14 @@ def pieces():
     yield "two rows that share an edge", shared
     def still(): M = laid([(0, 0), (1, 0), (1, 1)], (0, 1, 2)); M.pinned = {0, 1, 2}; M.relax([0, 1, 2], 2)
     yield "evening out where every point is pinned", still
+    def unlaid(): M = laid([(0, 0), (1, 0), (1, 1)]); M.pinned = {0, 1, 2}; M.relax([0, 1, 2], 2)
+    yield "evening out before any face is laid", unlaid
+    def slid():
+        M = Mesh(lambda p: np.linalg.norm(p - [.05, 0, 0], axis=1) - .1); ids = M.add([(0, -.05, .005 ** .5), (0, .05, .005 ** .5), (.005, 0, .0893)]); M.f = [tuple(ids)]
+        try: M.relax(ids[2:], 1)
+        except ValueError as e: return None if "beyond the middle" in str(e) else str(e)
+        return f"a point is left {-M.p[2][0]:.4f} m beyond it"
+    yield "a point that evening out takes over the middle", slid
     def rays():
         try: cast(lambda p: np.linalg.norm(p, axis=1) - 1, np.array([[2., 0, 0], [0, 0, 0], [0, 0, 0]]), [[1, 0, 0]] * 3, .5)
         except ValueError as e: return None if "1 of 3 rays begin outside" in str(e) and "2 of 3 rays find no way out" in str(e) else str(e)
