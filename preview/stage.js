@@ -15,14 +15,14 @@ export const fileOf = name => { const [who, outfit] = name.split("/"); return `.
 /// The file's own T-pose, held: what the page opens with. It is not in motions.json, so no check counts it as a motion.
 export const DRAWN = {id: "t-pose", name: "As drawn (T-pose)", loop: true, turns: {}};
 /// Arms raised by the side, to look at the shoulders by. Degrees, chosen: above level; forward of straight out; the shoulder bone's share, by the rule of check/lift.py; and the turn outwards, which the upper arm and the elbow share, and the forearm's, told at the hand as in the clips. Together they bring the palm, down in the T-pose, forward at 90 and inward at 180. Each within what a person can do.
-const raised = (id, name, above, ahead, rise, upper, elbow, hand) => ({id, name, loop: true, turns: {Shoulder: [["z", rise]], UpperArm: [["x", -upper], ["z", above], ["y", -ahead], ["z", -rise]], LowerArm: [["y", -8], ["x", -elbow]], Hand: [["x", -hand]],
+const raised = (id, name, above, ahead, rise, upper, elbow, hand) => ({id, name, loop: true, room: [0.62, 1.42], turns: {Shoulder: [["z", rise]], UpperArm: [["x", -upper], ["z", above], ["y", -ahead], ["z", -rise, "Shoulder"]], LowerArm: [["y", -8], ["x", -elbow]], Hand: [["x", -hand]],
   ...Object.fromEntries(["Index", "Middle", "Ring", "Little"].flatMap((f, i) => [["Proximal", 8 + 3 * i], ["Intermediate", 14 + 3 * i], ["Distal", 8]].map(([part, bend]) => [f + part, [["z", -bend]]])))}});
-/// What is held: no clip file, and no motion that the checks play. turns: a left bone without its side and its turns about the T-pose's axes, the first done first; the right one mirrors it.
+/// What is held: no clip file, and no motion that the checks play. turns: a left bone without its side and its turns about the T-pose's axes, the first done first; the right one mirrors it. A bone named after a turn is the one it makes up for, and without that bone it is left out. room: what the whole-body view takes in, as in VIEWS, so that raised hands are in it, below the buttons too.
 export const HELD = [DRAWN, raised("arms-slanting", "Arms up, slanting", 45, 15, 23, 20, 25, 45), raised("arms-overhead", "Arms up, overhead", 74, 30, 33, 40, 40, 65)];
 
 /// Several files as one motion.
 async function clipOf(motion, vrm, folder) {
-  if (motion.turns) return {duration: 1, pose: () => ({rotations: Object.fromEntries(Object.entries(motion.turns).flatMap(([bone, turns]) => [["left", 1], ["right", -1]].filter(([side]) => vrm.humanoid.getNormalizedBoneNode(side + bone)).map(([side, s]) => [side + bone, turns.reduce((q, [axis, by]) => q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], by * (axis === "x" ? 1 : s) * Math.PI / 180)), new THREE.Quaternion())]))), hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
+  if (motion.turns) return {duration: 1, pose: () => ({rotations: Object.fromEntries(Object.entries(motion.turns).flatMap(([bone, turns]) => [["left", 1], ["right", -1]].filter(([side]) => vrm.humanoid.getNormalizedBoneNode(side + bone)).map(([side, s]) => [side + bone, turns.filter(([, , bone]) => !bone || vrm.humanoid.getNormalizedBoneNode(side + bone)).reduce((q, [axis, by]) => q.premultiply(new THREE.Quaternion().setFromAxisAngle(AXES[axis], by * (axis === "x" ? 1 : s) * (axis !== "y" && vrm.meta.metaVersion === "0" ? -1 : 1) * Math.PI / 180)), new THREE.Quaternion())]))), hips: V(...vrm.humanoid.normalizedRestPose.hips.position), face: {relaxed: 0, happy: 0}})};
   if (!motion.files?.length) throw Error("it names no files");
   const parts = await Promise.all(motion.files.map(async ({file, seconds}) => { const c = await loadMotion(`../${folder}/${file}.vrma`, vrm); return {c, d: seconds ?? c.duration}; }));
   return {duration: parts.reduce((s, p) => s + p.d, 0), pose: t => { for (const p of parts) { if (t <= p.d || p === parts.at(-1)) return p.c.pose(Math.min(t, p.c.duration)); t -= p.d; } }};
@@ -137,13 +137,13 @@ export class Stage {
   /// Comes to a moment the way it is reached in play, so that hair and cloth are caught in their swing; one who travels is at full pace, and ends as far from where it was as the moments are apart, by the shorter way round a loop.
   arrive(t) {
     const d = this.clip.duration, end = Math.max(0, Math.min(t, d - 1e-4)), run = this.motion.loop ? end + d * Math.ceil(RUN_UP / d) : end, from = Math.max(0, run - RUN_UP), n = Math.round((run - from) * 60);
-    const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from + 1e-9; this.ended = 0; this.player.step(0); this.#face(); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
+    const by = end - this.time; this.going = this.#speed; this.travelled += this.going * ((this.motion.loop ? by - d * Math.round(by / d) : by) - (run - from)); this.#place(); this.player.offset = null; this.player.oldFace = null; this.player.time = from + (this.motion.loop && end < 1e-6 ? 1e-9 : 0); this.ended = 0; this.player.step(0); this.#face(); this.vrm.update(0); if (from === 0) for (let i = 0; i < SETTLE; i++) this.vrm.update(1 / 60);
     for (let i = 0; i < n; i++) this.step((run - from) / n);
   }
 
   aim() {
     const [w, h] = this.size(), r = this.renderer, s = r.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h) r.setSize(w, h, false);
-    const {yaw, pitch, zoom, frame, pan} = this.view, top = this.tall - this.head, [y, span] = frame === "face" ? [this.head + top * 0.42, top * 1.5] : VIEWS[frame].map(k => k * this.tall);
+    const {yaw, pitch, zoom, frame, pan} = this.view, top = this.tall - this.head, [y, span] = frame === "face" ? [this.head + top * 0.42, top * 1.5] : (frame === "body" && this.motion?.room || VIEWS[frame]).map(k => k * this.tall);
     const wide = frame === "body" ? span * 0.5 : span * 0.8, tan = Math.tan(FOV * Math.PI / 360), far = Math.max(span, wide * h / w) / zoom / 2 / tan, a = yaw * Math.PI / 180, b = pitch * Math.PI / 180;
     const right = V(Math.cos(a), 0, -Math.sin(a)), back = V(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)), up = back.clone().cross(right), c = this.camera;
     const moved = frame === "face" ? this.vrm.humanoid.getRawBoneNode("head").getWorldPosition(V()).sub(this.headRest) : V(0, 0, this.travelled);   // close by, the picture goes with the head
