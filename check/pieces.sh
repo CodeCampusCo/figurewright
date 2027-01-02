@@ -1,6 +1,6 @@
 #!/bin/bash
 # pieces.sh character: do pieces of the clothes that lie on each other at rest cut into each other in any motion? Prints which, how much, and where at worst.
-. "$(dirname "$0")/browser.sh"; [ -s "$HERE/../characters/$1/out/$1.vrm" ] || { echo "FAILED: no built character called '$1'"; exit 1; }; N=4; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$(dirname "$0")/browser.sh"; [ -s "$BUILT/$WHO.vrm" ] || { echo "FAILED: no built character called '$1'"; exit 1; }; N=4; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 one(){ local s="fw-$$-$1"; ab(){ agent-browser --session "$s" "$@"; }; ab open "$SITE/preview/?bare&character=$2" > /dev/null 2>&1; ab wait --fn 'window.ready === true' > /dev/null 2>&1
   ab eval "import('/check/pieces.js').then(() => pieces({part: $1, parts: $N})).then(r => window.said = r, e => window.said = {error: String(e.stack)}); 1" > /dev/null 2>&1
   for _ in 1 2 3 4 5 6; do ab wait --fn 'window.said !== undefined' > /dev/null 2>&1 && break; done; ab eval 'JSON.stringify(window.said ?? {error: "no answer in time"})' > "$T/$1.json" 2>&1; ab close > /dev/null 2>&1; }

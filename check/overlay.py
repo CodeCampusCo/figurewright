@@ -1,6 +1,6 @@
 """A finished VRM file's lines over the drawings, to see where they part: red the outline, blue the edges inside it, where one thing stands in front of another (ear, nose, jaw).
 
-    python3 check/overlay.py <character> out.png [expression]
+    python3 check/overlay.py <character>[/<outfit>] out.png [expression]
 
 Draws every view in the character's sheet.json that has "over": {"yaw": degrees, 90 with the face to the picture's left; "at": [x, y], the pixel where the middle of the head (x and depth 0) shows at "height" metres; "metre": metres in a pixel}. Its "box" is what is shown. Needs numpy; drawings as PNG of 8 bits a channel, no palette, not interlaced."""
 import json, os, sys
@@ -36,8 +36,9 @@ def lines(near, jump):
 if __name__ == "__main__":
     if len(sys.argv) < 3: sys.exit(__doc__)
     name, out, expression = (sys.argv[1:] + [""])[:3]
+    name, _, outfit = name.partition("/")
     home = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../characters", name)
-    vrm = look.Vrm(os.path.join(home, "out", name + ".vrm"))
+    vrm = look.Vrm(os.path.join(home, "out", outfit, name + ".vrm"))
     views = {k: v for k, v in json.load(open(os.path.join(home, "sheet.json")))["views"].items() if "over" in v}
     if not views: sys.exit('no view in sheet.json has "over"\n\n' + __doc__)
     given, pictures = {expression: 1} if expression else {}, []
