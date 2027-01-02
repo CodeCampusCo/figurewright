@@ -628,6 +628,7 @@ A skirt that starts too high lets the hip through beside the waist, one that sta
 - `floor` holds the ends up in sitting, but is no promise: only joints are tested, so let `hit` go up to the room that the cloth needs between two of them, and a bone that hangs exactly plumb stays under, since the player gives it its length back after the push. It is a plane (`VRMC_springBone_extended_collider`), which three-vrm reads, and by its source UniVRM. A player that does not gets a ball of 100 m: right at the figure's own size, but if it scales the figure and not the ball's radius, a smaller figure's cloth is thrown up and a larger one has no floor.
 - three-vrm scales no collider's radius and no `hitRadius`. In a figure made smaller there, hair and cloth stand off whatever pushes them: at .9 by up to 30 cm on one figure. Build it in the size it is shown in.
 - Weight pulls a slanting line upright: after a change of `pull` or `gravity` look at the stand again.
+- three-vrm (3.5.5, and still 3.7.0) measures a spring joint's length to where its child stood a frame ago, so in fast moves hair and cloth jump and sink into what should push them. `preview/player.js` mends it in three lines; a page of your own on three-vrm needs them too.
 - The skirt has to be moved before the cloth. VRM lets a collider sit on a joint that swings, but leaves the order between chains to the player. three-vrm sorts it by itself; no other player was tried. The build refuses a chain that is pushed by itself or by one hung later.
 
 The values are from one figure with tails of 77 cm.
