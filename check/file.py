@@ -1,5 +1,5 @@
 """Is a VRM 1.0 file whole, or the .glb of a thing that a hand holds? Required fields, and every index pointing at something that exists. python3 -I file.py model.vrm: a FAULT line for each fault and exit 1, or OK."""
-import json, math, os, struct, sys
+import functools, json, math, os, struct, sys
 from array import array
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool")); import cover
 
@@ -22,7 +22,7 @@ def need(where, d, *keys):
         if d.get(k) in (None, "", [], {}): fault(where, "lacks", k)
 
 # --- glTF: a field that ends in one of these names holds an index, or a list of them
-HOLDS = {"scenes.nodes": "nodes", "nodes.children": "nodes", "nodes.mesh": "meshes", "nodes.skin": "skins", "skins.joints": "nodes", "skins.skeleton": "nodes", "skins.inverseBindMatrices": "accessors", "primitives.indices": "accessors", "primitives.material": "materials", "accessors.bufferView": "bufferViews", "bufferViews.buffer": "buffers", "textures.source": "images", "textures.sampler": "samplers", "images.bufferView": "bufferViews"}
+HOLDS = {"scenes.nodes": "nodes", "nodes.children": "nodes", "nodes.mesh": "meshes", "nodes.skin": "skins", "skins.joints": "nodes", "skins.skeleton": "nodes", "skins.inverseBindMatrices": "accessors", "primitives.indices": "accessors", "primitives.material": "materials", "accessors.bufferView": "bufferViews", "bufferViews.buffer": "buffers", "textures.source": "images", "textures.sampler": "samplers", "images.bufferView": "bufferViews", "indices.bufferView": "bufferViews", "values.bufferView": "bufferViews"}   # the last two: of a sparse accessor
 def walk(d, where, name):
     if isinstance(d, list):
         for i, x in enumerate(d): walk(x, f"{where}[{i}]", name)
@@ -37,9 +37,22 @@ index("scene", g.get("scene"), g.get("scenes", []), "scenes"); need("asset", g.g
 for i, v in enumerate(g.get("bufferViews", [])):
     if v.get("byteOffset", 0) + v["byteLength"] > len(data): fault(f"bufferViews[{i}] reaches past the end of the data")
 SIZE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}; TYPE = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
+@functools.cache
 def values(i):
-    a = g["accessors"][i]; n = SIZE[a["type"]]; t = TYPE[a["componentType"]]; v = g["bufferViews"][a["bufferView"]]; s = v.get("byteOffset", 0) + a.get("byteOffset", 0); w = array(t); size = n * w.itemsize; step = v.get("byteStride", size)
-    w.frombytes(data[s:s + a["count"] * size] if step == size else b"".join(data[s + k * step:s + k * step + size] for k in range(a["count"]))); return n, w
+    """How many numbers a point of an accessor has, and all of them: zeros where it has no data, and over them what its sparse part names."""
+    a = g["accessors"][i]; n, most = SIZE[a["type"]], a["count"]
+    def part(at, kind, count, n=1):
+        v = g["bufferViews"][at["bufferView"]]; s = at.get("byteOffset", 0); w = array(TYPE[kind]); size = n * w.itemsize; step = v.get("byteStride", size)
+        if count and s + (count - 1) * step + size > v["byteLength"]: fault(f"accessors[{i}] reaches past the end of its bufferView"); w.frombytes(bytes(count * size)); return w
+        s += v.get("byteOffset", 0); w.frombytes(data[s:s + count * size] if step == size else b"".join(data[s + k * step:s + k * step + size] for k in range(count))); return w
+    w = part(a, a["componentType"], most, n) if "bufferView" in a else array(TYPE[a["componentType"]], [0]) * (most * n)
+    if (p := a.get("sparse")) is None: return n, w
+    count, at, new = p.get("count"), p.get("indices", {}), p.get("values", {})
+    if type(count) is not int or not 0 < count <= most or at.get("componentType") not in (5121, 5123, 5125) or "bufferView" not in at.keys() & new.keys(): fault(f"accessors[{i}] has a sparse part whose count, indices or values are missing or impossible"); return n, w
+    at, new = part(at, at["componentType"], count), part(new, a["componentType"], count, n)
+    if at[-1] >= most or any(x >= y for x, y in zip(at, at[1:])): fault(f"accessors[{i}] has sparse indices that do not rise, or reach past its", most, "points"); return n, w
+    for k, j in enumerate(at): w[j * n:j * n + n] = new[k * n:k * n + n]
+    return n, w
 if not faults:   # the numbers can be read only when the indices hold
     for node in N:
         if "mesh" not in node: continue
@@ -52,7 +65,7 @@ if not faults:   # the numbers can be read only when the indices hold
                 if isinstance(t, dict) and "index" in t and f"TEXCOORD_{t.get('texCoord', 0)}" not in A: fault(where, "lacks the texture coordinates", t.get("texCoord", 0), "that", paint.get("name"), "asks for")
             for name, i in [*A.items(), *[(f"target {t} {n}", i) for t, T in enumerate(p.get("targets", [])) for n, i in T.items()]]:
                 if g["accessors"][i]["count"] != count: fault(where, name, "has", g["accessors"][i]["count"], "points, not", count)
-                if "bufferView" in g["accessors"][i] and g["accessors"][i]["componentType"] == 5126 and not all(map(math.isfinite, values(i)[1])): fault(where, name, "holds a number that is not finite")
+                if not all(map(math.isfinite, values(i)[1])): fault(where, name, "holds a number that is not finite")
             if "indices" in p and (most := max(values(p["indices"])[1], default=0)) >= count: fault(where, "has a corner at point", most, "of", count)
             if "skin" in node:
                 if "JOINTS_0" not in A or "WEIGHTS_0" not in A: fault(where, "has a skin but no weights"); continue
