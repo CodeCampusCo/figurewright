@@ -4,12 +4,13 @@ Points are (x to her left, y down, d towards the viewer) in the head's own unit.
   hinge    (y, d) of the jaw's hinge, just before the ear's opening
   section  the face's own line seen from above at the height of the upper teeth's edge, [(x, d), ...] from the middle to her left side, where the head is widest
 and for each expression: rim, the ring of points of the lips' inner edge (from her right corner over the upper lip to the left one and back over the lower), turn, the jaw's angle in radians (turn_to() gives it), lift, how far the tongue's back is raised, and drop, how far the whole bite stands lower, both rows with jaw and tongue, as shares of the jaw's length. An upper lip that is drawn lower in one smile than in another needs the last; a real face does not.
-The arches are the broadest ellipse that fits inside the face's section, less lips and cheeks. So the lips lie on the teeth, and a mouth's corner that moves must slide along that section: pulled straight back it would let the teeth through.
+The arches are the broadest ellipse that fits inside the face's section, less lips and cheeks, and no broader than a share of the head: where the lower row swings down the face is narrower. So the lips lie on the teeth, and a mouth's corner that moves must slide along that section: pulled straight back it would let the teeth through.
 The upper teeth stand still with the skull; the lower teeth, the floor and the tongue's front turn with the jaw; the tongue's root hardly does. All sizes are shares of the jaw's length, from lip to hinge. Measures that no head can have are refused with a ValueError."""
 import numpy as np
 EDGE, CROWN, LEAN, OVER = .11, .16, .13, .012      # the upper teeth's edge above the line of the shut lips; a tooth's height with its gum; how far the lower jaw goes back under its teeth, above the chin; how far the upper row covers the lower
 LIPS, CHEEK, DEEP, BITE, THICK = .06, .035, .45, .03, .028      # from the skin to the teeth in the middle and, at least, beside it; the arches' depth; how far the lower one stands behind the upper; a tooth's thickness
 PALATE, FLOOR, THROAT = .17, .18, .5      # above and below the teeth's edge; behind the front teeth
+BROAD = .52      # the arches' breadth at most, as a share of the section's
 
 class Mouth:
     def __init__(s, lip, hinge, section):
@@ -17,7 +18,7 @@ class Mouth:
         if not L > 0: raise ValueError(f"the jaw's hinge (depth {hinge[1]:g}) does not lie behind the lips (depth {lip[1]:g}): depth grows towards the viewer")
         s.long = L; s.hinge = hinge; s.edge = lip[0] - EDGE * L; x, d = np.array(section, float).T; s.front = d[0] - LIPS * L; s.low = s.front - BITE * L
         if len(x) < 2 or abs(x[0]) > LIPS * L or not (np.diff(x) >= 0).all() or not x[-1] > 0: raise ValueError("the section must run from the face's middle to her left side and end at the widest place: its x begins at 0 and never falls")
-        fall = np.clip((s.front - d + CHEEK * L) / (DEEP * L), 1e-6, 1); k = x > 0; s.half = float((x[k] / np.sqrt(1 - (1 - fall[k]) ** 2)).min())      # the broadest ellipse that leaves the cheek its thickness everywhere
+        fall = np.clip((s.front - d + CHEEK * L) / (DEEP * L), 1e-6, 1); k = x > 0; s.half = min(float((x[k] / np.sqrt(1 - (1 - fall[k]) ** 2)).min()), BROAD * float(x[-1]))      # the broadest ellipse that leaves the cheek its thickness everywhere, and its share of the head's width
         if d.min() > (most := s.arch(1)[1] + CHEEK * L): raise ValueError(f"the section ends at depth {d.min():g}, before the back teeth: measure it further round, to depth {most:g} at least")
         if s.half <= (least := (BITE + THICK + .01) * L): raise ValueError(f"the section leaves the arches {s.half:g} to each side, and the tongue needs more than {least:g}: a broader section, or a shorter way from lips to hinge")
     def arch(s, u, by=0):
