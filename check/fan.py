@@ -19,7 +19,8 @@ SHARES = (0, .25, .5, .75, 1)
 STILL = 5e-5      # metres that rounding makes in a file and in the constraints
 EVEN = .004      # of a share: what the writer's rounding and the smallest shares, which it leaves out, may take
 WOUND = -1      # the tube is wound inwards
-LONGER, THIN, SUNK, FAR = 1.8, .6, .005, .012      # chosen: how many times as long an edge of the upper side may get, what is left at least of the arm's thickness, which share of a sleeve's places may lie under the skin, and metres that one may stand off it. An arm that rolls by nearly half a turn loses most, .68, a third of the way down: there the joint that does not roll and those that do carry the skin together
+LONGER, THIN, SUNK, FAR = 1.8, {"side": .88, "front": .75}, .005, .012      # chosen: how many times as long an edge of the upper side may get, what is left at least of the arm's thickness when it comes up by either way, which share of a sleeve's places may lie under the skin, and metres that one may stand off it. An arm that rolls by nearly half a turn loses most, a third of the way down: there the joint that does not roll and those that do carry the skin together
+DRAWN, STAYS = .004, .002      # metres, chosen: how far the chest 50 mm under the arm's joint rises at least with a shoulder bone raised by 25 degrees, and how far it may 130 mm under it, where a bust stands out
 STEP = .12      # of a share, chosen: how much one joint may gain or lose from one millimetre to the next along an arm of two thirds the usual length
 OUTWARDS = 25      # degrees that the feet point outwards
 turned = lambda *t: pose.matrix(stances.turned(t))
@@ -181,7 +182,18 @@ def whole(f):
             thin = min(thin, across(now[ring]) / across(P[ring]))
         f.said.append(f"by the {way} {longer:.2f} times as long, {thin:.2f} as thick")
         if longer > LONGER: yield f"by way of the {way} an edge gets {longer:.2f} times as long"
-        if thin < THIN: yield f"by way of the {way} the arm is only {thin:.2f} as thick"
+        if thin < THIN[way]: yield f"by way of the {way} the arm is only {thin:.2f} as thick"
+
+
+def chest(f):
+    """A shoulder that rises alone draws chest and back up with it, less and less on the way down to a bust's height, where nothing moves."""
+    P = f.made["Body"][0] / f.size
+    rise = f.moved("Body", {"leftShoulder": turned(("z", 25))})[:, 1] / f.size - P[:, 2]
+    on = (P[:, 0] * f.size > .3 * f.joint) & (P[:, 0] * f.size < .7 * f.joint)
+    near, far = (rise[on & (np.abs(HIGH - P[:, 2] - low) < .015)] for low in (.05, .13))
+    f.said.append(f"{1000 * near.mean():.1f} mm at 50 mm under the joint, {1000 * far.max():.1f} at 130")
+    if near.mean() < DRAWN: yield f"50 mm under the joint the chest rises by {1000 * near.mean():.1f} mm only"
+    if far.max() > STAYS: yield f"130 mm under it by {1000 * far.max():.1f} mm still"
 
 
 def along(f):
@@ -361,7 +373,7 @@ def answer(question, faults, said=()):
 
 with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as c:
     f, large, other = Figure(a), Figure(b, 1.3), Figure(c, 1, .165, .29, ring=False)
-    for question, check in (("the skin lies in the order trunk, quarter, half, three quarters, arm", order), ("with the arm up no place is wrung or torn", whole), ("a sleeve goes with the skin", along), ("without the constraints the arm's skin goes with the arm", with_arm), ("the fan is brought back to the shoulder's bearing", turns_back), ("a bent elbow keeps its point", elbow), ("the right arm stands as the left one", both_sides), ("neck and toes go with their joints", neck_and_toes)):
+    for question, check in (("the skin lies in the order trunk, quarter, half, three quarters, arm", order), ("with the arm up no place is wrung or torn", whole), ("a rising shoulder draws the chest up over a long way", chest), ("a sleeve goes with the skin", along), ("without the constraints the arm's skin goes with the arm", with_arm), ("the fan is brought back to the shoulder's bearing", turns_back), ("a bent elbow keeps its point", elbow), ("the right arm stands as the left one", both_sides), ("neck and toes go with their joints", neck_and_toes)):
         f.said = []
         answer(question, check(f), f.said)
     answer("a larger figure and one with other arms give the same picture", in_proportion(f, large, other))
@@ -382,6 +394,10 @@ with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tem
     answer("planted, shares in the wrong order: found", [] if [*order(other)] else ["it was not found"])
     large.g["nodes"][large.node["rightArmRollB"]]["extensions"]["VRMC_node_constraint"]["constraint"]["roll"]["weight"] = 0
     found("a joint of the right arm that does not roll", both_sides(large))
+    given(f, "Body", "chest", lambda P: P[:, 1] < HIGH, "leftShoulder")
+    found("a chest that stays behind when the shoulder rises", chest(f))
+    f.g["nodes"][f.node["leftShoulderC"]]["extensions"]["VRMC_node_constraint"]["constraint"]["aim"]["weight"] = .5
+    found("an upper side that lags behind the underside", (w for w in whole(f) if "by way of the side the arm" in w))
     given(f, "Sleeve", "leftUpperArm", lambda P: P[:, 0] > f.joint)      # as with weights of its own
     found("a sleeve without the fan", along(f))
     given(f, "Body", "leftUpperArm", lambda P: np.abs(P[:, 0] - f.joint - f.long) < .01)
