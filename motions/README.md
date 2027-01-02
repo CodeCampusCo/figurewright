@@ -27,7 +27,7 @@ Put `.vrma` files of your own in `local/motions/`, which git ignores, with a `mo
 [{"id": "wave", "name": "Wave", "group": "Mine", "files": [{"file": "wave"}], "credit": {"text": "Made by ...", "link": "https://..."}}]
 ```
 
-`file` is the name without `.vrma`. Give each an `id` that is not in `motions/motions.json`, nor `t-pose`, `arms-slanting` or `arms-overhead`: one that is taken is left out. The checks play them only when you name them. Mind the terms of a clip: many may be used but not handed on, so keep them out of the repo and of any page that you publish.
+`file` is the name without `.vrma`. Give each an `id` that is not in `motions/motions.json`, nor `t-pose`, `arms-slanting` or `arms-overhead`, and that does not begin with `pose*`: one that is taken is left out. The checks play them only when you name them. Mind the terms of a clip: many may be used but not handed on, so keep them out of the repo and of any page that you publish.
 
 `poses.json` holds the poses that test the joints, made here and under the [MIT licence](../LICENSE) of this repo. `turns` gives each bone its turns in degrees, the first done first, about the axes of the T-pose: x to the character's left, y up, z forward. That is how three-vrm turns its normalized bones, so a player can use them as they are. Part of the way into a pose, each turn has that part of its own degrees, counted from the turn about the same axis in `stand`; one that only `stand` has comes first and fades out. `look` names the joints that a pose tests.
 
