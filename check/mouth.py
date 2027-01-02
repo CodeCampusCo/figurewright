@@ -90,8 +90,8 @@ if __name__ == "__main__":
     except ValueError as e: print("OK refused:", e)
     print("shapes:", *m.shapes)
     print("parts:", *(p.m[0] for p in pieces(m.rest)))
-    if len(sys.argv) > 1:
+    if out := next((a for a in sys.argv[1:] if a.endswith(".png")), None):      # run by Blender, its own words stand there too
         colour = lambda k: [c / 255 for c in COLOURS[k]]
         show = lambda parts, yaw: draw.picture([(v, t, colour(k), [c * .85 for c in colour(k)] if k == "skin" else colour(k)) for k, v, t in parts], yaw, 0, CENTRE, 170, 300)[0]
-        draw.save(np.vstack([np.hstack([show(parts, yaw) for parts in (m.rest, *m.shapes.values())]) for yaw in (0, 45, 90)]), sys.argv[1])
+        draw.save(np.vstack([np.hstack([show(parts, yaw) for parts in (m.rest, *m.shapes.values())]) for yaw in (0, 45, 90)]), out)
     sys.exit(bad)

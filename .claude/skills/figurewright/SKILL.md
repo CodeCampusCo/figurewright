@@ -105,7 +105,7 @@ A part is good when it is closed, its measures are no worse than those of a char
 
 ### Do the joints hold?
 
-The test motions leave gaps: no upper arm rises more than about 50 degrees over level, in "Arms overhead" only 40, and no elbow bends past about 104. So the finished body, and again the dressed figure, stand in the eleven poses of `motions/poses.json`: `check/stances.py` pictures them half-way and in full, and writes `form.md`.
+The test motions leave gaps: no upper arm rises more than about 50 degrees over level, in "Arms overhead" only 40, and no elbow bends past about 104. The page holds the arms higher ("Arms up, overhead"), and under Rig the person can pose the figure by hand. So the finished body, and again the dressed figure, stand in the eleven poses of `motions/poses.json`: `check/stances.py` pictures them half-way and in full, and writes `form.md`.
 
 - Two readers of different makers, neither of whom built the figure, get the pictures, `form.md`, and the drawing of the dressed character. Where their words differ, the stricter one counts.
 - They mark first what the clothes will cover; the garments' edges, read off the drawings and drawn over the model, show it. Those places are judged once the clothes are on; of a dressed character, the dressed set counts.

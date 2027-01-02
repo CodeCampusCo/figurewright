@@ -5,6 +5,7 @@
 
 faces: every expression, then some mixed and turned; near: the head large from front, 45 degrees and side; mouth: the open mouths from the side; wink: the winks with gaze and blinks on top; under: the head from below, shut and in aa.
 A motion of motions/motions.json or of your own in local/motions, such as walk .4: the whole figure at that moment from eight sides; with a bone by VRM's name, such as leftLowerArm, the same sides close to its joint. Skirts and long hair hang as in the preview after holding that moment for a second, or, with caught, as they are in the middle of the swing; that needs node.
+A pose that the preview holds (t-pose, arms-slanting, arms-overhead) or one made there by hand (the pose*... of a link, in quotes) goes in place of a motion, with 0 for the seconds; that needs node.
 The names of the pictures are printed, row by row. Needs numpy (Blender's own python has it, or any python3 with numpy). Where to look is read from the file: the head from the points that hang on the head bone, mouth and eyes from what aa and blink move.
 Not shown: images on materials, materials that let light through (BLEND) and perspective. Without node skirts and long hair stay stiff on the bone they hang from."""
 import os, sys
@@ -38,7 +39,7 @@ class Vrm(pose.Glb):
                 if "JOINTS_0" in p["attributes"]:
                     share = (self.table(p["attributes"]["WEIGHTS_0"]) * (self.table(p["attributes"]["JOINTS_0"]) == bone)).sum(1)
                     held.append(self.table(p["attributes"]["POSITION"])[share > .5])
-        self.head = self.box(np.vstack(held))
+        self.head = self.box(np.vstack(held)) if sum(map(len, held)) else None
 
     @staticmethod
     def box(points):
@@ -104,6 +105,7 @@ class Vrm(pose.Glb):
 
 def sheet(vrm, kind):
     """The pictures of one kind: rows of (name, expressions, yaw), then centre, width in metres, pixels, pitch."""
+    if vrm.head is None: raise pose.Unread("a file with nothing that hangs on the head")
     centre, size = vrm.head
     pitch = 0
     known = lambda w: all(e in vrm.expressions for e in w)
@@ -143,13 +145,14 @@ def main():
     more = sys.argv[5:]
     if caught := "caught" in more: more.remove("caught")
     if len(sys.argv) > 4 and len(more) < 2:
-        pose.known(kind)
+        if not (held := kind in pose.HELD or kind.startswith("pose*")): pose.known(kind)
         try: t = float(sys.argv[4])
         except ValueError: t = np.nan
         if not np.isfinite(t): sys.exit(f"seconds as a number, not {sys.argv[4]}")
         vrm = Vrm(file)
         if more and more[0] not in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]: sys.exit(f"no bone {more[0]}")
-        swung = pose.swung(file, [{"motion": kind, "t": t, "caught": caught}])
+        swung = pose.swung(file, [{"motion": kind, "t": t, "caught": caught}], held)
+        if held and swung is None: sys.exit(f"without node {kind} cannot be shown")
         stood = pose.stand(vrm, *pose.moment(kind, t)) if swung is None else swung[0]
         draw.save(np.vstack([row(vrm, stood, sides, *more) for sides in SIDES]), out)
         for sides in SIDES: print(" | ".join(f"{kind} at {yaw}" for yaw in sides))
