@@ -26,7 +26,7 @@ first = lambda table, name: next(row[1:] for row in table if re.search(row[0], n
 def outline(S, name, x):
     """A material's line: its width, and its own colour, if one is given. x: what extras has for it."""
     return first(S["outline"], "skin" if "deep" in x else name)
-def unseen(S, name, x): return bool(re.search(S["unlit"], name)) and not outline(S, name, x)[0]   # only light and outline show a material's normals
+def unseen(S, name, x): return bool(re.search(S["unlit"], name)) and not outline(S, name, x)[0]   # only light and outline show a material's normals. Left out of account: light from a sky or a probe, which even an unlit one takes by them
 def toon(g, S, extras):
     """The materials that Blender wrote become toon materials. extras: material name -> its light and shade colours."""
     for row in S["edge"]:

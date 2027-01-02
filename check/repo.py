@@ -277,46 +277,52 @@ def covered():
 
 
 def unseen():
-    """tool/lean.py on a made-up head with a mark on its edge, whose normals nobody sees, and with rounding in all changes of normals. First the mark moves beside the head, then one point of the head, then nothing. Then check/file.py is given the file with a sparse table that is spoilt."""
+    """tool/lean.py on a made-up head with a mark on its edge, whose normals nobody sees: first the mark moves beside the head, then one point of the head, then nothing. Every change of a normal is a real one, so that one lost or spoilt is seen; once the shapes share one table of them, once the head has no material. Then check/file.py is given the file with a table that is spoilt."""
     import lean
     figure = made_up.figure()
     head, (_, at, out, weights, faces) = next((i, p) for i, p in enumerate(figure.parts) if p[0] == "Face/skin")
     figure.parts.append(("Face/hair", np.vstack([at[:2], at[:2] + [0, .1, 0]]), out[:4], weights[:4], np.array([0, 1, 2, 2, 1, 3])))
     beside = [{0, 1}, {int(k) for f in faces.reshape(-1, 3) if 40 in f for k in f}, set()]      # the points of the head whose normals change
-    figure.shapes = {head: [], len(figure.parts) - 1: []}
-    for point, near in ((None, beside[0]), (40, beside[1]), (None, beside[2])):
-        moves, turns = np.zeros(at.shape), np.full(at.shape, 1e-7)
-        if point: moves[point] = .01
-        turns[list(near)] = .1
-        figure.shapes[head].append((moves, turns)); figure.shapes[len(figure.parts) - 1].append(([[0, 0, 0]] * 2 + [[0, .01 * (near == beside[0]), 0]] * 2, np.full((4, 3), .1)))
+    lone, turns = np.zeros(at.shape), np.linspace(.1, .2, at.size).reshape(at.shape)
+    lone[40] = .01
+    figure.shapes = {head: [(m, turns) for m in (0 * lone, lone, 0 * lone)], len(figure.parts) - 1: [([[0, 0, 0]] * 2 + [[0, y, 0]] * 2, turns[:4]) for y in (.01, 0, 0)]}
+    def share(skin):
+        for t in skin["targets"]: t["NORMAL"] = skin["targets"][0]["NORMAL"]
     with tempfile.TemporaryDirectory() as home:
         file = os.path.join(home, "made-up.vrm"); figure.save(file)
         def write(g, data): j = json.dumps(g).encode(); j += b" " * (-len(j) % 4); open(file, "wb").write(b"glTF" + struct.pack("<III", 2, 28 + len(j) + len(data), len(j)) + b"JSON" + j + struct.pack("<I", len(data)) + b"BIN\0" + data)
-        was = pose.Glb(file); g = json.loads(json.dumps(was.g)); data = lean.shapes(g, was.data, [m["name"] == "hair" for m in g["materials"]]); write(g, data)
-        now, face = pose.Glb(file), next(i for i, m in enumerate(g["meshes"]) if "targets" in m["primitives"][0])
-        yield SEEN
-        skin, mark = now.g["meshes"][face]["primitives"]
-        if any("NORMAL" in t for t in mark["targets"]): yield "normals that nobody sees are still in the shapes"
-        for k, (t, near) in enumerate(zip(skin["targets"], beside)):
+        was = pose.Glb(file); face = next(i for i, m in enumerate(was.g["meshes"]) if "targets" in m["primitives"][0])
+        for how, change in (("one table for all shapes", share), ("a head without a material", lambda skin: skin.pop("material")), ("as it is", lambda skin: None)):
             yield SEEN
-            if {*np.flatnonzero(now.table(t["NORMAL"]).any(1)).tolist()} != near: yield f"shape {k} changes other normals of the head than those beside what moves"
-        for m, n in zip(was.g["meshes"], now.g["meshes"]):
-            for p, q in zip(m["primitives"], n["primitives"]):
-                for a, b in [(p["attributes"], q["attributes"]), ({"indices": p["indices"]}, q), *(({"POSITION": t["POSITION"]}, u) for t, u in zip(p.get("targets", []), q.get("targets", [])))]:
-                    for name, i in a.items():
-                        yield SEEN
-                        if (was.table(i) != now.table(b[name])).any(): yield f"{name} has changed"
-        named = [d["bufferView"] for a in now.g["accessors"] for d in (a, *(a.get("sparse", {}).get(k, {}) for k in ("indices", "values"))) if "bufferView" in d]
-        if sorted(named) != list(range(len(now.g["bufferViews"]))) or len(data) >= len(was.data): yield "data that nothing uses is still in the file"
-        sound, sparse = json.dumps(g), skin["targets"][1]["NORMAL"]
+            g = json.loads(json.dumps(was.g)); change(g["meshes"][face]["primitives"][0])
+            try: data = lean.shapes(g, was.data, [m["name"] == "hair" for m in g["materials"]])
+            except KeyError as e: yield f"{how}: no {e}"; continue
+            write(g, data); now = pose.Glb(file); skin, mark = now.g["meshes"][face]["primitives"]
+            if any("NORMAL" in t for t in mark["targets"]): yield f"{how}: normals that nobody sees are still in the shapes"
+            for k, (t, near) in enumerate(zip(skin["targets"], beside)):
+                want = np.zeros(at.shape, "<f4"); want[list(near)] = turns[list(near)]
+                if "NORMAL" not in t or (now.table(t["NORMAL"]) != want).any(): yield f"{how}: shape {k} changes the head's normals otherwise than before beside what moves, and not at all elsewhere"
+            for m, n in zip(was.g["meshes"], now.g["meshes"]):
+                for p, q in zip(m["primitives"], n["primitives"]):
+                    for a, b in [(p["attributes"], q["attributes"]), ({"indices": p["indices"]}, q), *(({"POSITION": t["POSITION"]}, u) for t, u in zip(p.get("targets", []), q.get("targets", [])))]:
+                        for name, i in a.items():
+                            if (was.table(i) != now.table(b[name])).any(): yield f"{how}: {name} has changed"
+            named = [d["bufferView"] for a in now.g["accessors"] for d in (a, *(a.get("sparse", {}).get(k, {}) for k in ("indices", "values"))) if "bufferView" in d]
+            if sorted(named) != list(range(len(now.g["bufferViews"]))) or len(data) >= len(was.data): yield f"{how}: data that nothing uses is still in the file"
+        sound, which = json.dumps(g), {"normals": skin["targets"][1]["NORMAL"], "joints": g["skins"][0]["inverseBindMatrices"]}
         def over(key, values):      # other numbers in the place of the first ones
             def change(a, g, data): at = g["bufferViews"][a["sparse"][key]["bufferView"]]["byteOffset"]; data[at:at + len(values)] = values
             return change
-        for what, change in ((None, lambda *_: None), ("points at bufferViews 9999", lambda a, *_: a["sparse"]["indices"].update(bufferView=9999)), ("points at bufferViews 9999", lambda a, *_: a["sparse"]["values"].update(bufferView=9999)), ("do not rise", over("indices", struct.pack("<2H", 41, 24))), ("do not rise", over("indices", struct.pack("<2H", 24, 24))),
-                             ("do not rise, or reach past", lambda a, *_: a.update(count=40)), ("reaches past the end of its bufferView", lambda a, *_: a["sparse"].update(count=a["sparse"]["count"] + 9)), ("missing or impossible", lambda a, *_: a["sparse"].update(count=0)), ("missing or impossible", lambda a, *_: a["sparse"].pop("values")), ("not finite", over("values", struct.pack("<f", float("nan"))))):
+        def view(key, **how): return lambda a, g, data: g["bufferViews"][a["sparse"][key]["bufferView"]].update(how)
+        def falling(a, g, data):      # the joints' matrices over themselves, the first of them twice
+            g["bufferViews"] += [{"buffer": 0, "byteOffset": len(data), "byteLength": 4}, {"buffer": 0, "byteOffset": g["bufferViews"][a["bufferView"]]["byteOffset"], "byteLength": 128}]; data += bytes(4)
+            a["sparse"] = {"count": 2, "indices": {"bufferView": len(g["bufferViews"]) - 2, "componentType": 5123}, "values": {"bufferView": len(g["bufferViews"]) - 1}}; g["buffers"][0]["byteLength"] = len(data)
+        for of_, what, change in (("normals", None, lambda *_: None), ("normals", "points at bufferViews 9999", lambda a, *_: a["sparse"]["indices"].update(bufferView=9999)), ("normals", "points at bufferViews 9999", lambda a, *_: a["sparse"]["values"].update(bufferView=9999)), ("normals", "do not rise", over("indices", struct.pack("<2H", 41, 24))), ("normals", "do not rise", over("indices", struct.pack("<2H", 24, 24))),
+                                  ("normals", "do not rise, or reach past", lambda a, *_: a.update(count=40)), ("normals", "reaches past the end of its bufferView", lambda a, *_: a["sparse"].update(count=a["sparse"]["count"] + 9)), ("normals", "missing or impossible", lambda a, *_: a["sparse"].update(count=0)), ("normals", "missing or impossible", lambda a, *_: a["sparse"].pop("values")), ("normals", "missing or impossible", lambda a, *_: a["sparse"].update(indices=None)), ("normals", "not finite", over("values", struct.pack("<f", float("nan")))),
+                                  ("normals", "begins between two numbers", lambda a, *_: a["sparse"].update(count=a["sparse"]["count"] - 1, values={**a["sparse"]["values"], "byteOffset": 1})), ("normals", "a byteStride", view("values", byteStride=12)), ("normals", "a byteStride", view("indices", byteStride=4)), ("normals", "bufferView is null", lambda a, *_: a["sparse"]["indices"].update(bufferView=None)), ("normals", "bufferView is null", lambda a, *_: (a.pop("sparse"), a.update(bufferView=None))), ("joints", "do not rise", falling)):
             yield SEEN
-            g, spoilt = json.loads(sound), bytearray(data); change(g["accessors"][sparse], g, spoilt); write(g, bytes(spoilt)); r = run(sys.executable, "-I", "check/file.py", file)
-            if r.stderr or (what or "OK") not in r.stdout or bool(what) != bool(r.returncode): yield f"check/file.py does not say '{what or 'OK'}': {(r.stdout + r.stderr).strip()[:300]}"
+            g, spoilt = json.loads(sound), bytearray(data); change(g["accessors"][which[of_]], g, spoilt); write(g, bytes(spoilt)); r = run(sys.executable, "-I", "check/file.py", file)
+            if r.stderr or (what or "OK") not in r.stdout or bool(what) != bool(r.returncode): yield f"check/file.py does not say '{what or 'OK'}': {(r.stdout + r.stderr).strip()[-200:]}"
 
 
 def comes_through():

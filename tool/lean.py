@@ -27,8 +27,8 @@ def shapes(g, rest, unseen):
             moved = np.zeros(len(place), bool); moved[place[np.vstack([table(T["POSITION"]) for T in shape]).any(1)]] = True
             near = moved.copy(); near[faces[moved[faces].any(1)]] = True
             for p, T, b in zip(P, shape, begin):
-                if unseen[p["material"]]: del T["NORMAL"]; continue
-                n = table(T["NORMAL"]); n[~near[place[b:b + len(n)]]] = 0; on = np.flatnonzero(n.any(1)).astype("<u2" if len(n) < 65536 else "<u4"); a = g["accessors"][T["NORMAL"]] = {"componentType": 5126, "count": len(n), "type": "VEC3"}
+                if "material" in p and unseen[p["material"]]: del T["NORMAL"]; continue
+                n = table(T["NORMAL"]); n[~near[place[b:b + len(n)]]] = 0; on = np.flatnonzero(n.any(1)).astype("<u2" if len(n) < 65536 else "<u4"); a = {"componentType": 5126, "count": len(n), "type": "VEC3"}; T["NORMAL"] = len(g["accessors"]); g["accessors"].append(a)      # a new one: other shapes may share the old
                 if len(on) * (12 + on.itemsize) >= n.nbytes: a.update(add(n))
                 elif len(on): a["sparse"] = {"count": len(on), "indices": {**add(on), "componentType": 5125 if on.itemsize == 4 else 5123}, "values": add(n[on])}      # none at all: a table without data is one of zeros
     kept(g["accessors"], [(d, k) for p in primitives for d in (p["attributes"], *p.get("targets", [])) for k in d] + [(p, "indices") for p in primitives] + [(s, "inverseBindMatrices") for s in g.get("skins", [])])
