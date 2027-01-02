@@ -1,6 +1,7 @@
 """Is a VRM 1.0 file whole, or the .glb of a thing that a hand holds? Required fields, and every index pointing at something that exists. python3 -I file.py model.vrm: a FAULT line for each fault and exit 1, or OK."""
-import json, math, struct, sys
+import json, math, os, struct, sys
 from array import array
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool")); import cover
 
 faults = []
 def fault(*what): faults.append(" ".join(map(str, what)))
@@ -75,7 +76,15 @@ if sys.argv[1].endswith(".glb"):
     if faults: sys.exit(1)
     print("OK", len(N), "nodes,", len(g.get("materials", [])), "materials"); sys.exit()
 if not V: fault("no VRMC_vrm part")
-need("VRMC_vrm", V, "specVersion", "meta", "humanoid"); M = V.get("meta", {}); need("meta", M, "name", "authors", "licenseUrl"); index("meta.thumbnailImage", M.get("thumbnailImage"), g.get("images", []), "images")
+need("VRMC_vrm", V, "specVersion", "meta", "humanoid"); M = V.get("meta", {}); need("meta", M, "name", "authors", "licenseUrl"); index("meta.thumbnailImage", M.get("thumbnailImage"), g.get("images", []), "images"); shown = "no cover"
+if not faults and "thumbnailImage" in M:
+    i = g["images"][M["thumbnailImage"]]; v = g["bufferViews"][i["bufferView"]] if "bufferView" in i else {}; at = v.get("byteOffset", 0)
+    if "uri" in i or not v: fault("the cover is not in the file")
+    else:
+        try:
+            kind, wide = cover.square(data[at:at + v["byteLength"]]); shown = f"cover {wide} x {wide}"
+            if i.get("mimeType") != kind: fault("the cover is", kind, "but the file says", i.get("mimeType"))
+        except ValueError as e: fault("the cover", e)
 if any(not isinstance(a, str) or not a.strip() for a in M.get("authors") or []): fault("meta.authors holds an empty name")
 CHOICE = {"avatarPermission": ("onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"), "commercialUsage": ("personalNonProfit", "personalProfit", "corporation"), "creditNotation": ("required", "unnecessary"), "modification": ("prohibited", "allowModification", "allowModificationRedistribution")}
 CHOICE.update((k, (False, True)) for k in ("allowRedistribution", "allowExcessivelyViolentUsage", "allowExcessivelySexualUsage", "allowPoliticalOrReligiousUsage", "allowAntisocialOrHateUsage"))
@@ -159,4 +168,4 @@ if B:
         for j in [j for j in above(c) if owner.get(j, i) != i][:1]: fault(name, "center", said(c), "is or hangs from a joint of spring", owner[j])
 for f in faults: print("FAULT", f)
 if faults: sys.exit(1)
-print("OK", len(N), "nodes,", len(g.get("materials", [])), "materials,", len(H), "humanoid bones,", len(B.get("colliders", [])), "colliders,", len(B.get("springs", [])), "springs")
+print("OK", len(N), "nodes,", len(g.get("materials", [])), "materials,", len(H), "humanoid bones,", len(B.get("colliders", [])), "colliders,", len(B.get("springs", [])), "springs,", shown)

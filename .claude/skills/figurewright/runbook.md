@@ -632,6 +632,14 @@ The hair still has keys of its own (`guides`, `ring`, below); these come before 
 
 Hair of characters made by others, for reference: 3 to 7 joints, 4 to 7 cm a bone, stiffness .4 to .85, drag .4, gravity about 0.
 
+## The cover
+
+`characters/<character>/cover.png` is a source like the drawings: if it is there, `tool/build.sh` puts it into the file and its release (`meta.thumbnailImage`), a square PNG or JPEG; without it the file has none.
+
+1. `check/cover.sh <character>` draws one from the finished file into `check/out/<character>-cover.png`: 1024 x 1024, front, arms down, eyes on the viewer. It finds eyes, chin and the top of the hair by itself. Its second argument changes ground and expression: `'{"ground":"#d5cef2","face":{"relaxed":0.4}}'`. Choose a ground that hair and collar stand out from, and a closed mouth.
+2. Look at it enlarged and at 72 pixels. A strong smile can show breaks in the mouth's line: take a weaker one. Figures shown side by side look like a set with the same `"scale"` (eyes to chin as a share of the picture, about .3) and `"eyes"` (their height from the top, about .45); one with more hair then looks larger, so go by the eye.
+3. When the person has accepted it, copy it to `characters/<character>/cover.png` and build, or put it into the finished file without building: `python3 -I tool/cover.py model.vrm cover.png`. That changes nothing else in the file, but its hash. Keep the picture: drawn elsewhere, it may differ by a pixel, and so would the file.
+
 ## Checks
 
 Pictures and reports go to `check/out/`. The first lines of each script say what it prints.
@@ -658,7 +666,7 @@ Pictures and reports go to `check/out/`. The first lines of each script say what
 | Does `lift` put up all that has a place, and nothing else? Does `"with": "place"` give the weights of the place? | `blender -b --factory-startup --python-exit-code 1 --python check/soles.py`: `OK` lines, or `FAULT` and exit 1. A made-up figure, built with the lift and without, no character. For changes to `tool/assemble.py`, `tool/moves.py`, `tool/chains.py` or `tool/vrm.py` |
 | Does a bent thigh stay full and whole, without a fold before the belly? Does the skin at the outer hip stay the right way out? | `blender -b --factory-startup --python-exit-code 1 --python check/thigh.py`: `OK` lines, or `WRONG` and exit 1. One made-up body, no character, in a few fixed poses; at the outer hip it looks at a patch on the left only. For changes to `tool/weights.py` |
 | Hair under the clothes, legs through the skirt, jelly, stretched or folded cloth? | `check/measure.sh <character> [sunk, through, swing or stretch] [motion,...]`, as listed in `checks.json` (below); without a list of motions, all but `arms-crossed` and `run-forward` |
-| Is the file whole: required fields there, every index pointing at something? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
+| Is the file whole: required fields there, every index pointing at something, the cover sound, if there is one? | `python3 -I check/file.py characters/<character>/out/<character>.vrm`, `OK` or `FAULT` lines. `tool/build.sh` runs it |
 | Joints starting inside colliders? | `python3 -I check/springs.py characters/<character>/out/<character>.vrm`, no `INSIDE` lines |
 | How are the springs set? | `python3 -I check/chains.py model.vrm` |
 | Is it like the drawing, dressed? | `bash check/beside.sh <character>`. It takes the views `dressed front`, `dressed side` and `dressed back` of `sheet.json` where they are there. One without `points` of its own has to stand on the same rows of the picture as `front` |
