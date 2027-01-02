@@ -21,6 +21,7 @@ EVEN = .004      # of a share: what the writer's rounding and the smallest share
 WOUND = -1      # the tube is wound inwards
 LONGER, THIN, SUNK, FAR = 1.8, {"side": .88, "front": .75}, .005, .012      # chosen: how many times as long an edge of the upper side may get, what is left at least of the arm's thickness when it comes up by either way, which share of a sleeve's places may lie under the skin, and metres that one may stand off it. An arm that rolls by nearly half a turn loses most, a third of the way down: there the joint that does not roll and those that do carry the skin together
 DRAWN, STAYS = .004, .002      # metres, chosen: how far the chest 50 mm under the arm's joint rises at least with a shoulder bone raised by 25 degrees, and sinks with one lowered by as much, and how far it may 130 mm under it, where a bust stands out
+BUST, LIFTED, FORM = [HIGH - .03, HIGH - .14], .012, .004      # its upper edge and its fold; metres, chosen: how far it rises at least with a shoulder bone raised by 25 degrees, and by how much one place of it may rise more than another over its fold
 STEP = .12      # of a share, chosen: how much one joint may gain or lose from one millimetre to the next along an arm of two thirds the usual length
 OUTWARDS = 25      # degrees that the feet point outwards
 turned = lambda *t: pose.matrix(stances.turned(t))
@@ -90,8 +91,8 @@ def placed(of): return {**(left := {k: (above, Vector((x, -z, y))) for k, (above
 
 class Figure(look.Vrm):
     """A finished file; its points in the order in which they were made."""
-    def __init__(self, home, size=1, out=OUT, long=LONG, ring=True):
-        """ring: whether the head hands over its edge."""
+    def __init__(self, home, size=1, out=OUT, long=LONG, ring=True, bust=None):
+        """ring: whether the head hands over its edge. bust: as in parts.json."""
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.size, self.joint, self.long = size, out * size, long * size
         self.made = {"Body": body("Body", size, out, long), "Sleeve": body("Sleeve", size, out, long, LOOSE, ROWS // 6, ROWS - 4), "Neck": neck(size), "Feet": feet(size)}
@@ -99,7 +100,7 @@ class Figure(look.Vrm):
         if ring: json.dump({"rings": [{"points": rim(size).tolist()}]}, open(os.path.join(home, "out/neck-ring.json"), "w"))
         solid("Head", np.array([(x, y, z) for z in (1.5, 1.6) for x, y in ((-.08, -.08), (.08, -.08), (.08, .08), (-.08, .08))]) * size, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
         bpy.ops.export_scene.gltf(filepath=os.path.join(home, "all.glb"), export_format="GLB")
-        json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "shoulder": "fan", "bones": bones(size, out, long), "moves": [{"parts": "^Sleeve$", "with": "skin"}, {"parts": "^Feet$", "with": "place"}]}, open(os.path.join(home, "parts.json"), "w"))
+        json.dump({"name": "Made up", "authors": ["figurewright"], "source": "all.glb", "keep": ".", "face": "^Head", "edge": [[".", 0]], "unlit": "^$", "outline": [[".", 0, [0, 0, 0]]], "layers": {}, "shoulder": "fan", **({"bust": bust} if bust else {}), "bones": bones(size, out, long), "moves": [{"parts": "^Sleeve$", "with": "skin"}, {"parts": "^Feet$", "with": "place"}]}, open(os.path.join(home, "parts.json"), "w"))
         file = os.path.join(home, "made-up.vrm")
         r = subprocess.run([bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1", "--python", os.path.join(HERE, "../tool/assemble.py"), "--", os.path.join(home, "parts.json"), file], capture_output=True, text=True)
         if r.returncode: sys.exit("FAULT the figure does not go together: " + (r.stdout + r.stderr)[-1500:])
@@ -196,6 +197,33 @@ def chest(f):
             f.said.append(f"{face} {way} {1000 * near.mean():.1f} mm at 50 mm under the joint, {1000 * np.abs(far).max():.1f} at 130")
             if near.mean() < DRAWN: yield f"{face}, {way}: 50 mm under the joint it goes along by {1000 * near.mean():.1f} mm only"
             if np.abs(far).max() > STAYS: yield f"{face}, {way}: 130 mm under it it still moves by {1000 * np.abs(far).max():.1f} mm"
+
+
+def bust(f):
+    """With "bust" a breast rises whole when its shoulder does, the fold with it, and sinks so; the other one, the line between them, the back and what lies a hand's breadth under the fold stay. The arm alone does not move it."""
+    P = f.made["Body"][0]
+    x, high = P[:, 0], P[:, 2]
+    front = P[:, 1] < -.05
+    on = front & (x > .07) & (x < .11) & (high > BUST[1] - .005) & (high < BUST[0] - .04)
+    still = (x < .004) | (P[:, 1] > .06) & (high < BUST[0] - .08) | (np.abs(x) < .12) & (high < BUST[1] - .125)
+    for way, by in (("up", 1), ("down", -1)):
+        goes = f.moved("Body", {"leftShoulder": turned(("z", 25 * by))}) - P[:, [0, 2, 1]] * [1, 1, -1]
+        rises = by * goes[on, 1]
+        f.said.append(f"{way} by {1000 * rises.min():.0f} to {1000 * rises.max():.0f} mm")
+        if rises.min() < LIFTED: yield f"{way}: a place of it goes along by {1000 * rises.min():.1f} mm only"
+        if np.ptp(rises) > FORM: yield f"{way}: one place of it goes {1000 * np.ptp(rises):.1f} mm further than another"
+        if (far := np.linalg.norm(goes[still], axis=1).max()) > STAYS: yield f"{way}: what should stay moves by {1000 * far:.1f} mm"
+    if (far := np.linalg.norm(f.moved("Body", {"leftUpperArm": turned(("z", -80))})[on] - (P[:, [0, 2, 1]] * [1, 1, -1])[on], axis=1).max()) > STAYS: yield f"a lowered arm moves it by {1000 * far:.1f} mm"
+
+
+def even(own):
+    """Round a bust, where more than four joints have a share, none steps from one place to the next."""
+    def four(*p):
+        w = sorted(own(Vector(p)).items(), key=lambda t: -t[1])[:4]
+        return {b: s / sum(s for _, s in w) for b, s in w}
+    steps = ((four(x, y, z), four(x + dx, y, z + dz), (x, y, z)) for x in np.arange(.005, .17, .01) for y in (-.1, -.03, 0, .03) for z in np.arange(1, HIGH + .06, .005) for dx, dz in ((.0001, 0), (0, .0001)))
+    most = max((max(abs(a.get(b, 0) - c.get(b, 0)) for b in {*a, *c}), at) for a, c, at in steps)
+    if most[0] > STEP / 4: yield f"at {np.round(most[1], 3)} a share jumps by {most[0]:.2f}"
 
 
 def seam(own):
@@ -341,7 +369,7 @@ def refused():
     straight = {**at, "leftUpperArm": ["chest", at["leftUpperArm"][1]]}
     ahead = {**at, "leftHand": ["leftLowerArm", [OUT + LONG, HIGH, LONG]]}
     level = {**at, "head": ["neck", [0, 1.385, .07]]}
-    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("a forearm that points ahead", {"shoulder": "fan"}, ahead), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight), ("a head no higher than its neck", {"shoulder": "fan"}, level)):
+    for what, S, of in (("another word", {"shoulder": "fans"}, at), *((f'"{k}" beside it', {"shoulder": "fan", k: v}, at) for k, v in (("elbow", [.04, .02]), ("armpit", [.07, .15, .11]), ("armpit_under", .05), ("bare_shoulder", weights.FAN["bare_shoulder"]))), ("an arm that hangs", {"shoulder": "fan"}, hanging), ("a forearm that points ahead", {"shoulder": "fan"}, ahead), ("an arm without its shoulder bone", {"shoulder": "fan"}, straight), ("a head no higher than its neck", {"shoulder": "fan"}, level), *((f"a bust of {v}", {"shoulder": "fan", "bust": v}, at) for v in ([1.2], [1.1, 1.2], [1.4, 1.2])), ("a bust without the fan", {"bust": BUST}, at)):
         try: weights.fan(S, placed(of), 1)
         except SystemExit as e:
             if not str(e).startswith("WEIGHTS"): yield f"{what}: {e}"
@@ -382,11 +410,14 @@ def answer(question, faults, said=()):
     print("FAULT" if faults else "OK", question + (f" ({'; '.join(said)})" if said else "") + (": " + ", ".join(faults) if faults else ""))
 
 
-with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as c:
-    f, large, other = Figure(a), Figure(b, 1.3), Figure(c, 1, .165, .29, ring=False)
+with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as c, tempfile.TemporaryDirectory() as d:
+    f, large, other, full = Figure(a), Figure(b, 1.3), Figure(c, 1, .165, .29, ring=False), Figure(d, bust=BUST)
     for question, check in (("the skin lies in the order trunk, quarter, half, three quarters, arm", order), ("with the arm up no place is wrung or torn", whole), ("a rising shoulder draws the chest up over a long way", chest), ("a sleeve goes with the skin", along), ("without the constraints the arm's skin goes with the arm", with_arm), ("the fan is brought back to the shoulder's bearing", turns_back), ("a bent elbow keeps its point", elbow), ("the right arm stands as the left one", both_sides), ("neck and toes go with their joints", neck_and_toes)):
         f.said = []
         answer(question, check(f), f.said)
+    full.said = []
+    answer("a bust rises whole with its shoulder", bust(full), full.said)
+    answer("round it the shares run out evenly", even(weights.field({"shoulder": "fan", "bust": BUST}, placed(bones()), 1.46 / 1.335, rim(1))[0]("Body")))
     answer("a larger figure and one with other arms give the same picture", in_proportion(f, large, other))
     answer("a neck of its own goes with the skin", same_skin())
     answer("thick, low and short arms leave nothing with the trunk", nothing_left())
@@ -422,6 +453,9 @@ with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tem
     large.moved = sunk
     found("an arm that is pinched at the joint itself", (w for w in whole(large) if "as thick" in w))
     found("a head's share that ends at once", seam(lambda p: {"head": .1, "chest": .9} if p.x < .0701 else {"chest": 1}))
+    given(full, "Body", "chest", lambda P: P[:, 1] < BUST[1] + .02, "leftBust")
+    found("a fold that stays when the bust rises", (w for w in bust(full) if "up: a place" in w))
+    found("a share of the bust that ends at once", even(lambda p: {"leftBust": .1, "chest": .9} if p.x < .04505 else {"chest": 1}))
     given(f, "Sleeve", "leftUpperArm", lambda P: P[:, 0] > f.joint)      # as with weights of its own
     found("a sleeve without the fan", along(f))
     given(f, "Body", "leftUpperArm", lambda P: np.abs(P[:, 0] - f.joint - f.long) < .01)
