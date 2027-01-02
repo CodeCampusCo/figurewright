@@ -153,12 +153,39 @@ def swung(file, asked):
     return places
 
 
+def compared(home, file, vrm, id, t, hung, last):
+    """check/pose.py, run as check/pose.sh does, passes what agrees and finds a joint behind a spring that stands in its place but is turned."""
+    told, still = (lambda m: m.T.ravel().tolist()), pose.stand(vrm, *pose.moment(id, t))
+    at = vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["hips"]["node"]
+    json.dump({}, open(os.path.join(home, "none"), "w"))
+    for degrees, means in ((0, 0), (5, 1)):
+        turned = hung[[n["name"] for n in vrm.g["nodes"]].index(last)].copy()
+        turned[:3, :3] = turned[:3, :3] @ pose.matrix(np.array([*(np.eye(3)[0] * np.sin(np.radians(degrees / 2))), np.cos(np.radians(degrees / 2))]))
+        for name, places in (("stands", {"hips": told(still[at])}), ("held", {last: told(turned)})): json.dump({id: [[t, places]]}, open(os.path.join(home, name), "w"))
+        r = subprocess.run([sys.executable, os.path.join(HERE, "pose.py"), file, os.path.join(home, "stands"), os.path.join(home, "held"), os.path.join(home, "none")], capture_output=True, text=True)
+        if (", held" not in r.stdout) or ("OFF" in r.stdout) != means: yield f"a joint behind a spring, turned by {degrees} degrees from where it should be: {r.stdout[-200:] + r.stderr[-200:]}"
+
+
+def in_a_row():
+    """However many joints follow one another, check/pose.py gets to the last, and it turns as the first does."""
+    with tempfile.TemporaryDirectory() as home:
+        figure = made_up.figure()
+        for k in range(1500): figure.bone[f"row{k}"] = figure.roll(f"row{k}", "chest", (0, 1.3, .2), f"row{k - 1}" if k else "leftLowerArm", 1, "rotation")
+        last, file = figure.bone["row1499"], os.path.join(home, "row.vrm")
+        for k in range(1500): del figure.bone[f"row{k}"]
+        figure.save(file)
+        yield SEEN
+        vrm = pose.Glb(file)
+        now = pose.stand(vrm, {"leftLowerArm": pose.matrix(np.array([0, np.sin(.5), 0, np.cos(.5)]))})
+        if abs(angle(now[vrm.above[last]][:3, :3].T @ now[last][:3, :3]) - np.degrees(1)) > .2: yield "the last does not turn with the first"
+
+
 def swings():
     """The preview's own player, run in node on a made-up figure, puts the bones where check/pose.py has them, and lets the hair swing."""
     with tempfile.TemporaryDirectory() as home:
         file = os.path.join(home, "made-up.vrm")
         figure = made_up.figure()
-        aims = []
+        aims, chained = [], []
         rolls = [figure.roll(f"{side}{bone}Twist", side + bone, (way * x, 1.3, 0), side + end, share) for side, way in (("left", 1), ("right", -1)) for bone, end, x, share in (("UpperArm", "LowerArm", .3, .4), ("LowerArm", "Hand", .5, .8))]
         rolls += [figure.roll(side + "LowerArmBend", side + "UpperArm", (way * .4, 1.3, 0), side + "LowerArm", .5, "rotation") for side, way in (("left", 1), ("right", -1))]
         for side, way in (("left", 1), ("right", -1)):      # as a garment hangs on an arm: one points at the elbow, one on it at a mark below the chest, one on that at what stands on the first
@@ -168,9 +195,9 @@ def swings():
                 if source.endswith("Mark"): figure.bone[source] = figure.node(source, figure.bone[f"{side}Sling"], (way * .25, 1.4, 0))
                 figure.bone[name] = figure.roll(name, bone, at, source, share, "aim", axis)
                 aims.append(figure.bone[name])
-            for name, source, share, kind in ((f"{side}AfterCuff", f"{side}AfterSling", 1, "roll"), (f"{side}AfterSling", f"{side}Sling", .5, "rotation")):      # the first follows what follows another, and stands before it in the file
+            for name, source, share, kind in ((f"{side}AfterCuff", f"{side}AfterSling", 1, "roll"), (f"{side}AfterSling", f"{side}LowerArm", .5, "rotation")):      # the first follows what follows another, and stands before it in the file
                 figure.bone.setdefault(source, len(figure.nodes) + 1)
-                aims.append(figure.roll(name, side + "UpperArm", (way * .2, 1.3, 0), source, share, kind, "Z"))
+                chained.append(figure.roll(name, side + "UpperArm", (way * .2, 1.3, 0), source, share, kind, "Y"))
         figure.bone["roll"] = rolls[1]
         figure.chain("tassel", "roll", [(.5, 1.3 - .05 * i, 0) for i in range(5)], hitRadius=.01, stiffness=.1, gravityPower=.2, dragForce=.05)      # swings long, so a wrong beginning is still seen at the end
         plain = figure.chain("plain", "leftHand", [(.7, 1.3 - .05 * i, 0) for i in range(5)], stiffness=.1, gravityPower=.2, dragForce=.05)
@@ -183,20 +210,23 @@ def swings():
         figure.save(file)
         vrm, asked = pose.Glb(file), [(id, t) for id in pose.motions() for t in pose.moments(id)]
         hung = swung(file, [{"motion": id, "t": t} for id, t in asked])
-        if not {follower, *plain} <= pose.on_springs(vrm) or {*rolls, *aims, *figure.bone.values()} & pose.on_springs(vrm): yield "what swings, or follows what swings, is not told from the rest"
+        if not {follower, *plain} <= pose.on_springs(vrm) or {*rolls, *aims, *chained, *figure.bone.values()} & pose.on_springs(vrm): yield "what swings, or follows what swings, is not told from the rest"
         bones, tip = [b["node"] for b in vrm.g["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].values()], next(i for i, n in enumerate(vrm.g["nodes"]) if n["name"] == "hair2_8")
-        most = rolled = 0
+        most = rolled = led = 0
         for (id, t), now in zip(asked, hung):
             yield SEEN
             here = pose.stand(vrm, *pose.moment(id, t))
             far = np.linalg.norm(now[:, :3, 3] - here[:, :3, 3], axis=1)
-            for i in rolls + aims:
+            for i in rolls + aims + chained:
+                if i in chained[::2]: led = max(led, angle(vrm.own(i)[:3, :3].T @ np.linalg.inv(now[vrm.above[i]][:3, :3]) @ now[i][:3, :3]))
                 if i in rolls: rolled = max(rolled, angle(now[i][:3, :3].T @ now[vrm.above[i]][:3, :3]))
                 if (off := angle(now[i][:3, :3].T @ here[i][:3, :3])) > .2: yield f"{id} at {t:.2f} s: {vrm.g['nodes'][i]['name']} is turned {off:.1f} degrees from where the player has it"
             most = max(most, far[tip])
             if far[bones].max() > pose.OFF: yield f"{id} at {t:.2f} s: a bone is {1000 * far[bones].max():.1f} mm away from where the player has it"
         if most < .05: yield "the hair hangs stiff"
         if rolled < 45: yield f"no joint takes up more than {rolled:.0f} degrees of roll"
+        if led < 20: yield f"no joint that follows a follower turns by more than {led:.0f} degrees"
+        yield from compared(home, file, vrm, *asked[0], hung[0], vrm.g["nodes"][follower]["name"])
         first = {"motion": asked[0][0], "t": asked[0][1]}
         about = lambda axis, degrees: pose.matrix(np.array([*(np.eye(3)[axis] * np.sin(np.radians(degrees / 2))), np.cos(np.radians(degrees / 2))]))
         for before in ({"motion": "walk-forward", "t": .9, "caught": True}, {"turns": {"leftHand": about(0, 120).ravel().tolist()}}):
@@ -207,7 +237,7 @@ def swings():
         over = [{"leftHand": about(2, 180) @ about(0, more), "rightHand": about(1, 180) @ about(0, more)} for more in (0, 30, -100)] + bent      # hands tipped right over, where the roll could be told in many ways
         for turns, now in zip(over, swung(file, [{"turns": {b: m.ravel().tolist() for b, m in t.items()}} for t in over])):
             here = pose.stand(vrm, turns)
-            if (off := max(angle(now[i][:3, :3].T @ here[i][:3, :3]) for i in rolls + aims)) > .2: yield f"with a hand tipped right over or an elbow bent far a joint is turned {off:.1f} degrees from where the player has it"
+            if (off := max(angle(now[i][:3, :3].T @ here[i][:3, :3]) for i in rolls + aims + chained)) > .2: yield f"with a hand tipped right over or an elbow bent far a joint is turned {off:.1f} degrees from where the player has it"
 
 
 def soled():
@@ -542,7 +572,7 @@ def texts():
 
 if __name__ == "__main__":
     bad = 0
-    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("teeth, tongue and hollow stay under the skin", behind), ("a skin laid ring by ring is closed and unfolded", laid), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("a cover goes in and changes nothing else", covered), ("a character's outfits are built apart, and each part once", dressed), ("shapes lose the normals that nobody sees and nothing else, and a spoilt sparse table is refused", unseen), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
+    for question, check in (("every script can be read", syntax), ("data files are whole", data), ("the mouth tool cuts and sews", mouth), ("teeth, tongue and hollow stay under the skin", behind), ("a skin laid ring by ring is closed and unfolded", laid), ("locks of hair end in one point and lie on the head", locks), ("motions stand as their files say", motions), ("a user's own motions play when named", own), ("bones stand as in the preview, and hair swings", swings), ("joints that follow each other in a long row do so to the last", in_a_row), ("on thick soles the hips go down in a crouch by the leg alone", soled), ("a joint or a spring that is set wrongly is refused", refused), ("a cover goes in and changes nothing else", covered), ("a character's outfits are built apart, and each part once", dressed), ("shapes lose the normals that nobody sees and nothing else, and a spoilt sparse table is refused", unseen), ("skin through cloth is found", comes_through), ("a picture has the light on the right side", tones), ("elbows and knees bend as they can", bends), ("lifted shoulders are what the script makes", lifts), ("tries are counted", tries), ("links lead somewhere, nothing private", texts)):
         seen, faults = 0, []
         try:
             for found in check():

@@ -202,12 +202,17 @@ def follow(vrm, changed):
         if c is None: continue
         if len(c) != 1 or next(iter(c)) not in ("roll", "rotation", "aim"): raise Unread("a constraint that is no roll, no rotation and no aim")
         told[i] = next(iter(c.items()))
-    depths = {}
-    def depth(i, way=()):      # what carries the joint and what it follows have to stand first
-        if i in way: raise Unread("joints that follow each other round")
-        if i not in depths: depths[i] = 1 + max((depth(j, (*way, i)) for j in (vrm.above.get(i), told[i][1]["source"] if i in told else None) if j is not None), default=0)
-        return depths[i]
-    for i in sorted(told, key=depth):
+    def first(i):      # which of them have to stand before it: those that carry it, what it follows, and those that carry that
+        for j in (vrm.above.get(i), told[i][1]["source"]):
+            while j is not None:
+                if j in told: yield j
+                j = vrm.above.get(j)
+    waits, order = {i: {*first(i)} for i in told}, []
+    while ready := [i for i, w in waits.items() if not w & waits.keys()]:
+        order += ready
+        for i in ready: del waits[i]
+    if waits: raise Unread("joints that follow each other round")
+    for i in order:
         kind, c = told[i]
         own = vrm.own(i)
         if kind == "aim":
@@ -238,6 +243,11 @@ def follow(vrm, changed):
         own[:3, :3] = own[:3, :3] @ matrix(np.array([*(axis * np.sin(half)), np.cos(half)]))
         out[i] = own
     return out
+
+
+def apart(here, there):
+    """How far a joint stands from where the preview has it, there: 16 numbers, column by column. In metres, at its own place or REACH beside it, where a turn shows."""
+    return float(np.linalg.norm((here - np.reshape(there, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T, axis=0).max())
 
 
 def on_springs(vrm):
@@ -273,11 +283,10 @@ if __name__ == "__main__":
         far = []
         for t, places in moments:
             now = stand(vrm, *moment(id, t))
-            for b, m in places.items():      # a turn shows only beside the bone
+            for b, m in places.items():
                 i = bones[b]["node"] if b in bones else names[b]
                 if i in swings: continue      # those are compared below, with the springs
-                d = (now[i] - np.reshape(m, (4, 4)).T)[:3] @ np.array([[0, 0, 0, 1], [REACH, 0, 0, 1], [0, REACH, 0, 1], [0, 0, REACH, 1]]).T
-                far.append((float(np.linalg.norm(d, axis=0).max()), b, t))
+                far.append((apart(now[i], m), b, t))
         d, b, t = max(far)
         bad += d > OFF
         print("OFF" if d > OFF else "OK", f"{id}: {len(moments)} moments, {len(far)} bones and joints that follow them, at most {1000 * d:.3f} mm, {b} at {t:.2f} s")
@@ -287,8 +296,8 @@ if __name__ == "__main__":
         if here is None: break
         here = iter(here)
         for id, all_ in there.items():
-            far = [(float(np.linalg.norm(now[names[n]][:3, 3] - at)), n, t) for (t, places), now in zip(all_, here) for n, at in places.items()]
+            far = [(apart(now[names[n]], at), n, t) for (t, places), now in zip(all_, here) for n, at in places.items()]
             d, n, t = max(far)
             bad += d > OFF
-            print("OFF" if d > OFF else "OK", f"{id}, {how}: {len(all_)} moments, {len(far)} places on springs, at most {1000 * d:.3f} mm, {n} at {t:.2f} s")
+            print("OFF" if d > OFF else "OK", f"{id}, {how}: {len(all_)} moments, {len(far)} joints on springs or following others, at most {1000 * d:.3f} mm, {n} at {t:.2f} s")
     sys.exit(bad > 0)

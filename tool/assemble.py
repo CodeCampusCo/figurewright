@@ -46,6 +46,7 @@ for n, e, _ in order:
 springs = hung.springs(); turning.update(hung.turning); pressed = None
 if deep := press.wanted(S):
     if not body: press.refuse("needs the skin, a piece called Body")
+    if press.NAME in springs[1]: press.refuse(f'has colliders of its own called "{press.NAME}": give yours in "colliders" another name')
     pressed = press.Press(deep, S, bones, U, body, [o for o in meshes if re.search(moves.OWN, o.name)]); set_up(pressed.joints); springs = springs[0] + pressed.springs, {**springs[1], **pressed.pushers}
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature")); bpy.context.collection.objects.link(arm)
